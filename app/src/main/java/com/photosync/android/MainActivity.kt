@@ -1,10 +1,12 @@
 package com.photosync.android
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +20,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.data.SyncSummaryCounts
+import com.photosync.android.media.LocalMediaDeleter
+import com.photosync.android.media.PermanentDeleteDispatch
 import com.photosync.android.network.LocalNetworkPermission
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.permissions.MediaPermissions
@@ -56,6 +60,9 @@ class MainActivity : ComponentActivity() {
             val storedPrefs by preferencesStore.preferences.collectAsStateWithLifecycle()
             val allMediaFlow = remember { syncRepository.observeAllMedia() }
             val allMedia by allMediaFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+            val trashedItems by remember {
+                syncRepository.observeTrash()
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
             val customAlbums by remember {
                 customAlbumRepository.observeCustomAlbumSummaries(allMediaFlow)
             }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -67,6 +74,19 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(MediaPermissions.currentAccessLevel(this@MainActivity))
             }
             var requestedOnce by remember { mutableStateOf(false) }
+            var pendingLocalDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+            val deletePermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult(),
+            ) { result ->
+                if (result.resultCode == Activity.RESULT_OK && pendingLocalDeleteIds.isNotEmpty()) {
+                    val toDelete = pendingLocalDeleteIds
+                    coroutineScope.launch(Dispatchers.IO) {
+                        syncRepository.deleteLocallyForever(toDelete)
+                    }
+                }
+                pendingLocalDeleteIds = emptySet()
+            }
 
             val permissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -88,6 +108,9 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(Unit) {
+                coroutineScope.launch(Dispatchers.IO) {
+                    syncRepository.purgeExpiredTrash()
+                }
                 if (!requestedOnce && mediaAccessLevel == MediaAccessLevel.Denied) {
                     requestedOnce = true
                     permissionLauncher.launch(MediaPermissions.requiredPermissions().toTypedArray())
@@ -177,6 +200,7 @@ class MainActivity : ComponentActivity() {
                     settingsState = mergedSettings,
                     albums = albums,
                     customAlbums = customAlbums,
+                    trashedItems = trashedItems,
                     summaryCounts = summaryCounts,
                     backupProgress = backupProgress,
                     failedItems = failedItems,
@@ -216,6 +240,36 @@ class MainActivity : ComponentActivity() {
                     onToggleFavorite = { item ->
                         coroutineScope.launch(Dispatchers.IO) {
                             syncRepository.toggleFavorite(item.mediaStoreId, !item.isFavorite)
+                        }
+                    },
+                    onMoveToTrash = { ids ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncRepository.moveToTrash(ids)
+                        }
+                    },
+                    onRestoreFromTrash = { ids ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncRepository.restoreFromTrash(ids)
+                        }
+                    },
+                    onDeleteForeverFromTrash = { items ->
+                        val dispatch = LocalMediaDeleter.prepareDelete(
+                            this@MainActivity,
+                            items.map { it.contentUri },
+                        )
+                        when (dispatch) {
+                            is PermanentDeleteDispatch.DeletedDirectly -> {
+                                val ids = items.map { it.mediaStoreId }.toSet()
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    syncRepository.deleteLocallyForever(ids)
+                                }
+                            }
+                            is PermanentDeleteDispatch.NeedsUserConfirmation -> {
+                                pendingLocalDeleteIds = items.map { it.mediaStoreId }.toSet()
+                                deletePermissionLauncher.launch(
+                                    IntentSenderRequest.Builder(dispatch.intentSender).build(),
+                                )
+                            }
                         }
                     },
                     onCreateCustomAlbum = { name, initialIds ->

@@ -25,13 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -144,13 +144,14 @@ fun FloatingGalleryBottomBar(
 fun GalleryMenuOverlay(
     visible: Boolean,
     pendingCount: Int,
+    trashCount: Int = 0,
     onDismiss: () -> Unit,
     onVideosClick: () -> Unit,
     onFavoritesClick: () -> Unit,
     onPendingClick: () -> Unit,
     onAlbumsClick: () -> Unit,
     onPairClick: () -> Unit,
-    onSyncNowClick: () -> Unit,
+    onTrashClick: () -> Unit,
     onSyncHubClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -254,11 +255,11 @@ fun GalleryMenuOverlay(
                                 modifier = Modifier.weight(1f),
                             )
                             MenuCircleAction(
-                                icon = Icons.Outlined.Sync,
-                                label = "Sync now",
+                                icon = Icons.Outlined.Delete,
+                                label = if (trashCount > 0) "Trash ($trashCount)" else "Trash",
                                 onClick = {
                                     onDismiss()
-                                    onSyncNowClick()
+                                    onTrashClick()
                                 },
                                 modifier = Modifier.weight(1f),
                             )

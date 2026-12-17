@@ -46,6 +46,7 @@ import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.sync.SyncScreen
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import com.photosync.android.ui.trash.TrashScreen
 import com.photosync.android.ui.viewer.MediaViewerScreen
 import com.photosync.shared.protocol.PairingQrPayload
 import kotlinx.coroutines.launch
@@ -54,6 +55,7 @@ private const val ROUTE_PAIRING = "pairing"
 private const val ROUTE_SYNC = "sync"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
+private const val ROUTE_TRASH = "trash"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
@@ -71,6 +73,7 @@ fun PhotoSyncRootScreen(
     settingsState: SettingsUiState = SettingsUiState(),
     albums: List<AlbumSummaryItem> = emptyList(),
     customAlbums: List<CustomAlbumSummary> = emptyList(),
+    trashedItems: List<SyncMediaEntity> = emptyList(),
     summaryCounts: SyncSummaryCounts = SyncSummaryCounts(),
     backupProgress: BackupProgressState = BackupProgressState(),
     failedItems: List<SyncMediaEntity> = emptyList(),
@@ -84,6 +87,9 @@ fun PhotoSyncRootScreen(
     onOpenAppSettingsClick: () -> Unit = {},
     onToggleAlbumBackup: (String, Boolean) -> Unit = { _, _ -> },
     onToggleFavorite: (SyncMediaEntity) -> Unit = {},
+    onMoveToTrash: (Set<Long>) -> Unit = {},
+    onRestoreFromTrash: (Set<Long>) -> Unit = {},
+    onDeleteForeverFromTrash: (List<SyncMediaEntity>) -> Unit = {},
     onCreateCustomAlbum: (String, Set<Long>) -> Unit = { _, _ -> },
     onRenameCustomAlbum: (Long, String) -> Unit = { _, _ -> },
     onDeleteCustomAlbum: (Long) -> Unit = {},
@@ -189,6 +195,7 @@ fun PhotoSyncRootScreen(
                         }
                     },
                     onSyncSelectedClick = { _ -> onSyncNowClick() },
+                    onMoveToTrashClick = onMoveToTrash,
                     customAlbums = customAlbums,
                     onAddToCustomAlbum = onAddToCustomAlbum,
                     onCreateCustomAlbumWithItems = onCreateCustomAlbum,
@@ -235,6 +242,7 @@ fun PhotoSyncRootScreen(
                     pcStatus = homeState.pcStatus,
                     pairedPcName = settingsState.pairedPcName,
                     progressState = backupProgress,
+                    trashCount = trashedItems.size,
                     onOpenSyncHub = openSyncHub,
                     onSyncNowClick = onSyncNowClick,
                     onPairClick = openPairing,
@@ -243,6 +251,9 @@ fun PhotoSyncRootScreen(
                         navController.navigate("filter/${Uri.encode(filterType)}") {
                             launchSingleTop = true
                         }
+                    },
+                    onTrashClick = {
+                        navController.navigate(ROUTE_TRASH) { launchSingleTop = true }
                     },
                     onAllPhotosClick = {
                         navigateToTab(PhotoSyncDestination.Photos)
@@ -385,6 +396,15 @@ fun PhotoSyncRootScreen(
                     onBackClick = { navController.popBackStack() },
                     onSyncNowClick = { onSyncNowClick() },
                     onToggleFavoriteClick = onToggleFavorite,
+                    onMoveToTrashClick = { item -> onMoveToTrash(setOf(item.mediaStoreId)) },
+                )
+            }
+            composable(ROUTE_TRASH) {
+                TrashScreen(
+                    trashedItems = trashedItems,
+                    onBackClick = { navController.popBackStack() },
+                    onRestoreItems = onRestoreFromTrash,
+                    onDeleteForeverItems = onDeleteForeverFromTrash,
                 )
             }
             composable(ROUTE_SYNC) {
@@ -456,6 +476,7 @@ fun PhotoSyncRootScreen(
         GalleryMenuOverlay(
             visible = isMenuOpen,
             pendingCount = summaryCounts.activeOrPendingCount,
+            trashCount = trashedItems.size,
             onDismiss = { isMenuOpen = false },
             onVideosClick = {
                 navController.navigate("filter/videos") { launchSingleTop = true }
@@ -468,7 +489,9 @@ fun PhotoSyncRootScreen(
             },
             onAlbumsClick = { navigateToTab(PhotoSyncDestination.Albums) },
             onPairClick = openPairing,
-            onSyncNowClick = onSyncNowClick,
+            onTrashClick = {
+                navController.navigate(ROUTE_TRASH) { launchSingleTop = true }
+            },
             onSyncHubClick = openSyncHub,
             onSettingsClick = openSettingsScreen,
         )

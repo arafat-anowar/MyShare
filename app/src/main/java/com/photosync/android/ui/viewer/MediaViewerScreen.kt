@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -50,6 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +102,7 @@ fun MediaViewerScreen(
     onBackClick: () -> Unit,
     onSyncNowClick: (SyncMediaEntity) -> Unit,
     onToggleFavoriteClick: (SyncMediaEntity) -> Unit = {},
+    onMoveToTrashClick: (SyncMediaEntity) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) {
@@ -131,6 +135,7 @@ fun MediaViewerScreen(
     var showControls by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
+    var showTrashConfirm by remember { mutableStateOf(false) }
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotion()
 
@@ -196,12 +201,37 @@ fun MediaViewerScreen(
             onShareClick = { shareMediaItem(context, currentItem) },
             onSyncNowClick = { onSyncNowClick(currentItem) },
             onToggleFavoriteClick = { onToggleFavoriteClick(currentItem) },
+            onMoveToTrashClick = { showTrashConfirm = true },
         )
 
         if (showInfoSheet) {
             PhotoInfoBottomSheet(
                 item = currentItem,
                 onDismiss = { showInfoSheet = false },
+            )
+        }
+
+        if (showTrashConfirm) {
+            AlertDialog(
+                onDismissRequest = { showTrashConfirm = false },
+                title = { Text("Move to Trash?") },
+                text = { Text("This hides the file locally for 30 days. Your PC backup stays safe.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showTrashConfirm = false
+                            onMoveToTrashClick(currentItem)
+                            if (items.size <= 1) onBackClick()
+                        },
+                    ) {
+                        Text("Move to Trash", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTrashConfirm = false }) {
+                        Text("Cancel")
+                    }
+                },
             )
         }
     }
@@ -222,6 +252,7 @@ private fun ViewerChromeOverlay(
     onShareClick: () -> Unit,
     onSyncNowClick: () -> Unit,
     onToggleFavoriteClick: () -> Unit,
+    onMoveToTrashClick: () -> Unit,
 ) {
     val currentItem = items[currentIndex]
     val content: @Composable () -> Unit = {
@@ -245,6 +276,7 @@ private fun ViewerChromeOverlay(
                 onShareClick = onShareClick,
                 onSyncNowClick = onSyncNowClick,
                 onToggleFavoriteClick = onToggleFavoriteClick,
+                onMoveToTrashClick = onMoveToTrashClick,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -390,6 +422,7 @@ private fun ViewerBottomDock(
     onShareClick: () -> Unit,
     onSyncNowClick: () -> Unit,
     onToggleFavoriteClick: () -> Unit,
+    onMoveToTrashClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val chrome = LocalGalleryChromeColors.current
@@ -503,6 +536,14 @@ private fun ViewerBottomDock(
                     Icon(
                         imageVector = Icons.Outlined.Info,
                         contentDescription = "Info",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(onClick = onMoveToTrashClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Move to Trash",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp),
                     )

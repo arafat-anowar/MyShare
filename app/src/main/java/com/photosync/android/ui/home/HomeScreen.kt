@@ -25,12 +25,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -83,6 +85,7 @@ fun HomeScreen(
     onOpenSettingsClick: () -> Unit,
     onPhotoClick: (SyncMediaEntity) -> Unit = {},
     onSyncSelectedClick: (Set<Long>) -> Unit = {},
+    onMoveToTrashClick: (Set<Long>) -> Unit = {},
     customAlbums: List<CustomAlbumSummary> = emptyList(),
     onAddToCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
     onCreateCustomAlbumWithItems: (String, Set<Long>) -> Unit = { _, _ -> },
@@ -96,6 +99,7 @@ fun HomeScreen(
     var isSearchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showAlbumPicker by remember { mutableStateOf(false) }
+    var showTrashConfirm by remember { mutableStateOf(false) }
     val isSelectionMode = selectedIds.isNotEmpty() || isSelectionRequested
 
     LaunchedEffect(openSearchSignal) {
@@ -141,6 +145,11 @@ fun HomeScreen(
                 onAddToAlbum = {
                     if (selectedIds.isNotEmpty()) {
                         showAlbumPicker = true
+                    }
+                },
+                onTrashSelected = {
+                    if (selectedIds.isNotEmpty()) {
+                        showTrashConfirm = true
                     }
                 },
             )
@@ -310,6 +319,32 @@ fun HomeScreen(
             },
         )
     }
+
+    if (showTrashConfirm && selectedIds.isNotEmpty()) {
+        val targetIds = selectedIds
+        AlertDialog(
+            onDismissRequest = { showTrashConfirm = false },
+            title = { Text("Move ${targetIds.size} item(s) to Trash?") },
+            text = { Text("Items remain in Trash for 30 days. Your PC backup stays safe.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showTrashConfirm = false
+                        onMoveToTrashClick(targetIds)
+                        selectedIds = emptySet()
+                        isSelectionRequested = false
+                    },
+                ) {
+                    Text("Move to Trash", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTrashConfirm = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -418,6 +453,7 @@ private fun SelectionTopBar(
     onClearSelection: () -> Unit,
     onSyncSelected: () -> Unit,
     onAddToAlbum: () -> Unit,
+    onTrashSelected: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -466,6 +502,13 @@ private fun SelectionTopBar(
                 Text(
                     text = "Sync",
                     modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            IconButton(onClick = onTrashSelected) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Move to Trash",
+                    tint = MaterialTheme.colorScheme.error,
                 )
             }
         }

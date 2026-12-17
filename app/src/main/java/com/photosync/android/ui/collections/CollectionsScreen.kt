@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PlayCircleOutline
@@ -70,11 +71,13 @@ fun CollectionsScreen(
     pcStatus: PcConnectionStatus,
     pairedPcName: String?,
     progressState: BackupProgressState,
+    trashCount: Int = 0,
     onOpenSyncHub: () -> Unit,
     onSyncNowClick: () -> Unit,
     onPairClick: () -> Unit,
     onSearchClick: () -> Unit,
     onFilterClick: (String) -> Unit,
+    onTrashClick: () -> Unit = {},
     onAllPhotosClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -372,6 +375,11 @@ fun CollectionsScreen(
                         icon = Icons.Rounded.Close,
                         label = "Failed (${failedItems.size})",
                         onClick = { onFilterClick("failed") },
+                    )
+                    CollectionFilterPill(
+                        icon = Icons.Outlined.Delete,
+                        label = "Trash ($trashCount)",
+                        onClick = onTrashClick,
                     )
                     CollectionFilterPill(
                         icon = Icons.Outlined.Sync,
