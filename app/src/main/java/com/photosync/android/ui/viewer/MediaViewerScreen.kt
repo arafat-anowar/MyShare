@@ -1,7 +1,5 @@
 package com.photosync.android.ui.viewer
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,10 +65,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
+import com.photosync.android.media.MediaShareHelper
 import com.photosync.android.ui.components.rememberReducedMotion
 import com.photosync.android.ui.theme.LocalGalleryChromeColors
 import kotlinx.coroutines.launch
@@ -198,7 +196,7 @@ fun MediaViewerScreen(
                 }
             },
             onInfoClick = { showInfoSheet = true },
-            onShareClick = { shareMediaItem(context, currentItem) },
+            onShareClick = { MediaShareHelper.shareMediaItems(context, listOf(currentItem)) },
             onSyncNowClick = { onSyncNowClick(currentItem) },
             onToggleFavoriteClick = { onToggleFavoriteClick(currentItem) },
             onMoveToTrashClick = { showTrashConfirm = true },
@@ -551,13 +549,4 @@ private fun ViewerBottomDock(
             }
         }
     }
-}
-
-private fun shareMediaItem(context: Context, item: SyncMediaEntity) {
-    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-        type = item.mimeType.ifBlank { if (item.isVideo) "video/*" else "image/*" }
-        putExtra(Intent.EXTRA_STREAM, item.contentUri.toUri())
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(shareIntent, "Share ${item.displayName}"))
 }

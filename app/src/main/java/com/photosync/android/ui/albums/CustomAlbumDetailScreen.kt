@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -50,9 +51,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.media.MediaShareHelper
 import com.photosync.android.ui.home.PhotoGridConfig
 import com.photosync.android.ui.home.PhotoGridItemCell
 import com.photosync.android.ui.home.pinchToResizeColumns
@@ -80,6 +83,7 @@ fun CustomAlbumDetailScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddPhotosDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     val isSelectionMode = selectedIds.isNotEmpty()
     val candidatesToAdd = remember(allLibraryItems, album.mediaIds) {
@@ -99,6 +103,17 @@ fun CustomAlbumDetailScreen(
                         }
                     },
                     actions = {
+                        IconButton(
+                            onClick = {
+                                val chosen = albumItems.filter { it.mediaStoreId in selectedIds }
+                                if (chosen.isNotEmpty()) {
+                                    MediaShareHelper.shareMediaItems(context, chosen)
+                                }
+                                selectedIds = emptySet()
+                            },
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share selected")
+                        }
                         TextButton(
                             onClick = {
                                 onRemoveItems(selectedIds)

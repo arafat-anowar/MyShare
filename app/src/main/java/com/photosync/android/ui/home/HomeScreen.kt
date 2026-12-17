@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.media.MediaShareHelper
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.ui.albums.AddToAlbumPickerDialog
 import com.photosync.android.ui.components.PcConnectionStatus
@@ -100,6 +103,7 @@ fun HomeScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showAlbumPicker by remember { mutableStateOf(false) }
     var showTrashConfirm by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val isSelectionMode = selectedIds.isNotEmpty() || isSelectionRequested
 
     LaunchedEffect(openSearchSignal) {
@@ -151,6 +155,14 @@ fun HomeScreen(
                     if (selectedIds.isNotEmpty()) {
                         showTrashConfirm = true
                     }
+                },
+                onShareSelected = {
+                    val chosen = state.mediaItems.filter { it.mediaStoreId in selectedIds }
+                    if (chosen.isNotEmpty()) {
+                        MediaShareHelper.shareMediaItems(context, chosen)
+                    }
+                    selectedIds = emptySet()
+                    isSelectionRequested = false
                 },
             )
             isSearchVisible -> SearchTopBar(
@@ -454,6 +466,7 @@ private fun SelectionTopBar(
     onSyncSelected: () -> Unit,
     onAddToAlbum: () -> Unit,
     onTrashSelected: () -> Unit,
+    onShareSelected: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -476,6 +489,13 @@ private fun SelectionTopBar(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onShareSelected) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Share selected",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
             TextButton(
                 onClick = onAddToAlbum,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
