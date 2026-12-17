@@ -250,6 +250,31 @@ class BackupEngineTest {
         }
     }
 
+    @Test
+    fun `scanLibrary populates gallery media even when PC is not paired`() = runTest {
+        val pairing = PairingRepository(createTestCredentialStore(), deviceNameProvider = { "Test" })
+        val syncRepo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao(), clockMillis = { 1000L })
+        val prefsStore = SyncPreferencesStore(InMemoryStorage())
+        val uploadClient = UploadClient()
+        val discovered = listOf(
+            sampleItem(101L, "content://media/101", "IMG_101.jpg", 2048L),
+            sampleItem(102L, "content://media/102", "IMG_102.jpg", 4096L, album = "Screenshots"),
+        )
+        val engine = BackupEngine(
+            mediaScanner = { _, _ -> discovered },
+            syncRepository = syncRepo,
+            pairingRepository = pairing,
+            preferencesStore = prefsStore,
+            uploadClient = uploadClient,
+            resumableUploader = ResumableUploader(syncRepo, uploadClient) { null },
+        )
+
+        val inserted = engine.scanLibrary(sinceModifiedSeconds = null)
+        assertEquals(2, inserted)
+        assertEquals("IMG_101.jpg", syncRepo.getById(101L)?.displayName)
+        assertEquals("IMG_102.jpg", syncRepo.getById(102L)?.displayName)
+    }
+
     private fun sampleItem(
         id: Long,
         uri: String,

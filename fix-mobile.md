@@ -25,9 +25,22 @@
 ## 3. Open Bugs
 | ID | Found in | Severity | Problem | Status |
 |---|---|---|---|---|
+| MOB-004 | v1.1 | Medium | Video thumbnails in grids lack `coil-video` decoder and render blank | In Progress |
 
 ## 4. Fixed Bugs
 Newest first. Copy this template for each fix.
+
+### MOB-003: Gallery photos did not scan or display before PC pairing
+- Found in version: v1.1
+- Fixed in version: v1.1 (hotfix)
+- Date fixed: 2026-12-17
+- Severity: High
+- Steps to reproduce: Install and open app on a phone with media permission granted before pairing any PC; Pictures screen shows "Pair your PC to start backing up photos." with 0 photos.
+- Root cause: `MainActivity` wrapped `backupEngine.scanLibrary()` inside `if (credentials != null)`, so MediaStore was never queried when unpaired.
+- What was fixed: Triggered `backupEngine.scanLibrary()` whenever `mediaAccessLevel != MediaAccessLevel.Denied` on launch, preference change, and `ON_RESUME`, independent of PC pairing; added regression unit test in `BackupEngineTest`.
+- Files changed: `MainActivity.kt`, `BackupEngineTest.kt`, `fix-mobile.md`
+- Commit: fix: MOB-003 scan local media library without PC pairing
+- Verified on: `:shared:test :app:testDebugUnitTest` (67 tests passed) and physical device `SM_A166P` (`R94XB0CQTQF`)
 
 ### MOB-002: Android Lint MissingPermission on notification post
 - Found in version: v0.9

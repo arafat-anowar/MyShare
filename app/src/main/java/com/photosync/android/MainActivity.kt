@@ -73,13 +73,27 @@ class MainActivity : ComponentActivity() {
             }
 
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-                mediaAccessLevel = MediaPermissions.currentAccessLevel(this@MainActivity)
+                val updatedAccess = MediaPermissions.currentAccessLevel(this@MainActivity)
+                mediaAccessLevel = updatedAccess
+                if (updatedAccess != MediaAccessLevel.Denied) {
+                    coroutineScope.launch(Dispatchers.IO) {
+                        backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                    }
+                }
             }
 
             LaunchedEffect(Unit) {
                 if (!requestedOnce && mediaAccessLevel == MediaAccessLevel.Denied) {
                     requestedOnce = true
                     permissionLauncher.launch(MediaPermissions.requiredPermissions().toTypedArray())
+                }
+            }
+
+            LaunchedEffect(mediaAccessLevel, storedPrefs.backupVideos) {
+                if (mediaAccessLevel != MediaAccessLevel.Denied) {
+                    coroutineScope.launch(Dispatchers.IO) {
+                        backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                    }
                 }
             }
 
@@ -92,9 +106,6 @@ class MainActivity : ComponentActivity() {
                         connectionMonitor.refreshStatus()
                     }
                     if (mediaAccessLevel != MediaAccessLevel.Denied) {
-                        coroutineScope.launch(Dispatchers.IO) {
-                            backupEngine.scanLibrary(sinceModifiedSeconds = null)
-                        }
                         SyncScheduler.scheduleMediaContentObserver(this@MainActivity)
                         SyncScheduler.schedulePeriodicScan(this@MainActivity)
                         if (!storedPrefs.isPaused && !storedPrefs.firstBackupCompleted) {
