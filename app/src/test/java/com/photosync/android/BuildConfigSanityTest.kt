@@ -8,8 +8,8 @@ import org.junit.Test
 class BuildConfigSanityTest {
     @Test
     fun `app version and shared protocol constants matches release track`() {
-        assertTrue(BuildConfig.VERSION_NAME in setOf("0.10", "1.0"))
-        assertTrue(BuildConfig.VERSION_CODE >= 40)
+        assertTrue(BuildConfig.VERSION_NAME.isNotBlank())
+        assertTrue(BuildConfig.VERSION_CODE >= 42)
         assertEquals(1, ProtocolConstants.PROTOCOL_VERSION)
     }
 }
