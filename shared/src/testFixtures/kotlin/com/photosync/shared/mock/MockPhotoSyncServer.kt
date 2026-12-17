@@ -163,6 +163,17 @@ class MockPhotoSyncServer(
                         )
                         return@post
                     }
+                    val partial = uploads.values.firstOrNull { it.init.sha256.equals(req.sha256, ignoreCase = true) }
+                    if (partial != null) {
+                        val received = synchronized(partial.buffer) { partial.buffer.size().toLong() }
+                        call.respond(
+                            UploadInitResponse(
+                                uploadId = partial.id,
+                                uploadedBytes = received,
+                            ),
+                        )
+                        return@post
+                    }
                     val uploadId = UUID.randomUUID().toString()
                     uploads[uploadId] = UploadSession(id = uploadId, init = req)
                     call.respond(UploadInitResponse(uploadId = uploadId))
@@ -172,14 +183,30 @@ class MockPhotoSyncServer(
                     if (!call.requireAuthorized()) return@put
                     val id = call.parameters["id"] ?: return@put call.respond(HttpStatusCode.BadRequest)
                     val session = uploads[id] ?: return@put call.respond(HttpStatusCode.NotFound)
+                    val offsetHeader = call.request.header(ProtocolConstants.HEADER_CHUNK_OFFSET)?.toLongOrNull()
                     val bytes = call.receiveChannel().toByteArray()
-                    synchronized(session.buffer) {
-                        session.buffer.write(bytes)
+                    var conflictMessage: String? = null
+                    val totalReceived = synchronized(session.buffer) {
+                        val currentSize = session.buffer.size().toLong()
+                        val offset = offsetHeader ?: currentSize
+                        if (offset > currentSize) {
+                            conflictMessage = "Offset $offset exceeds received $currentSize"
+                            currentSize
+                        } else {
+                            val overlap = (currentSize - offset).toInt()
+                            if (bytes.size > overlap) {
+                                session.buffer.write(bytes, overlap, bytes.size - overlap)
+                            }
+                            session.buffer.size().toLong()
+                        }
+                    }
+                    if (conflictMessage != null) {
+                        return@put call.respond(HttpStatusCode.Conflict, mapOf("error" to conflictMessage))
                     }
                     call.respond(
                         UploadChunkResponse(
                             uploadId = id,
-                            bytesReceived = session.buffer.size().toLong(),
+                            bytesReceived = totalReceived,
                         ),
                     )
                 }

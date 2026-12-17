@@ -8,7 +8,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private class FakeSyncMediaDao : SyncMediaDao {
+internal class FakeSyncMediaDao : SyncMediaDao {
     private val rows = linkedMapOf<Long, SyncMediaEntity>()
     private val flow = MutableStateFlow<List<SyncMediaEntity>>(emptyList())
 
@@ -135,7 +135,7 @@ private class FakeSyncMediaDao : SyncMediaDao {
     }
 }
 
-private class FakeAlbumSelectionDao : AlbumSelectionDao {
+internal class FakeAlbumSelectionDao : AlbumSelectionDao {
     private val albums = linkedMapOf<String, AlbumSelectionEntity>()
     private val flow = MutableStateFlow<List<AlbumSelectionEntity>>(emptyList())
 

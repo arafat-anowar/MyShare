@@ -5,9 +5,11 @@ import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
 import com.photosync.android.media.MediaStoreScanner
 import com.photosync.android.network.MdnsDiscoveryManager
+import com.photosync.android.network.UploadClient
 import com.photosync.android.pairing.ConnectionMonitor
 import com.photosync.android.pairing.PairingRepository
 import com.photosync.android.security.DeviceCredentialStore
+import com.photosync.android.sync.ResumableUploader
 
 /**
  * Application entry point holding shared repositories for PhotoSync Android.
@@ -44,6 +46,18 @@ class PhotoSyncApp : Application() {
         SyncRepository(
             syncMediaDao = database.syncMediaDao(),
             albumSelectionDao = database.albumSelectionDao(),
+        )
+    }
+
+    val uploadClient: UploadClient by lazy {
+        UploadClient()
+    }
+
+    val resumableUploader: ResumableUploader by lazy {
+        ResumableUploader(
+            syncRepository = syncRepository,
+            uploadClient = uploadClient,
+            streamOpener = mediaStoreScanner::openOriginalInputStream,
         )
     }
 }
