@@ -2,6 +2,14 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [1.0] - 2026-12-17
+- Marked PhotoSync Android V1.0 ready for release (`versionCode` 41, `versionName` "1.0") with QR pairing, pinned TLS, mDNS discovery, manual reconnect, encrypted credentials, resumable 4 MB chunked uploads, background WorkManager sync, Wi-Fi/charging constraints, album & video filtering, One UI-style Pictures/Albums/Collections/Menu gallery, filmstrip viewer, Media3 playback, photo info sheet, and thumbnail sync badges.
+- Verified with Android Lint (0 errors), shared + app unit/integration suites (including pairing, disconnect-resume, and 1,050-file bulk integrity tests), debug APK, and release APK builds.
+
+## [0.10] - 2026-12-17
+- Resolved `MOB-001` (`BackupEngine` full queue draining for libraries over 500 items with 1,050-file integrity test).
+- Resolved `MOB-002` (explicit `POST_NOTIFICATIONS` permission check in `SyncNotificationManager` passing Android Lint).
+
 ## [0.9] - 2026-12-17
 - Updated version to `0.9` (`versionCode` 38–39) and updated gallery navigation/date header tests alongside the One UI-style floating pill navigation bar, 4-column Pictures timeline, 3-column rounded Albums grid, Collections view, Menu sheet, and viewer filmstrip scrubber.
 - Added end-to-end pairing integration suite against `MockPhotoSyncServer` covering QR payload parsing, certificate fingerprint rejection, expired tokens, manual endpoint validation, mDNS endpoint rediscovery, and unpairing (`PairingIntegrationTest`).
