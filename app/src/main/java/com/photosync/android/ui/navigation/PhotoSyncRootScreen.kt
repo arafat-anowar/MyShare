@@ -23,6 +23,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.photosync.android.ui.home.HomeScreen
+import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.theme.PhotoSyncTheme
 
 /**
@@ -62,9 +64,36 @@ fun PhotoSyncRootScreen(
                 .padding(innerPadding),
         ) {
             composable(PhotoSyncDestination.Photos.route) {
-                DestinationPlaceholder(
-                    title = "Photos",
-                    subtitle = "Your backed-up gallery will appear here.",
+                HomeScreen(
+                    state = HomeUiState(),
+                    onStatusClick = {
+                        navController.navigate(PhotoSyncDestination.Sync.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onScanQrClick = {
+                        navController.navigate(PhotoSyncDestination.Settings.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onRetryClick = {},
+                    onOpenSettingsClick = {
+                        navController.navigate(PhotoSyncDestination.Settings.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
