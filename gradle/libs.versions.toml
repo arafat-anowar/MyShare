@@ -6,6 +6,7 @@ kotlinxSerialization = "1.12.0"
 kotlinxCoroutines = "1.10.2"
 ktor = "3.6.2"
 room = "2.8.5"
+sqliteBundled = "2.7.1"
 coil = "3.4.0"
 jmdns = "3.6.5"
 zxing = "3.5.4"
@@ -23,6 +24,7 @@ ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-conte
 
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqliteBundled" }
 
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 

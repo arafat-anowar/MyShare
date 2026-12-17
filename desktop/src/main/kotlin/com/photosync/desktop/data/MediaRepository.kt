@@ -1,0 +1,72 @@
+package com.photosync.desktop.data
+
+import com.photosync.desktop.model.MediaItemRecord
+import com.photosync.desktop.model.SyncSessionRecord
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.nio.file.Files
+import java.nio.file.Paths
+
+/**
+ * Coordinates Room persistence for backed-up media and sync history on the PC.
+ */
+class MediaRepository(
+    private val database: PhotoSyncDesktopDatabase,
+) : AutoCloseable {
+
+    private val mediaDao = database.mediaDao()
+    private val sessionDao = database.syncSessionDao()
+
+    fun observeMedia(): Flow<List<MediaItemRecord>> =
+        mediaDao.observeAll().map { entities -> entities.map { it.toRecord() } }
+
+    fun observeSessions(): Flow<List<SyncSessionRecord>> =
+        sessionDao.observeAll().map { entities -> entities.map { it.toRecord() } }
+
+    suspend fun saveMedia(record: MediaItemRecord, albumName: String? = null) {
+        mediaDao.upsert(record.toEntity(albumName))
+    }
+
+    suspend fun findExistingBySha256(sha256: String): MediaItemRecord? {
+        val normalized = sha256.trim().lowercase()
+        val found = mediaDao.findBySha256(normalized) ?: return null
+        val path = Paths.get(found.storedFilePath)
+        return if (Files.isRegularFile(path)) found.toRecord() else null
+    }
+
+    /**
+     * Returns hashes from [hashes] that are not yet backed up on disk.
+     * Preserves caller casing and order.
+     */
+    suspend fun findMissingHashes(hashes: List<String>): List<String> {
+        if (hashes.isEmpty()) return emptyList()
+        val normalized = hashes.map { it.trim().lowercase() }.distinct()
+        val existingOnDisk = mutableSetOf<String>()
+        for (chunk in normalized.chunked(500)) {
+            val found = mediaDao.findBySha256In(chunk)
+            for (entity in found) {
+                if (Files.isRegularFile(Paths.get(entity.storedFilePath))) {
+                    existingOnDisk.add(entity.sha256.lowercase())
+                }
+            }
+        }
+        return hashes.filter { candidate -> candidate.trim().lowercase() !in existingOnDisk }
+    }
+
+    suspend fun listAllMedia(): List<MediaItemRecord> =
+        mediaDao.listAll().map { it.toRecord() }
+
+    suspend fun findMediaById(id: String): MediaItemRecord? =
+        mediaDao.findById(id)?.toRecord()
+
+    suspend fun saveSyncSession(session: SyncSessionRecord) {
+        sessionDao.upsert(session.toEntity())
+    }
+
+    suspend fun listSyncSessions(): List<SyncSessionRecord> =
+        sessionDao.listAll().map { it.toRecord() }
+
+    override fun close() {
+        database.close()
+    }
+}

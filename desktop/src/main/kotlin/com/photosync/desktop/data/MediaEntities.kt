@@ -1,0 +1,93 @@
+package com.photosync.desktop.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.photosync.desktop.model.MediaItemRecord
+import com.photosync.desktop.model.SyncSessionRecord
+import com.photosync.desktop.model.SyncSessionStatus
+
+@Entity(
+    tableName = "media_items",
+    indices = [
+        Index(value = ["sha256"]),
+        Index(value = ["createdAtMillis"]),
+    ],
+)
+data class MediaEntity(
+    @PrimaryKey val id: String,
+    val fileName: String,
+    val relativePath: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val takenAtMillis: Long?,
+    val modifiedAtMillis: Long,
+    val deviceId: String,
+    val storedFilePath: String,
+    val createdAtMillis: Long,
+    val albumName: String? = null,
+) {
+    fun toRecord(): MediaItemRecord = MediaItemRecord(
+        id = id,
+        fileName = fileName,
+        relativePath = relativePath,
+        mimeType = mimeType,
+        sizeBytes = sizeBytes,
+        sha256 = sha256,
+        takenAtMillis = takenAtMillis,
+        modifiedAtMillis = modifiedAtMillis,
+        deviceId = deviceId,
+        storedFilePath = storedFilePath,
+        createdAtMillis = createdAtMillis,
+    )
+}
+
+fun MediaItemRecord.toEntity(albumName: String? = null): MediaEntity = MediaEntity(
+    id = id,
+    fileName = fileName,
+    relativePath = relativePath,
+    mimeType = mimeType,
+    sizeBytes = sizeBytes,
+    sha256 = sha256.lowercase(),
+    takenAtMillis = takenAtMillis,
+    modifiedAtMillis = modifiedAtMillis,
+    deviceId = deviceId,
+    storedFilePath = storedFilePath,
+    createdAtMillis = createdAtMillis,
+    albumName = albumName,
+)
+
+@Entity(tableName = "sync_sessions")
+data class SyncSessionEntity(
+    @PrimaryKey val id: String,
+    val deviceId: String,
+    val deviceName: String,
+    val startedAtMillis: Long,
+    val finishedAtMillis: Long?,
+    val fileCount: Int,
+    val totalBytes: Long,
+    val status: String,
+) {
+    fun toRecord(): SyncSessionRecord = SyncSessionRecord(
+        id = id,
+        deviceId = deviceId,
+        deviceName = deviceName,
+        startedAtMillis = startedAtMillis,
+        finishedAtMillis = finishedAtMillis,
+        fileCount = fileCount,
+        totalBytes = totalBytes,
+        status = runCatching { SyncSessionStatus.valueOf(status) }.getOrDefault(SyncSessionStatus.COMPLETED),
+    )
+}
+
+fun SyncSessionRecord.toEntity(): SyncSessionEntity = SyncSessionEntity(
+    id = id,
+    deviceId = deviceId,
+    deviceName = deviceName,
+    startedAtMillis = startedAtMillis,
+    finishedAtMillis = finishedAtMillis,
+    fileCount = fileCount,
+    totalBytes = totalBytes,
+    status = status.name,
+)
