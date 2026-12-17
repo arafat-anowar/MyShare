@@ -1,0 +1,138 @@
+# antigravity-mobile.md: PhotoSync Android Build Guide
+
+Read `features-mobile.md`, `design-mobile.md`, and `fix-mobile.md` before starting.
+
+## 1. Tech Stack
+Kotlin, Jetpack Compose, Ktor client, Room, WorkManager, Coil.
+
+Both apps live in one repository with a `shared/` Kotlin module (protocol, models, hashing).
+Version numbers are the same for mobile and PC. For each version, build the PC part first.
+
+## 2. Platform Requirements
+- Permissions: `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`, `ACCESS_MEDIA_LOCATION`, `POST_NOTIFICATIONS`, `CAMERA`.
+- When targeting SDK 37 or higher, handle the local network permission (`ACCESS_LOCAL_NETWORK`). Confirm in the official documentation.
+- Warn the user if only selected photos are accessible.
+- Detect new media with WorkManager content URI triggers, plus a periodic scan.
+- Explain possible delays caused by battery optimization.
+
+## 3. Phone to PC Connection
+1. On first run, the PC app creates a self-signed certificate and starts the server.
+2. The PC shows a QR code containing `{ip, port, certFingerprint, pairingToken}`. The token is single use and expires in 2 minutes.
+3. The phone scans it and calls `POST /pair`. After the user clicks "Allow" on the PC, the phone receives a device key, stored encrypted with Android Keystore.
+4. If the PC's IP changes, rediscover it through mDNS (`_photosync._tcp`) using NsdManager on Android and JmDNS on PC.
+5. Reject a mismatched certificate and any request without a valid device key.
+6. Provide manual IP entry as a fallback. Never require router port forwarding.
+
+### API
+| Endpoint | Purpose |
+|---|---|
+| `POST /pair` | Pair a device |
+| `GET /ping` | Check availability |
+| `POST /files/check` | Return hashes missing on the PC |
+| `POST /upload/init` | Start an upload session |
+| `PUT /upload/{id}/chunk` | Send a 4 MB chunk |
+| `POST /upload/{id}/complete` | Verify hash and finalize |
+| `GET /media` | List media |
+| `GET /media/{id}/thumb` | Get a thumbnail |
+
+## 5. Data Safety Rules
+- Write to a temporary file and rename only after the hash matches.
+- Rename on filename conflicts. Never overwrite.
+- Never propagate phone deletions to the PC.
+- Sanitize upload paths to block path traversal.
+- Never commit keystores, tokens, API keys, or personal photos.
+
+## 6. Versioning
+- V1 development: `0.1, 0.2 ... 0.9, 0.10, 0.11 ...`
+- `0.9` is followed by `0.10`. Use `1.0` only for the release-ready build.
+- Increase Android `versionCode` with every build.
+- V2 development uses `1.1, 1.2 ...` and releases as `2.0`. Later releases follow the same pattern.
+
+**Definition of release ready**
+- All features for the version are complete.
+- No open Critical or High bugs in `fix.md`.
+- Tested on a real phone and PC.
+- A sync of 1,000+ files finishes with none missing or corrupted.
+- APK and Windows installer work.
+
+## 7. Git Workflow
+- One small feature or fix per commit, pushed immediately.
+- Commit prefixes: `feat`, `fix`, `ui`, `test`, `docs`, `refactor`, `chore`.
+- The build must pass before committing.
+- No empty or artificial commits. The 100+ target comes from small, real units of work.
+- Tag every version and publish a GitHub Release for each major release.
+
+## 8. V1 Build Plan
+One line is one commit.
+
+### 0.1 Setup
+1. chore: create android app module
+
+### 0.2 UI
+2. ui: add android navigation
+3. ui: add android home screen
+4. ui: add settings screen shell
+
+### 0.3 Pairing
+5. feat: add QR scanner
+6. feat: add certificate pinning
+7. feat: store device key securely
+8. feat: add mDNS discovery
+9. feat: add manual IP connection
+10. feat: add unpair
+11. ui: show connection status
+
+### 0.4 Upload
+12. feat: request media permissions
+13. feat: read photos from MediaStore
+14. feat: read videos from MediaStore
+15. feat: add android sync database
+16. feat: add upload client
+17. feat: add resumable upload
+
+### 0.5 Auto sync
+18. feat: add first full backup
+19. feat: add sync worker
+20. feat: detect new media
+21. feat: add periodic scan
+22. feat: add retry with backoff
+23. feat: add Wi-Fi only option
+24. feat: add charging only option
+25. feat: add album selection
+26. feat: add video sync toggle
+27. feat: add pause and resume
+28. feat: add sync now button
+29. feat: add progress notification
+
+### 0.6 Mobile gallery
+30. ui: add photo grid
+31. ui: group photos by date
+32. ui: add album view
+33. ui: add full screen viewer
+34. ui: add zoom and swipe
+35. ui: add video player
+36. ui: add photo info sheet
+37. ui: add sync badges
+
+### 0.9 Testing
+38. test: pairing
+39. test: resume after disconnect
+
+After 0.9, fix bugs as 0.10, 0.11 and so on, then release 1.0.
+
+## 9. Later Releases
+| Release | Build order |
+|---|---|
+| V2 | Search, favorites, albums, trash, sharing, restore, free space, multi-device, app lock, timeline and map |
+| V3 | Editor engine, crop and rotate, adjustments, filters, markup, undo, save as copy |
+| V4 | AI service, job queue, mask brush, erase, background, enhance, upscale, restore, colorize, deblur |
+| V5 | GPU check, add and replace, expand, sky, style, prompt editing |
+| V6 | Indexing, text search, faces, duplicates, OCR, auto albums, memories |
+
+Before each release, write its commit list and get the user's approval.
+
+## 10. Agent Rules
+1. One task at a time: build, test, commit, push.
+2. Ask before adding anything outside `features-mobile.md`.
+3. Log a bug in `fix-mobile.md` before fixing it, and record the fix afterwards.
+4. After each `0.x`, update CHANGELOG, tag, and ask the user to test.
