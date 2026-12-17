@@ -16,7 +16,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +34,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.data.SyncStatus
+import com.photosync.android.ui.theme.LocalSyncStatusColors
 
 object PhotoGridConfig {
     const val MIN_COLUMNS = 2
@@ -53,6 +58,11 @@ object PhotoGridConfig {
         val seconds = totalSeconds % 60
         return "%d:%02d".format(minutes, seconds)
     }
+
+    /**
+     * Per design-mobile.md Section 4.2: badges appear only on pending/uploading or failed items.
+     */
+    fun shouldShowBadge(status: SyncStatus): Boolean = status != SyncStatus.SYNCED
 }
 
 /**
@@ -83,7 +93,8 @@ fun Modifier.pinchToResizeColumns(
 }
 
 /**
- * Square media thumbnail cell with 4dp radius, video duration pill, and multi-select state.
+ * Square media thumbnail cell with 4dp radius, video duration pill,
+ * pending/failed sync badge, and multi-select state.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -159,6 +170,15 @@ fun PhotoGridItemCell(
             }
         }
 
+        if (PhotoGridConfig.shouldShowBadge(item.syncStatus)) {
+            ThumbnailSyncBadge(
+                status = item.syncStatus,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp),
+            )
+        }
+
         if (isSelectionMode) {
             Box(
                 modifier = Modifier
@@ -180,6 +200,35 @@ fun PhotoGridItemCell(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ThumbnailSyncBadge(
+    status: SyncStatus,
+    modifier: Modifier = Modifier,
+) {
+    val syncColors = LocalSyncStatusColors.current
+    val (icon, tint, label) = when (status) {
+        SyncStatus.PENDING -> Triple(Icons.Rounded.Schedule, syncColors.pending, "Pending backup")
+        SyncStatus.UPLOADING -> Triple(Icons.Rounded.CloudUpload, MaterialTheme.colorScheme.primary, "Uploading")
+        SyncStatus.FAILED -> Triple(Icons.Rounded.ErrorOutline, syncColors.failed, "Backup failed")
+        SyncStatus.SYNCED -> return
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.65f),
+        modifier = modifier.size(22.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(14.dp),
+            )
         }
     }
 }

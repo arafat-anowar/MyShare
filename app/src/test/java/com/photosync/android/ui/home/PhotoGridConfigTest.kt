@@ -1,7 +1,10 @@
 package com.photosync.android.ui.home
 
+import com.photosync.android.data.SyncStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhotoGridConfigTest {
@@ -21,5 +24,13 @@ class PhotoGridConfigTest {
         assertNull(PhotoGridConfig.formatDuration(0L))
         assertEquals("0:09", PhotoGridConfig.formatDuration(9_000L))
         assertEquals("2:05", PhotoGridConfig.formatDuration(125_000L))
+    }
+
+    @Test
+    fun `shouldShowBadge hides badge when synced and shows for pending or failed`() {
+        assertFalse(PhotoGridConfig.shouldShowBadge(SyncStatus.SYNCED))
+        assertTrue(PhotoGridConfig.shouldShowBadge(SyncStatus.PENDING))
+        assertTrue(PhotoGridConfig.shouldShowBadge(SyncStatus.UPLOADING))
+        assertTrue(PhotoGridConfig.shouldShowBadge(SyncStatus.FAILED))
     }
 }
