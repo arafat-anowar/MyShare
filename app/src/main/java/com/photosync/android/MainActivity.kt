@@ -1,6 +1,7 @@
 package com.photosync.android
 
 import android.app.Activity
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,6 +60,9 @@ import kotlinx.coroutines.withContext
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { view -> view.remove() }
+        }
         enableEdgeToEdge()
         val app = application as PhotoSyncApp
         val pairingRepository = app.pairingRepository
