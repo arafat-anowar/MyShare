@@ -129,6 +129,7 @@ fun DesktopPhotoGrid(
     onAddSelectionToAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
     onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
     onRemoveSelectionFromAlbum: ((Set<String>) -> Unit)? = null,
+    onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val dateGroups = remember(items) { DateGrouping.groupByDate(items) }
@@ -217,6 +218,9 @@ fun DesktopPhotoGrid(
                     onRemoveFromAlbum = onRemoveSelectionFromAlbum?.let { callback ->
                         { callback(selectionState.selectedIds) }
                     },
+                    onMoveToTrash = onMoveSelectionToTrash?.let { callback ->
+                        { callback(selectionState.selectedIds) }
+                    },
                     onClear = { onSelectionChange(SelectionState()) },
                 )
             }
@@ -284,6 +288,9 @@ fun DesktopPhotoGrid(
                             onRemoveFromAlbum = onRemoveSelectionFromAlbum?.let { callback ->
                                 { callback(setOf(item.record.id)) }
                             },
+                            onMoveToTrash = onMoveSelectionToTrash?.let { callback ->
+                                { callback(setOf(item.record.id)) }
+                            },
                         )
                     }
                 }
@@ -301,6 +308,7 @@ private fun SelectionActionBar(
     onAddToAlbum: ((String) -> Unit)? = null,
     onCreateAlbum: ((String) -> Unit)? = null,
     onRemoveFromAlbum: (() -> Unit)? = null,
+    onMoveToTrash: (() -> Unit)? = null,
     onClear: () -> Unit,
 ) {
     var albumMenuExpanded by remember { mutableStateOf(false) }
@@ -365,6 +373,11 @@ private fun SelectionActionBar(
                         Text("Remove from album")
                     }
                 }
+                if (onMoveToTrash != null) {
+                    TextButton(onClick = onMoveToTrash) {
+                        Text("Move to Trash", color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 TextButton(onClick = onClear) {
                     Text("Clear selection")
                 }
@@ -418,6 +431,7 @@ fun PhotoGridThumbnailTile(
     customAlbums: List<CustomAlbumRecord> = emptyList(),
     onAddToAlbum: ((String) -> Unit)? = null,
     onRemoveFromAlbum: (() -> Unit)? = null,
+    onMoveToTrash: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val bitmap by produceState<ImageBitmap?>(
@@ -578,6 +592,15 @@ fun PhotoGridThumbnailTile(
                     onClick = {
                         menuExpanded = false
                         onRemoveFromAlbum()
+                    },
+                )
+            }
+            if (onMoveToTrash != null) {
+                DropdownMenuItem(
+                    text = { Text("Move to Trash") },
+                    onClick = {
+                        menuExpanded = false
+                        onMoveToTrash()
                     },
                 )
             }

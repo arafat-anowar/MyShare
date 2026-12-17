@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [1.3] - 2026-12-17
+
+### Added
+- Safe PC-only Trash (`SafeTrashManager`, Room schema v4 migration `MIGRATION_3_4`, `.photosync-trash` staging directory) with 30-day automatic expiration purge (`purgeExpired`) and conflict-free file restore.
+- `Trash` sidebar destination and `TrashScreen` with restore, permanent PC-only delete confirmation, empty-trash confirmation, and remaining-days counter, plus `"Move to Trash"` actions in grid, selection bar, and photo viewer.
+
 ## [1.2] - 2026-12-17
 
 ### Added

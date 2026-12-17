@@ -255,6 +255,32 @@ object PhotoSyncIcons {
         }
     }
 
+    val Trash: ImageVector by lazy {
+        vectorIcon("Trash") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(4f, 6.5f)
+                lineTo(20f, 6.5f)
+                moveTo(9f, 6.5f)
+                lineTo(9f, 4.5f)
+                arcTo(1f, 1f, 0f, false, true, 10f, 3.5f)
+                lineTo(14f, 3.5f)
+                arcTo(1f, 1f, 0f, false, true, 15f, 4.5f)
+                lineTo(15f, 6.5f)
+                moveTo(6.5f, 6.5f)
+                lineTo(7.4f, 19.2f)
+                arcTo(1.5f, 1.5f, 0f, false, false, 8.9f, 20.5f)
+                lineTo(15.1f, 20.5f)
+                arcTo(1.5f, 1.5f, 0f, false, false, 16.6f, 19.2f)
+                lineTo(17.5f, 6.5f)
+            }
+        }
+    }
+
     private inline fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

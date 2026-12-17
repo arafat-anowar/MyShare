@@ -161,6 +161,7 @@ fun AlbumsScreen(
     onAddSelectionToAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
     onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
     onRemoveSelectionFromAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
+    onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val albumCards = remember(mediaItems, customAlbums) {
@@ -271,6 +272,12 @@ fun AlbumsScreen(
                         }
                     } else {
                         null
+                    },
+                    onMoveSelectionToTrash = onMoveSelectionToTrash?.let { callback ->
+                        { ids ->
+                            callback(ids)
+                            albumSelection = SelectionState()
+                        }
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )

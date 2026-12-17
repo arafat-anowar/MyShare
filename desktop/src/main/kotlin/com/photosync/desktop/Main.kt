@@ -36,6 +36,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.photosync.desktop.data.DesktopDatabaseFactory
 import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.data.MediaSearchEngine
+import com.photosync.desktop.data.SafeTrashManager
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
@@ -69,6 +70,7 @@ import com.photosync.desktop.ui.screens.PhotosHomeScreen
 import com.photosync.desktop.ui.screens.PhotosScreenState
 import com.photosync.desktop.ui.screens.SelectionState
 import com.photosync.desktop.ui.screens.SettingsScreenShell
+import com.photosync.desktop.ui.screens.TrashScreen
 import com.photosync.desktop.ui.screens.ViewerState
 import com.photosync.desktop.ui.theme.PhotoSyncTheme
 import com.photosync.desktop.ui.theme.ThemePreferencesStore
@@ -151,6 +153,13 @@ fun PhotoSyncDesktopShell(
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
     val thumbnailGenerator = remember { ThumbnailGenerator() }
     val thumbnailLoader = remember { ThumbnailBitmapLoader(thumbnailGenerator) }
+    val safeTrashManager = remember {
+        SafeTrashManager(
+            mediaRepository = mediaRepository,
+            backupRootProvider = { settingsStore.settings.value.backupFolder },
+            thumbnailGenerator = thumbnailGenerator,
+        )
+    }
     val uploadSessionManager = remember {
         UploadSessionManager(
             backupRootProvider = { settingsStore.settings.value.backupFolder },
@@ -188,7 +197,29 @@ fun PhotoSyncDesktopShell(
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
+    val trashedItems by mediaRepository.observeTrashedMedia().collectAsState(initial = emptyList())
     val customAlbums by mediaRepository.observeCustomAlbums().collectAsState(initial = emptyList())
+    val moveToTrash: (Set<String>) -> Unit = { ids ->
+        appScope.launch(Dispatchers.IO) {
+            safeTrashManager.moveToTrash(ids)
+        }
+        selectionState = SelectionState()
+    }
+    val restoreFromTrash: (Set<String>) -> Unit = { ids ->
+        appScope.launch(Dispatchers.IO) {
+            safeTrashManager.restoreFromTrash(ids)
+        }
+    }
+    val deleteForeverFromTrash: (Set<String>) -> Unit = { ids ->
+        appScope.launch(Dispatchers.IO) {
+            safeTrashManager.permanentlyDelete(ids)
+        }
+    }
+    val emptyTrashAction: () -> Unit = {
+        appScope.launch(Dispatchers.IO) {
+            safeTrashManager.emptyTrash()
+        }
+    }
     val toggleFavorite: (LibraryMediaItem) -> Unit = { item ->
         appScope.launch(Dispatchers.IO) {
             mediaRepository.setFavorite(item.record.id, !item.isFavorite)
@@ -265,6 +296,12 @@ fun PhotoSyncDesktopShell(
 
     LaunchedEffect(syncPaused) {
         trayController.updatePausedState(syncPaused)
+    }
+
+    LaunchedEffect(safeTrashManager) {
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            safeTrashManager.purgeExpired()
+        }
     }
 
     LaunchedEffect(uploadSessionManager) {
@@ -373,6 +410,7 @@ fun PhotoSyncDesktopShell(
                                     customAlbums = customAlbums,
                                     onAddSelectionToAlbum = addSelectionToAlbum,
                                     onCreateAlbumWithSelection = createAlbumWithSelection,
+                                    onMoveSelectionToTrash = moveToTrash,
                                     onSearchFilterChange = { photosState = photosState.copy(searchFilter = it) },
                                     onToggleFiltersExpanded = {
                                         photosState = photosState.copy(filtersExpanded = !photosState.filtersExpanded)
@@ -415,6 +453,14 @@ fun PhotoSyncDesktopShell(
                                 onAddSelectionToAlbum = addSelectionToAlbum,
                                 onCreateAlbumWithSelection = createAlbumWithSelection,
                                 onRemoveSelectionFromAlbum = removeSelectionFromAlbum,
+                                onMoveSelectionToTrash = moveToTrash,
+                            )
+                            DesktopDestination.TRASH -> TrashScreen(
+                                trashedItems = trashedItems,
+                                thumbnailLoader = thumbnailLoader,
+                                onRestoreItems = restoreFromTrash,
+                                onDeleteForever = deleteForeverFromTrash,
+                                onEmptyTrash = emptyTrashAction,
                             )
                             DesktopDestination.DEVICES -> DevicesScreen(
                                 serverStatus = serverStatus,
@@ -469,30 +515,37 @@ fun PhotoSyncDesktopShell(
 
             val libraryById = remember(libraryItems) { libraryItems.associateBy { it.record.id } }
             viewerState?.let { activeViewer ->
-                val liveViewer = activeViewer.copy(
-                    items = activeViewer.items.map { item -> libraryById[item.record.id] ?: item },
-                )
-                DesktopPhotoViewer(
-                    state = liveViewer,
-                    onPrevious = { onViewerStateChange(liveViewer.previous()) },
-                    onNext = { onViewerStateChange(liveViewer.next()) },
-                    onToggleInfo = { onViewerStateChange(liveViewer.toggleInfo()) },
-                    onToggleFavorite = toggleFavorite,
-                    onOpenExternally = { item ->
-                        DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
-                    },
-                    onShowInFolder = { item ->
-                        DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
-                    },
-                    onClose = { onViewerStateChange(null) },
-                    infoPanelContent = { item ->
-                        PhotoInfoPanel(
-                            item = item,
-                            onShowInFolder = { DesktopMediaLauncher.showInExplorer(it.record.storedFilePath) },
-                            onClosePanel = { onViewerStateChange(liveViewer.toggleInfo()) },
-                        )
-                    },
-                )
+                val liveItems = activeViewer.items.mapNotNull { item -> libraryById[item.record.id] }
+                if (liveItems.isEmpty()) {
+                    onViewerStateChange(null)
+                } else {
+                    val liveViewer = activeViewer.copy(
+                        items = liveItems,
+                        currentIndex = activeViewer.currentIndex.coerceIn(0, liveItems.lastIndex),
+                    )
+                    DesktopPhotoViewer(
+                        state = liveViewer,
+                        onPrevious = { onViewerStateChange(liveViewer.previous()) },
+                        onNext = { onViewerStateChange(liveViewer.next()) },
+                        onToggleInfo = { onViewerStateChange(liveViewer.toggleInfo()) },
+                        onToggleFavorite = toggleFavorite,
+                        onMoveToTrash = { item -> moveToTrash(setOf(item.record.id)) },
+                        onOpenExternally = { item ->
+                            DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
+                        },
+                        onShowInFolder = { item ->
+                            DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
+                        },
+                        onClose = { onViewerStateChange(null) },
+                        infoPanelContent = { item ->
+                            PhotoInfoPanel(
+                                item = item,
+                                onShowInFolder = { DesktopMediaLauncher.showInExplorer(it.record.storedFilePath) },
+                                onClosePanel = { onViewerStateChange(liveViewer.toggleInfo()) },
+                            )
+                        },
+                    )
+                }
             }
 
             pendingApproval?.let { pending ->

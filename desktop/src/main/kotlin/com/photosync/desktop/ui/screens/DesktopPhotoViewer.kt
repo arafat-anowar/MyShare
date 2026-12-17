@@ -87,6 +87,7 @@ fun DesktopPhotoViewer(
     onNext: () -> Unit,
     onToggleInfo: () -> Unit,
     onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
+    onMoveToTrash: ((LibraryMediaItem) -> Unit)? = null,
     onOpenExternally: (LibraryMediaItem) -> Unit,
     onShowInFolder: (LibraryMediaItem) -> Unit,
     onClose: () -> Unit,
@@ -165,6 +166,11 @@ fun DesktopPhotoViewer(
                                     text = if (item.isFavorite) "Favorited" else "Favorite",
                                     color = Color(0xFFE8EDF4),
                                 )
+                            }
+                        }
+                        if (onMoveToTrash != null) {
+                            TextButton(onClick = { onMoveToTrash(item) }) {
+                                Text("Trash", color = Color(0xFFFFB4AB))
                             }
                         }
                         TextButton(onClick = { onShowInFolder(item) }) {
