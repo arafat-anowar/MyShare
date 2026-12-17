@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [2.0] - 2026-12-17
+
+### Released
+- Marked PhotoSync Windows V2.0 (Advanced Gallery) ready for release (`APP_VERSION` `"2.0"`, `packageVersion` `"2.0.0"`), preserving all V1 backup data automatically through Room migrations `MIGRATION_1_2`..`MIGRATION_5_6`.
+- Consolidated V1.1–V1.6 features: full-library multi-token search with type/date/album/phone filter chips, Favorites & Custom Albums, 30-day PC-only Safe Trash, multi-file clipboard copy & conflict-free export, authenticated phone restore download (`GET /media/{id}/file` & `/media/{id}/download`), PBKDF2 App Lock + lock-on-minimize + PIN-gated Private album, multi-device metrics & filter jump, month/year timeline fast-scrubber, JPEG EXIF GPS extraction, and offline `Locations` cluster map view.
+- Added end-to-end V2 verification suite (`V2EndToEndWorkflowTest`) and built standalone `PhotoSync.exe` + `PhotoSync-2.0.0.msi`.
+
 ## [1.6] - 2026-12-17
 
 ### Added
