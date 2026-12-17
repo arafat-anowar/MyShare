@@ -357,7 +357,10 @@ fun PhotoSyncDesktopShell(
                                 qrSession = qrSession,
                                 pairedDevices = pairedDevices,
                                 onRegenerateQr = regenerateQr,
-                                onUnpairDevice = { deviceStore.remove(it) },
+                                onUnpairDevice = { deviceId ->
+                                    uploadSessionManager.cancelSessionsForDevice(deviceId)
+                                    deviceStore.remove(deviceId)
+                                },
                             )
                             DesktopDestination.HISTORY -> HistoryScreen(sessions = syncSessions)
                             DesktopDestination.SETTINGS -> SettingsScreenShell(

@@ -338,6 +338,14 @@ class UploadSessionManager(
         return removed
     }
 
+    fun cancelSessionsForDevice(deviceId: String): Int {
+        val matchingIds = sessions.values
+            .filter { it.deviceId == deviceId }
+            .map { it.uploadId }
+        matchingIds.forEach { removeSession(it, deleteTempFile = true) }
+        return matchingIds.size
+    }
+
     fun updateSessionProgress(session: ActiveUploadSession, bytesReceived: Long) {
         session.bytesReceived = bytesReceived
         publishProgress()

@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +62,7 @@ fun DevicesScreen(
     modifier: Modifier = Modifier,
 ) {
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var devicePendingUnpair by remember { mutableStateOf<PairedDevice?>(null) }
     LaunchedEffect(qrSession) {
         while (true) {
             nowMillis = System.currentTimeMillis()
@@ -90,7 +93,35 @@ fun DevicesScreen(
 
         PairedDevicesCard(
             pairedDevices = pairedDevices,
-            onUnpairDevice = onUnpairDevice,
+            onUnpairDevice = { device -> devicePendingUnpair = device },
+        )
+    }
+
+    devicePendingUnpair?.let { target ->
+        AlertDialog(
+            onDismissRequest = { devicePendingUnpair = null },
+            title = { Text("Unpair ${target.deviceName}?") },
+            text = {
+                Text(
+                    "Backed-up photos on this PC will remain safe. This phone will no longer be able to sync unless you pair it again.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        devicePendingUnpair = null
+                        onUnpairDevice(target.deviceId)
+                    },
+                ) {
+                    Text("Unpair")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { devicePendingUnpair = null }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 }
@@ -205,7 +236,7 @@ private fun PairingQrCard(
 @Composable
 private fun PairedDevicesCard(
     pairedDevices: List<PairedDevice>,
-    onUnpairDevice: (String) -> Unit,
+    onUnpairDevice: (PairedDevice) -> Unit,
 ) {
     val cardShape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp)
 
@@ -233,7 +264,7 @@ private fun PairedDevicesCard(
                 pairedDevices.forEach { device ->
                     PairedDeviceRow(
                         device = device,
-                        onUnpair = { onUnpairDevice(device.deviceId) },
+                        onUnpair = { onUnpairDevice(device) },
                     )
                 }
             }
