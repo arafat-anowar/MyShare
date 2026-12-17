@@ -19,8 +19,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomAlbumEntity::class,
         CustomAlbumMediaCrossRef::class,
         AiJobEntity::class,
+        FaceClusterEntity::class,
+        FaceClusterMediaCrossRef::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -29,6 +31,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
     abstract fun albumSelectionDao(): AlbumSelectionDao
     abstract fun customAlbumDao(): CustomAlbumDao
     abstract fun aiJobDao(): AiJobDao
+    abstract fun faceClusterDao(): FaceClusterDao
 
     companion object {
         private const val DB_NAME = "photosync.db"
@@ -138,6 +141,42 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN perceptualHash TEXT")
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN blurScore REAL")
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN faceCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN sceneTags TEXT")
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN ocrText TEXT")
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN smartIndexed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS face_clusters (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        label TEXT NOT NULL,
+                        coverMediaStoreId INTEGER NOT NULL,
+                        coverContentUri TEXT NOT NULL,
+                        signatureHex TEXT NOT NULL,
+                        photoCount INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS face_cluster_media (
+                        clusterId INTEGER NOT NULL,
+                        mediaStoreId INTEGER NOT NULL,
+                        PRIMARY KEY(clusterId, mediaStoreId),
+                        FOREIGN KEY(clusterId) REFERENCES face_clusters(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_face_cluster_media_clusterId ON face_cluster_media(clusterId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_face_cluster_media_mediaStoreId ON face_cluster_media(mediaStoreId)")
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -155,6 +194,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_9,
                 ).build().also { db ->
                     instance = db
                 }

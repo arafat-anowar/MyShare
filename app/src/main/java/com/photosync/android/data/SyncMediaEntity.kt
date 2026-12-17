@@ -43,6 +43,12 @@ data class SyncMediaEntity(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val locationIndexed: Boolean = false,
+    val perceptualHash: String? = null,
+    val blurScore: Float? = null,
+    val faceCount: Int = 0,
+    val sceneTags: String? = null,
+    val ocrText: String? = null,
+    val smartIndexed: Boolean = false,
     val updatedAtMillis: Long = System.currentTimeMillis(),
 ) {
     companion object {

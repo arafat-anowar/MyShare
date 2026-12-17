@@ -172,6 +172,14 @@ class SyncRepository(
         syncMediaDao.updateLocationsBatch(updates = updates, updatedAtMillis = clockMillis())
     }
 
+    suspend fun getUnindexedSmartItems(limit: Int = 60): List<SyncMediaEntity> =
+        syncMediaDao.getUnindexedSmartItems(limit)
+
+    suspend fun saveSmartMetadataBatch(updates: List<SmartMetadataUpdate>) {
+        if (updates.isEmpty()) return
+        syncMediaDao.updateSmartMetadataBatch(updates = updates, updatedAtMillis = clockMillis())
+    }
+
     suspend fun purgeExpiredTrash(): Int =
         syncMediaDao.purgeExpiredTrash(TrashRetentionPolicy.cutoffMillis(clockMillis()))
 }

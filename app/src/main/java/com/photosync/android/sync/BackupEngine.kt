@@ -1,12 +1,15 @@
 package com.photosync.android.sync
 
+import com.photosync.android.data.FaceClusterRepository
 import com.photosync.android.data.MediaLocationUpdate
+import com.photosync.android.data.SmartMetadataUpdate
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncRepository
 import com.photosync.android.media.GpsExtractionOutcome
 import com.photosync.android.media.LocalMediaItem
 import com.photosync.android.network.UploadClient
 import com.photosync.android.pairing.PairingRepository
+import com.photosync.android.smart.SmartAnalysisResult
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +48,8 @@ class BackupEngine(
     private val uploadClient: UploadClient,
     private val resumableUploader: ResumableUploader,
     private val locationExtractor: ((SyncMediaEntity) -> GpsExtractionOutcome)? = null,
+    private val smartAnalyzer: ((SyncMediaEntity) -> SmartAnalysisResult)? = null,
+    private val faceClusterRepository: FaceClusterRepository? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val syncMutex = Mutex()
@@ -56,8 +61,41 @@ class BackupEngine(
         val items = mediaScanner(prefs.backupVideos, sinceModifiedSeconds)
         val inserted = syncRepository.ingestDiscoveredMedia(items)
         indexPendingLocations()
+        indexPendingSmartMetadata()
         preferencesStore.markScanCompleted(clockMillis())
         return inserted
+    }
+
+    suspend fun indexPendingSmartMetadata(batchLimit: Int = SMART_BATCH_SIZE): Int {
+        val analyzer = smartAnalyzer ?: return 0
+        val unindexed = syncRepository.getUnindexedSmartItems(limit = batchLimit)
+        if (unindexed.isEmpty()) return 0
+        val updates = ArrayList<SmartMetadataUpdate>(unindexed.size)
+        for (entity in unindexed) {
+            coroutineContext.ensureActive()
+            val result = runCatching { analyzer(entity) }.getOrNull() ?: continue
+            updates += SmartMetadataUpdate(
+                mediaStoreId = entity.mediaStoreId,
+                perceptualHash = result.perceptualHash,
+                blurScore = result.blurScore,
+                faceCount = result.faceCount,
+                sceneTags = result.sceneTags,
+                ocrText = result.ocrText,
+                smartIndexed = true,
+            )
+            val faceRepo = faceClusterRepository
+            if (result.faceSignatureHexes.isNotEmpty() && faceRepo != null) {
+                runCatching {
+                    faceRepo.assignDetectedFaces(
+                        mediaStoreId = entity.mediaStoreId,
+                        contentUri = entity.contentUri,
+                        faceSignatureHexes = result.faceSignatureHexes,
+                    )
+                }
+            }
+        }
+        syncRepository.saveSmartMetadataBatch(updates)
+        return updates.size
     }
 
     suspend fun indexPendingLocations(batchLimit: Int = LOCATION_BATCH_SIZE): Int {
@@ -199,5 +237,6 @@ class BackupEngine(
     private companion object {
         const val BATCH_SIZE = 500
         const val LOCATION_BATCH_SIZE = 150
+        const val SMART_BATCH_SIZE = 60
     }
 }

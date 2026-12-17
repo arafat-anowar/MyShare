@@ -21,10 +21,20 @@ enum class DateRangeFilter(val label: String) {
     THIS_MONTH("Last 30 days"),
 }
 
+enum class SmartCategoryFilter(val label: String) {
+    ALL("Everything"),
+    DOCUMENTS("Documents & Text"),
+    PEOPLE("People"),
+    SCENIC("Scenic & Sky"),
+    STUDIO("Studio Edits"),
+    BLURRY("Blurry"),
+}
+
 data class MediaSearchQuery(
     val text: String = "",
     val typeFilter: MediaTypeFilter = MediaTypeFilter.ALL,
     val dateRange: DateRangeFilter = DateRangeFilter.ANYTIME,
+    val smartCategory: SmartCategoryFilter = SmartCategoryFilter.ALL,
     val albumName: String? = null,
     val syncStatus: SyncStatus? = null,
 ) {
@@ -32,6 +42,7 @@ data class MediaSearchQuery(
         get() = text.isNotBlank() ||
             typeFilter != MediaTypeFilter.ALL ||
             dateRange != DateRangeFilter.ANYTIME ||
+            smartCategory != SmartCategoryFilter.ALL ||
             !albumName.isNullOrBlank() ||
             syncStatus != null
 }
@@ -48,6 +59,7 @@ object MediaSearchEngine {
         query: MediaSearchQuery,
         today: LocalDate = LocalDate.now(),
         zoneId: ZoneId = ZoneId.systemDefault(),
+        personLabelsByMediaId: Map<Long, List<String>> = emptyMap(),
     ): List<SyncMediaEntity> {
         if (items.isEmpty()) return emptyList()
         val tokens = query.text
@@ -58,10 +70,11 @@ object MediaSearchEngine {
 
         return items.filter { item ->
             matchesType(item, query.typeFilter) &&
+                matchesSmartCategory(item, query.smartCategory) &&
                 matchesAlbum(item, query.albumName) &&
                 matchesSyncStatus(item, query.syncStatus) &&
                 matchesDateRange(item, query.dateRange, today, zoneId) &&
-                matchesTokens(item, tokens, zoneId)
+                matchesTokens(item, tokens, zoneId, personLabelsByMediaId)
         }
     }
 
@@ -77,6 +90,24 @@ object MediaSearchEngine {
         MediaTypeFilter.ALL -> true
         MediaTypeFilter.PHOTOS -> !item.isVideo
         MediaTypeFilter.VIDEOS -> item.isVideo
+    }
+
+    private fun matchesSmartCategory(item: SyncMediaEntity, category: SmartCategoryFilter): Boolean {
+        val tags = item.sceneTags.orEmpty().lowercase(Locale.getDefault())
+        return when (category) {
+            SmartCategoryFilter.ALL -> true
+            SmartCategoryFilter.DOCUMENTS ->
+                !item.ocrText.isNullOrBlank() || tags.contains("document") || tags.contains("screenshot")
+            SmartCategoryFilter.PEOPLE ->
+                item.faceCount > 0 || tags.contains("people")
+            SmartCategoryFilter.SCENIC ->
+                tags.contains("sky") || tags.contains("nature") || tags.contains("sunset")
+            SmartCategoryFilter.STUDIO ->
+                tags.contains("studio") || item.displayName.contains("_edit_") || item.displayName.contains("_ai_")
+            SmartCategoryFilter.BLURRY ->
+                item.smartIndexed && !item.isVideo && item.blurScore != null &&
+                    item.blurScore < com.photosync.android.smart.SmartMediaAnalyzer.DEFAULT_BLUR_THRESHOLD
+        }
     }
 
     private fun matchesAlbum(item: SyncMediaEntity, albumName: String?): Boolean =
@@ -106,18 +137,25 @@ object MediaSearchEngine {
         item: SyncMediaEntity,
         tokens: List<String>,
         zoneId: ZoneId,
+        personLabelsByMediaId: Map<Long, List<String>>,
     ): Boolean {
         if (tokens.isEmpty()) return true
         val itemDate = itemLocalDate(item, zoneId)
         val dateText = itemDate.format(monthYearFormatter)
         val kindTag = if (item.isVideo) "video" else "photo"
+        val personNames = personLabelsByMediaId[item.mediaStoreId].orEmpty().joinToString(" ")
+        val faceKeywords = if (item.faceCount > 0) "face faces person people portrait" else ""
         val searchable = buildString {
             append(item.displayName).append(' ')
             append(item.albumName).append(' ')
             append(item.relativePath.orEmpty()).append(' ')
             append(item.mimeType).append(' ')
             append(dateText).append(' ')
-            append(kindTag)
+            append(kindTag).append(' ')
+            append(item.sceneTags.orEmpty()).append(' ')
+            append(item.ocrText.orEmpty()).append(' ')
+            append(faceKeywords).append(' ')
+            append(personNames)
         }.lowercase(Locale.getDefault())
 
         return tokens.all { token -> searchable.contains(token) }

@@ -12,6 +12,7 @@ import coil3.video.VideoFrameDecoder
 import com.photosync.android.ai.AiJobManager
 import com.photosync.android.ai.AiStudioClient
 import com.photosync.android.data.CustomAlbumRepository
+import com.photosync.android.data.FaceClusterRepository
 import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
 import com.photosync.android.editor.EditorImageExporter
@@ -23,6 +24,7 @@ import com.photosync.android.network.UploadClient
 import com.photosync.android.pairing.ConnectionMonitor
 import com.photosync.android.pairing.PairingRepository
 import com.photosync.android.security.DeviceCredentialStore
+import com.photosync.android.smart.SmartMediaAnalyzer
 import com.photosync.android.sync.BackupEngine
 import com.photosync.android.sync.ResumableUploader
 import com.photosync.android.sync.SyncController
@@ -143,6 +145,10 @@ class PhotoSyncApp : Application(), SingletonImageLoader.Factory {
         )
     }
 
+    val faceClusterRepository: FaceClusterRepository by lazy {
+        FaceClusterRepository(database.faceClusterDao())
+    }
+
     val backupEngine: BackupEngine by lazy {
         BackupEngine(
             mediaScanner = { includeVideos, sinceSeconds ->
@@ -159,6 +165,10 @@ class PhotoSyncApp : Application(), SingletonImageLoader.Factory {
             locationExtractor = { entity ->
                 GpsCoordinateExtractor.extractFromMedia(this, mediaStoreScanner, entity)
             },
+            smartAnalyzer = { entity ->
+                SmartMediaAnalyzer.analyze(this, mediaStoreScanner, entity)
+            },
+            faceClusterRepository = faceClusterRepository,
         )
     }
 

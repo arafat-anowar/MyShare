@@ -14,6 +14,16 @@ data class MediaLocationUpdate(
     val locationIndexed: Boolean,
 )
 
+data class SmartMetadataUpdate(
+    val mediaStoreId: Long,
+    val perceptualHash: String?,
+    val blurScore: Float?,
+    val faceCount: Int,
+    val sceneTags: String?,
+    val ocrText: String?,
+    val smartIndexed: Boolean = true,
+)
+
 data class SyncSummaryCounts(
     val totalCount: Int = 0,
     val syncedCount: Int = 0,
@@ -254,6 +264,59 @@ interface SyncMediaDao {
                 latitude = item.latitude,
                 longitude = item.longitude,
                 locationIndexed = item.locationIndexed,
+                updatedAtMillis = updatedAtMillis,
+            )
+        }
+    }
+
+    @Query(
+        """
+        SELECT * FROM sync_media
+        WHERE smartIndexed = 0 AND trashedAtMillis IS NULL
+        ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getUnindexedSmartItems(limit: Int = 60): List<SyncMediaEntity>
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET perceptualHash = :perceptualHash,
+            blurScore = :blurScore,
+            faceCount = :faceCount,
+            sceneTags = :sceneTags,
+            ocrText = :ocrText,
+            smartIndexed = :smartIndexed,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun updateSmartMetadata(
+        mediaStoreId: Long,
+        perceptualHash: String?,
+        blurScore: Float?,
+        faceCount: Int,
+        sceneTags: String?,
+        ocrText: String?,
+        smartIndexed: Boolean,
+        updatedAtMillis: Long,
+    )
+
+    @Transaction
+    suspend fun updateSmartMetadataBatch(
+        updates: List<SmartMetadataUpdate>,
+        updatedAtMillis: Long,
+    ) {
+        updates.forEach { item ->
+            updateSmartMetadata(
+                mediaStoreId = item.mediaStoreId,
+                perceptualHash = item.perceptualHash,
+                blurScore = item.blurScore,
+                faceCount = item.faceCount,
+                sceneTags = item.sceneTags,
+                ocrText = item.ocrText,
+                smartIndexed = item.smartIndexed,
                 updatedAtMillis = updatedAtMillis,
             )
         }
