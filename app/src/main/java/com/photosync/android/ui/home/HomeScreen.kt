@@ -89,6 +89,7 @@ fun HomeScreen(
     onSyncSelectedClick: (Set<Long>) -> Unit = {},
     onSyncNowClick: () -> Unit = {},
     onOpenSettingsDestination: () -> Unit = {},
+    onOpenSearchClick: (() -> Unit)? = null,
     openSearchSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -154,7 +155,13 @@ fun HomeScreen(
                 showOverflowMenu = showOverflowMenu,
                 onToggleOverflow = { showOverflowMenu = it },
                 onCloudClick = onStatusClick,
-                onSearchClick = { isSearchVisible = true },
+                onSearchClick = {
+                    if (onOpenSearchClick != null) {
+                        onOpenSearchClick()
+                    } else {
+                        isSearchVisible = true
+                    }
+                },
                 onSelectItemsClick = { isSelectionRequested = true },
                 onSyncNowClick = onSyncNowClick,
                 onPairPcClick = onScanQrClick,

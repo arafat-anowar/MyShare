@@ -102,6 +102,7 @@ fun AlbumsScreen(
     onToggleAlbumBackup: (albumName: String, enabled: Boolean) -> Unit,
     onPairPcClick: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
+    onOpenSearchClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var isSearchVisible by rememberSaveable { mutableStateOf(false) }
@@ -192,7 +193,15 @@ fun AlbumsScreen(
                             tint = MaterialTheme.colorScheme.onBackground,
                         )
                     }
-                    IconButton(onClick = { isSearchVisible = true }) {
+                    IconButton(
+                        onClick = {
+                            if (onOpenSearchClick != null) {
+                                onOpenSearchClick()
+                            } else {
+                                isSearchVisible = true
+                            }
+                        },
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search albums",

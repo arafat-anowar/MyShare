@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,6 +25,8 @@ import androidx.navigation.navArgument
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.data.SyncSummaryCounts
+import com.photosync.android.search.MediaSearchEngine
+import com.photosync.android.search.MediaSearchQuery
 import com.photosync.android.sync.BackupProgressState
 import com.photosync.android.ui.albums.AlbumDetailScreen
 import com.photosync.android.ui.albums.AlbumSummaryItem
@@ -37,6 +38,7 @@ import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.pairing.ManualConnectDialog
 import com.photosync.android.ui.pairing.PairingScreen
+import com.photosync.android.ui.search.SearchScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
@@ -49,9 +51,10 @@ import kotlinx.coroutines.launch
 private const val ROUTE_PAIRING = "pairing"
 private const val ROUTE_SYNC = "sync"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_SEARCH = "search"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_FILTER = "filter/{filterType}"
-private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}"
+private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}"
 
 /**
  * Root container hosting the One UI floating pill navigation bar, translucent Menu sheet,
@@ -97,7 +100,7 @@ fun PhotoSyncRootScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var isMenuOpen by remember { mutableStateOf(false) }
-    var openSearchSignal by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf(MediaSearchQuery()) }
     var isPairing by remember { mutableStateOf(false) }
     var pairingError by remember { mutableStateOf<String?>(null) }
     var showManualDialog by remember { mutableStateOf(false) }
@@ -139,6 +142,13 @@ fun PhotoSyncRootScreen(
         }
     }
 
+    val openSearchScreen: () -> Unit = {
+        isMenuOpen = false
+        navController.navigate(ROUTE_SEARCH) {
+            launchSingleTop = true
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -171,7 +181,7 @@ fun PhotoSyncRootScreen(
                     onSyncSelectedClick = { _ -> onSyncNowClick() },
                     onSyncNowClick = onSyncNowClick,
                     onOpenSettingsDestination = openSettingsScreen,
-                    openSearchSignal = openSearchSignal,
+                    onOpenSearchClick = openSearchScreen,
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
@@ -185,6 +195,7 @@ fun PhotoSyncRootScreen(
                     onToggleAlbumBackup = onToggleAlbumBackup,
                     onPairPcClick = openPairing,
                     onSyncNowClick = onSyncNowClick,
+                    onOpenSearchClick = openSearchScreen,
                 )
             }
             composable(PhotoSyncDestination.Collections.route) {
@@ -197,10 +208,7 @@ fun PhotoSyncRootScreen(
                     onOpenSyncHub = openSyncHub,
                     onSyncNowClick = onSyncNowClick,
                     onPairClick = openPairing,
-                    onSearchClick = {
-                        openSearchSignal += 1
-                        navigateToTab(PhotoSyncDestination.Photos)
-                    },
+                    onSearchClick = openSearchScreen,
                     onFilterClick = { filterType ->
                         navController.navigate("filter/${Uri.encode(filterType)}") {
                             launchSingleTop = true
@@ -208,6 +216,19 @@ fun PhotoSyncRootScreen(
                     },
                     onAllPhotosClick = {
                         navigateToTab(PhotoSyncDestination.Photos)
+                    },
+                )
+            }
+            composable(ROUTE_SEARCH) {
+                SearchScreen(
+                    allItems = homeState.mediaItems,
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    onBackClick = { navController.popBackStack() },
+                    onPhotoClick = { item ->
+                        navController.navigate("viewer/${item.mediaStoreId}?search=true") {
+                            launchSingleTop = true
+                        }
                     },
                 )
             }
@@ -267,12 +288,18 @@ fun PhotoSyncRootScreen(
                         nullable = true
                         defaultValue = null
                     },
+                    navArgument("fromSearch") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
                 ),
             ) { entry ->
                 val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
                 val encodedAlbum = entry.arguments?.getString("albumName")
                 val encodedFilter = entry.arguments?.getString("filterType")
+                val fromSearch = entry.arguments?.getBoolean("fromSearch") ?: false
                 val viewerItems = when {
+                    fromSearch -> MediaSearchEngine.filter(homeState.mediaItems, searchQuery)
                     !encodedAlbum.isNullOrBlank() -> {
                         val decoded = Uri.decode(encodedAlbum)
                         homeState.mediaItems.filter { it.albumName == decoded }
