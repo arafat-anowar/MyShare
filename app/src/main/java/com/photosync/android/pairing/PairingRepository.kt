@@ -105,6 +105,30 @@ class PairingRepository(
         }
     }.getOrDefault(false)
 
+    /**
+     * Reconnects an already-paired PC at a manually entered IP/port after verifying
+     * its pinned certificate and device key via `GET /ping`.
+     */
+    suspend fun reconnectManual(rawHost: String, rawPort: String): Result<PairedPcCredentials> = runCatching {
+        val current = _credentials.value
+            ?: throw IllegalStateException("No paired PC found. Enter pairing details instead.")
+        val host = ManualConnectionValidator.normalizeHost(rawHost)
+        require(host.isNotBlank() && !host.any { it.isWhitespace() }) {
+            "Enter a valid PC IP address or hostname."
+        }
+        val port = ManualConnectionValidator.parsePort(rawPort)
+            ?: throw IllegalArgumentException("Port must be between 1 and 65535.")
+
+        val candidate = current.copy(ip = host, port = port)
+        check(pingEndpoint(candidate)) {
+            "Could not reach $host:$port or certificate/key was rejected."
+        }
+
+        val updated = credentialStore.updateEndpoint(host, port) ?: candidate
+        _credentials.value = updated
+        updated
+    }
+
     fun updateEndpoint(ip: String, port: Int) {
         val updated = credentialStore.updateEndpoint(ip, port)
         if (updated != null) {

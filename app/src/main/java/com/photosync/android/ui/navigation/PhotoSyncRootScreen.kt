@@ -29,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
+import com.photosync.android.ui.pairing.ManualConnectDialog
 import com.photosync.android.ui.pairing.PairingScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
@@ -54,6 +55,7 @@ fun PhotoSyncRootScreen(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onUnpairClick: () -> Unit = {},
     onPairWithQr: suspend (PairingQrPayload) -> Result<Unit> = { Result.success(Unit) },
+    onReconnectManual: suspend (String, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -62,6 +64,7 @@ fun PhotoSyncRootScreen(
 
     var isPairing by remember { mutableStateOf(false) }
     var pairingError by remember { mutableStateOf<String?>(null) }
+    var showManualDialog by remember { mutableStateOf(false) }
 
     val navigateToTab: (PhotoSyncDestination) -> Unit = { destination ->
         navController.navigate(destination.route) {
@@ -148,7 +151,8 @@ fun PhotoSyncRootScreen(
                         }
                     },
                     onManualIpClick = {
-                        pairingError = "Manual IP entry will be enabled in the next step."
+                        pairingError = null
+                        showManualDialog = true
                     },
                     onInvalidQr = { message ->
                         pairingError = message
@@ -156,6 +160,52 @@ fun PhotoSyncRootScreen(
                 )
             }
         }
+    }
+
+    if (showManualDialog) {
+        val currentIp = settingsState.pairedPcAddress?.substringBefore(':').orEmpty()
+        val currentPort = settingsState.pairedPcAddress?.substringAfter(':', "8443") ?: "8443"
+        ManualConnectDialog(
+            isAlreadyPaired = settingsState.isPaired,
+            initialHost = currentIp,
+            initialPort = currentPort,
+            isConnecting = isPairing,
+            onDismiss = { showManualDialog = false },
+            onPairManual = { payload ->
+                if (isPairing) return@ManualConnectDialog
+                coroutineScope.launch {
+                    isPairing = true
+                    pairingError = null
+                    onPairWithQr(payload)
+                        .onSuccess {
+                            showManualDialog = false
+                            navController.popBackStack()
+                        }
+                        .onFailure { err ->
+                            showManualDialog = false
+                            pairingError = err.message ?: "Manual pairing failed."
+                        }
+                    isPairing = false
+                }
+            },
+            onReconnectManual = { host, port ->
+                if (isPairing) return@ManualConnectDialog
+                coroutineScope.launch {
+                    isPairing = true
+                    pairingError = null
+                    onReconnectManual(host, port)
+                        .onSuccess {
+                            showManualDialog = false
+                            navController.popBackStack()
+                        }
+                        .onFailure { err ->
+                            showManualDialog = false
+                            pairingError = err.message ?: "Could not reconnect."
+                        }
+                    isPairing = false
+                }
+            },
+        )
     }
 }
 

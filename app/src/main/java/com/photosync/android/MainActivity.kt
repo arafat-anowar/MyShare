@@ -57,6 +57,9 @@ class MainActivity : ComponentActivity() {
                     onThemeModeChange = { settingsState = settingsState.copy(themeMode = it) },
                     onUnpairClick = { pairingRepository.unpair() },
                     onPairWithQr = { qr -> pairingRepository.pairWithQr(qr).map { } },
+                    onReconnectManual = { host, port ->
+                        pairingRepository.reconnectManual(host, port).map { }
+                    },
                 )
             }
         }
