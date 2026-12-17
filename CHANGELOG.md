@@ -2,6 +2,16 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [3.0] - 2026-12-17
+- Marked PhotoSync Android **V3.0 (Basic Editor)** ready for release (`versionCode` 56, `versionName` "3.0"), completing milestones **2.2 – 2.9**:
+  - Non-destructive editor state (`PhotoEditState`) with 40-step bounded undo/redo/reset stack (`EditorHistory`).
+  - EXIF-oriented preview decoding and safe JPEG copy exporter (`EditorImageExporter`) writing edited photos to `Pictures/PhotoSync Edits` via `MediaStore` (`IS_PENDING`) while never overwriting originals.
+  - Crop, aspect ratio presets (`Free`, `1:1`, `4:3`, `3:4`, `16:9`), 90° CW/CCW rotation, horizontal/vertical flip (`EditorTransformMath`), and interactive corner-drag crop handles (`EditorScreen`).
+  - Live `ColorMatrix` adjustments (`Brightness`, `Contrast`, `Saturation`, `Warmth`) and 7 filter presets (`Original`, `Vivid`, `Mono`, `Warm`, `Cool`, `B&W Hi`, `Fade`) rendered on GPU and baked on export (`EditorColorMatrix`).
+  - Interactive markup tools (`Draw` brush with 7 colors and S/M/L stroke weights, draggable `Text` labels, and quick emoji `Sticker` overlays).
+  - Launched from both **Edit** in the full-screen `MediaViewerScreen` pill and quick-edit strip in **Menu → Studio** (`StudioScreen`).
+- Verified across `43` unit & integration suites (`99` tests, 0 failures, `EditorEngineTest`), Android Lint, benchmark APK, and R8-minified release APK builds.
+
 ## [2.1] - 2026-12-17
 - Tuned Coil 3 `SingletonImageLoader` (`25%` memory cache, `64 MB` disk cache, `VideoFrameDecoder`, `4`-thread IO parallelism cap, `crossfade(false)`) in `PhotoSyncApp` and added bounded pixel sizing (`ThumbnailRequests`: `280px` grids, `360px` album covers, `128px` filmstrip, `2048px` viewer previews) to stop full-resolution decoding during fast scrolls (`versionCode` 54, `versionName` "2.1").
 - Eliminated scroll-frame composition invalidation and startup UI stalls: Layout-phase `TimelineFastScrubber` offset deferral, single-transaction Room batch updates (`updateLocationsBatch`) preventing 150x gallery re-emissions during GPS indexing, `Dispatchers.Default` offloading for `DateGrouping` & `buildAlbumSummaries`, and zero-`Surface` grid item/sync badges (`PhotoGridComponents`).
