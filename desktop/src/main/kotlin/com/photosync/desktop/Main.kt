@@ -43,7 +43,7 @@ import com.photosync.desktop.ui.components.DesktopSidebar
 import com.photosync.desktop.ui.components.SidebarLayoutMetrics
 import com.photosync.desktop.ui.components.SidebarStorageState
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
-import com.photosync.desktop.ui.screens.AlbumsScreenShell
+import com.photosync.desktop.ui.screens.AlbumsScreen
 import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreenShell
 import com.photosync.desktop.ui.screens.PhoneConnectionStatus
@@ -198,7 +198,14 @@ fun PhotoSyncDesktopShell() {
                                 },
                                 onChangeBackupFolder = { selectedDestination = DesktopDestination.SETTINGS },
                             )
-                            DesktopDestination.ALBUMS -> AlbumsScreenShell()
+                            DesktopDestination.ALBUMS -> AlbumsScreen(
+                                mediaItems = libraryItems,
+                                thumbnailLoader = thumbnailLoader,
+                                thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
+                                onOpenItem = {},
+                                onShowInFolder = {},
+                                onShowInfo = {},
+                            )
                             DesktopDestination.DEVICES -> DevicesScreen(
                                 serverStatus = serverStatus,
                                 serverName = server.serverName,

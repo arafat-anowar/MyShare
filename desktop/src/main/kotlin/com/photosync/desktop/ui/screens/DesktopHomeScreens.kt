@@ -224,16 +224,6 @@ private fun EmptyLibraryState(
 }
 
 @Composable
-fun AlbumsScreenShell(modifier: Modifier = Modifier) {
-    ScreenPlaceholder(
-        title = "Albums",
-        subtitle = "Synced device albums will appear here.",
-        icon = PhotoSyncIcons.Albums,
-        modifier = modifier,
-    )
-}
-
-@Composable
 fun HistoryScreenShell(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
