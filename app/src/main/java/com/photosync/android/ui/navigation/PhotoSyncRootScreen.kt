@@ -25,6 +25,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
+import com.photosync.android.ui.settings.SettingsScreen
+import com.photosync.android.ui.settings.SettingsUiState
+import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
 
 /**
@@ -34,9 +37,26 @@ import com.photosync.android.ui.theme.PhotoSyncTheme
 fun PhotoSyncRootScreen(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
+    homeState: HomeUiState = HomeUiState(),
+    settingsState: SettingsUiState = SettingsUiState(),
+    onWifiOnlyChange: (Boolean) -> Unit = {},
+    onChargingOnlyChange: (Boolean) -> Unit = {},
+    onBackupVideosChange: (Boolean) -> Unit = {},
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onUnpairClick: () -> Unit = {},
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    val navigateToTab: (PhotoSyncDestination) -> Unit = { destination ->
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -44,15 +64,7 @@ fun PhotoSyncRootScreen(
         bottomBar = {
             PhotoSyncBottomBar(
                 currentRoute = currentRoute,
-                onSelectDestination = { destination ->
-                    navController.navigate(destination.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onSelectDestination = navigateToTab,
             )
         },
     ) { innerPadding ->
@@ -65,35 +77,11 @@ fun PhotoSyncRootScreen(
         ) {
             composable(PhotoSyncDestination.Photos.route) {
                 HomeScreen(
-                    state = HomeUiState(),
-                    onStatusClick = {
-                        navController.navigate(PhotoSyncDestination.Sync.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onScanQrClick = {
-                        navController.navigate(PhotoSyncDestination.Settings.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    state = homeState,
+                    onStatusClick = { navigateToTab(PhotoSyncDestination.Sync) },
+                    onScanQrClick = { navigateToTab(PhotoSyncDestination.Settings) },
                     onRetryClick = {},
-                    onOpenSettingsClick = {
-                        navController.navigate(PhotoSyncDestination.Settings.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onOpenSettingsClick = { navigateToTab(PhotoSyncDestination.Settings) },
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
@@ -109,9 +97,14 @@ fun PhotoSyncRootScreen(
                 )
             }
             composable(PhotoSyncDestination.Settings.route) {
-                DestinationPlaceholder(
-                    title = "Settings",
-                    subtitle = "Pairing and backup preferences.",
+                SettingsScreen(
+                    state = settingsState,
+                    onPairClick = {},
+                    onWifiOnlyChange = onWifiOnlyChange,
+                    onChargingOnlyChange = onChargingOnlyChange,
+                    onBackupVideosChange = onBackupVideosChange,
+                    onThemeModeChange = onThemeModeChange,
+                    onUnpairClick = onUnpairClick,
                 )
             }
         }
