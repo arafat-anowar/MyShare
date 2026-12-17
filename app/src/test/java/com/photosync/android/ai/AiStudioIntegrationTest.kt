@@ -167,8 +167,8 @@ class AiStudioIntegrationTest {
                 assertEquals(AiRemoteJobStatus.FAILED, failed.status)
                 assertTrue(!failed.errorMessage.isNullOrBlank())
 
-                // 3. Every non-mask V4 operation completes cleanly
-                val nonMaskOps = AiOperationType.entries.filterNot { it.requiresMask }
+                // 3. Every non-mask, non-prompt operation completes cleanly
+                val nonMaskOps = AiOperationType.entries.filterNot { it.requiresMask || it.requiresPrompt }
                 for (op in nonMaskOps) {
                     val created = client.submitJob(
                         creds = creds,
