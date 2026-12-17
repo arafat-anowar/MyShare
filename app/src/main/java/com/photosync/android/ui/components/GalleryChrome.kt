@@ -67,23 +67,23 @@ fun FloatingGalleryBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 36.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(34.dp),
+            shape = RoundedCornerShape(28.dp),
             color = chrome.pillBackground,
             border = BorderStroke(1.dp, chrome.pillBorder),
             shadowElevation = 12.dp,
             modifier = Modifier
-                .widthIn(max = 380.dp)
+                .widthIn(max = 316.dp)
                 .fillMaxWidth()
-                .height(64.dp),
+                .height(54.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -104,7 +104,7 @@ fun FloatingGalleryBottomBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(28.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(indicatorColor)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -118,13 +118,13 @@ fun FloatingGalleryBottomBar(
                             imageVector = if (selected) destination.selectedIcon else destination.icon,
                             contentDescription = destination.label,
                             tint = tint,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.dp),
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(1.dp))
                         Text(
                             text = destination.label,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = tint,
                             maxLines = 1,
