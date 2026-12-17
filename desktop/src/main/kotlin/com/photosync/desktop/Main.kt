@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,13 +22,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.photosync.desktop.model.PairedDeviceStore
+import com.photosync.desktop.server.PairingManager
+import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
 import com.photosync.desktop.ui.components.DesktopDestination
 import com.photosync.desktop.ui.components.DesktopSidebar
 import com.photosync.desktop.ui.components.SidebarLayoutMetrics
 import com.photosync.desktop.ui.components.SidebarStorageState
 import com.photosync.desktop.ui.screens.AlbumsScreenShell
-import com.photosync.desktop.ui.screens.DevicesScreenShell
+import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreenShell
 import com.photosync.desktop.ui.screens.PhotosHomeScreen
 import com.photosync.desktop.ui.screens.PhotosScreenState
@@ -59,14 +63,36 @@ fun main() = application {
 @Composable
 fun PhotoSyncDesktopShell() {
     val preferencesStore = remember { ThemePreferencesStore() }
+    val deviceStore = remember { PairedDeviceStore() }
+    val pairingManager = remember { PairingManager() }
     val server = remember { PhotoSyncServer() }
+
     var themeMode by remember { mutableStateOf(preferencesStore.loadThemeMode()) }
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
+    var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
+
+    val serverStatus by server.status.collectAsState()
+    val pairedDevices by deviceStore.devices.collectAsState()
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
 
+    val regenerateQr: () -> Unit = {
+        if (server.actualPort > 0) {
+            qrSession = pairingManager.issueSession(
+                port = server.actualPort,
+                certFingerprint = server.tlsMaterial.certFingerprintFormatted,
+            )
+        }
+    }
+
     DisposableEffect(server) {
-        runCatching { server.start() }
+        runCatching {
+            val port = server.start()
+            qrSession = pairingManager.issueSession(
+                port = port,
+                certFingerprint = server.tlsMaterial.certFingerprintFormatted,
+            )
+        }
         onDispose { server.close() }
     }
 
@@ -81,7 +107,14 @@ fun PhotoSyncDesktopShell() {
                 Row(modifier = Modifier.fillMaxSize()) {
                     DesktopSidebar(
                         selectedDestination = selectedDestination,
-                        onSelectDestination = { selectedDestination = it },
+                        onSelectDestination = { destination ->
+                            selectedDestination = destination
+                            if (destination == DesktopDestination.DEVICES &&
+                                (qrSession == null || qrSession?.isExpired(System.currentTimeMillis()) == true)
+                            ) {
+                                regenerateQr()
+                            }
+                        },
                         storageState = SidebarStorageState(),
                         collapsed = sidebarCollapsed,
                     )
@@ -97,11 +130,21 @@ fun PhotoSyncDesktopShell() {
                                 state = photosState,
                                 onSearchQueryChange = { photosState = photosState.copy(searchQuery = it) },
                                 onThumbnailSizeChange = { photosState = photosState.copy(thumbnailSizeDp = it) },
-                                onShowPairingQr = { selectedDestination = DesktopDestination.DEVICES },
+                                onShowPairingQr = {
+                                    regenerateQr()
+                                    selectedDestination = DesktopDestination.DEVICES
+                                },
                                 onChangeBackupFolder = { selectedDestination = DesktopDestination.SETTINGS },
                             )
                             DesktopDestination.ALBUMS -> AlbumsScreenShell()
-                            DesktopDestination.DEVICES -> DevicesScreenShell()
+                            DesktopDestination.DEVICES -> DevicesScreen(
+                                serverStatus = serverStatus,
+                                serverName = server.serverName,
+                                qrSession = qrSession,
+                                pairedDevices = pairedDevices,
+                                onRegenerateQr = regenerateQr,
+                                onUnpairDevice = { deviceStore.remove(it) },
+                            )
                             DesktopDestination.HISTORY -> HistoryScreenShell()
                             DesktopDestination.SETTINGS -> SettingsScreenShell(
                                 themeMode = themeMode,

@@ -207,16 +207,6 @@ fun AlbumsScreenShell(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun DevicesScreenShell(modifier: Modifier = Modifier) {
-    ScreenPlaceholder(
-        title = "Devices",
-        subtitle = "Pair a phone to start your library. QR pairing arrives in v0.3.",
-        icon = PhotoSyncIcons.Devices,
-        modifier = modifier,
-    )
-}
-
-@Composable
 fun HistoryScreenShell(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
