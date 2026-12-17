@@ -24,18 +24,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -143,25 +139,21 @@ fun FloatingGalleryBottomBar(
 
 /**
  * Translucent 4x2 circular-icon popup panel shown when tapping Menu in the floating bar.
+ * Contains strictly the 8 gallery Menu shortcuts; sync & management options live in Settings.
  */
 @Composable
 fun GalleryMenuOverlay(
     visible: Boolean,
-    pendingCount: Int,
     trashCount: Int = 0,
     onDismiss: () -> Unit,
     onVideosClick: () -> Unit,
     onFavoritesClick: () -> Unit,
-    onPendingClick: () -> Unit,
-    onAlbumsClick: () -> Unit,
-    onPrivateAlbumClick: () -> Unit = {},
-    onPairClick: () -> Unit,
+    onRecentClick: () -> Unit,
+    onShotTypesClick: () -> Unit,
+    onPrivateAlbumClick: () -> Unit,
     onTrashClick: () -> Unit,
-    onRestoreClick: () -> Unit = {},
-    onFreeUpSpaceClick: () -> Unit = {},
-    onLocationsClick: () -> Unit = {},
-    onSyncHubClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onStudioClick: () -> Unit,
 ) {
     val chrome = LocalGalleryChromeColors.current
     AnimatedVisibility(
@@ -204,8 +196,8 @@ fun GalleryMenuOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(horizontal = 16.dp, vertical = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -231,19 +223,19 @@ fun GalleryMenuOverlay(
                             )
                             MenuCircleAction(
                                 icon = Icons.Outlined.Schedule,
-                                label = if (pendingCount > 0) "Pending ($pendingCount)" else "Pending",
+                                label = "Recent",
                                 onClick = {
                                     onDismiss()
-                                    onPendingClick()
+                                    onRecentClick()
                                 },
                                 modifier = Modifier.weight(1f),
                             )
                             MenuCircleAction(
-                                icon = Icons.Outlined.Folder,
-                                label = "Albums",
+                                icon = Icons.Outlined.PhotoCamera,
+                                label = "Shot types",
                                 onClick = {
                                     onDismiss()
-                                    onAlbumsClick()
+                                    onShotTypesClick()
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -255,7 +247,7 @@ fun GalleryMenuOverlay(
                         ) {
                             MenuCircleAction(
                                 icon = Icons.Outlined.Lock,
-                                label = "Private",
+                                label = "Private\nalbum",
                                 onClick = {
                                     onDismiss()
                                     onPrivateAlbumClick()
@@ -272,15 +264,6 @@ fun GalleryMenuOverlay(
                                 modifier = Modifier.weight(1f),
                             )
                             MenuCircleAction(
-                                icon = Icons.Outlined.CloudSync,
-                                label = "Sync hub",
-                                onClick = {
-                                    onDismiss()
-                                    onSyncHubClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
                                 icon = Icons.Outlined.Settings,
                                 label = "Settings",
                                 onClick = {
@@ -289,45 +272,12 @@ fun GalleryMenuOverlay(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
                             MenuCircleAction(
-                                icon = Icons.Outlined.QrCodeScanner,
-                                label = "Pair PC",
+                                icon = Icons.Outlined.VideoLibrary,
+                                label = "Studio",
                                 onClick = {
                                     onDismiss()
-                                    onPairClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.CloudDownload,
-                                label = "Restore",
-                                onClick = {
-                                    onDismiss()
-                                    onRestoreClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.CleaningServices,
-                                label = "Free up",
-                                onClick = {
-                                    onDismiss()
-                                    onFreeUpSpaceClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.LocationOn,
-                                label = "Locations",
-                                onClick = {
-                                    onDismiss()
-                                    onLocationsClick()
+                                    onStudioClick()
                                 },
                                 modifier = Modifier.weight(1f),
                             )

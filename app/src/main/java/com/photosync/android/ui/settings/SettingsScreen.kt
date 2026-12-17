@@ -22,11 +22,14 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhonelinkLock
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -70,8 +73,11 @@ fun SettingsScreen(
     onBackupVideosChange: (Boolean) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onUnpairClick: () -> Unit,
+    onSyncHubClick: (() -> Unit)? = null,
     onRestoreFromPcClick: (() -> Unit)? = null,
     onFreeUpSpaceClick: (() -> Unit)? = null,
+    onPendingClick: (() -> Unit)? = null,
+    onLocationsClick: (() -> Unit)? = null,
     onAppLockChange: (Boolean) -> Unit = {},
     onLockOnBackgroundChange: (Boolean) -> Unit = {},
     privacyError: String? = null,
@@ -122,20 +128,16 @@ fun SettingsScreen(
                 },
                 onClick = onPairClick,
             )
-            SettingsDivider()
-            SettingsActionRow(
-                icon = Icons.Rounded.LinkOff,
-                iconTint = if (state.isPaired) syncColors.failed else MaterialTheme.colorScheme.onSurfaceVariant,
-                title = "Unpair PC",
-                subtitle = if (state.isPaired) {
-                    "Disconnect and remove stored device key"
-                } else {
-                    "No PC currently paired"
-                },
-                titleColor = if (state.isPaired) syncColors.failed else MaterialTheme.colorScheme.onSurfaceVariant,
-                enabled = state.isPaired,
-                onClick = { showUnpairConfirm = true },
-            )
+            if (onSyncHubClick != null) {
+                SettingsDivider()
+                SettingsActionRow(
+                    icon = Icons.Rounded.CloudSync,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = "Sync hub",
+                    subtitle = "Connection status, progress, and failed uploads",
+                    onClick = onSyncHubClick,
+                )
+            }
             if (onRestoreFromPcClick != null) {
                 SettingsDivider()
                 SettingsActionRow(
@@ -156,6 +158,20 @@ fun SettingsScreen(
                     onClick = onFreeUpSpaceClick,
                 )
             }
+            SettingsDivider()
+            SettingsActionRow(
+                icon = Icons.Rounded.LinkOff,
+                iconTint = if (state.isPaired) syncColors.failed else MaterialTheme.colorScheme.onSurfaceVariant,
+                title = "Unpair PC",
+                subtitle = if (state.isPaired) {
+                    "Disconnect and remove stored device key"
+                } else {
+                    "No PC currently paired"
+                },
+                titleColor = if (state.isPaired) syncColors.failed else MaterialTheme.colorScheme.onSurfaceVariant,
+                enabled = state.isPaired,
+                onClick = { showUnpairConfirm = true },
+            )
         }
 
         SettingsGroup(title = "Backup") {
@@ -182,6 +198,28 @@ fun SettingsScreen(
                 checked = state.backupVideos,
                 onCheckedChange = onBackupVideosChange,
             )
+            if (onPendingClick != null) {
+                SettingsDivider()
+                SettingsActionRow(
+                    icon = Icons.Rounded.Schedule,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = "Pending backups",
+                    subtitle = "View photos and videos waiting to upload",
+                    onClick = onPendingClick,
+                )
+            }
+        }
+
+        if (onLocationsClick != null) {
+            SettingsGroup(title = "Library Tools") {
+                SettingsActionRow(
+                    icon = Icons.Rounded.LocationOn,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = "Photo locations",
+                    subtitle = "Browse geotagged photos and videos by place",
+                    onClick = onLocationsClick,
+                )
+            }
         }
 
         SettingsGroup(title = "Privacy") {
