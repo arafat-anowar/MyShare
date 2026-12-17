@@ -1,5 +1,6 @@
 package com.photosync.android.sync
 
+import androidx.work.Constraints
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import org.junit.Assert.assertEquals
@@ -14,6 +15,12 @@ class SyncSchedulerTest {
         assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
         assertTrue(request.workSpec.input.getBoolean(SyncWorker.KEY_FULL_SCAN, false))
         assertTrue(SyncScheduler.TAG_SYNC in request.tags)
+    }
+
+    @Test
+    fun `buildMediaObserverRequest tags MediaObserverWorker request`() {
+        val request = SyncScheduler.buildMediaObserverRequest(constraints = Constraints.NONE)
+        assertTrue(SyncScheduler.TAG_MEDIA_OBSERVER in request.tags)
     }
 
     @Test

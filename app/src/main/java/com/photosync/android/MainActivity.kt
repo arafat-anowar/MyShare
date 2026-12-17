@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.photosync.android.network.LocalNetworkPermission
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.permissions.MediaPermissions
+import com.photosync.android.sync.SyncScheduler
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.home.HomeBodyState
 import com.photosync.android.ui.home.HomeUiState
@@ -71,7 +72,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(credentials) {
+            LaunchedEffect(credentials, mediaAccessLevel) {
                 if (credentials != null) {
                     val requiredPerm = LocalNetworkPermission.requiredRuntimePermission()
                     if (requiredPerm != null && !LocalNetworkPermission.isGranted(this@MainActivity)) {
@@ -79,8 +80,16 @@ class MainActivity : ComponentActivity() {
                     } else {
                         connectionMonitor.refreshStatus()
                     }
+                    if (mediaAccessLevel != MediaAccessLevel.Denied) {
+                        SyncScheduler.scheduleMediaContentObserver(this@MainActivity)
+                        if (!storedPrefs.isPaused && !storedPrefs.firstBackupCompleted) {
+                            SyncScheduler.enqueueSync(this@MainActivity, fullScan = true)
+                        }
+                    }
                 } else {
                     connectionMonitor.markUnpaired()
+                    SyncScheduler.cancelMediaContentObserver(this@MainActivity)
+                    SyncScheduler.cancelSync(this@MainActivity)
                 }
             }
 
