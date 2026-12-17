@@ -4,6 +4,7 @@ import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.model.MediaItemRecord
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.test.assertEquals
@@ -44,5 +45,14 @@ class DateGroupingTest {
         val groups = DateGrouping.groupByDate(items, zoneId = ZoneOffset.UTC, today = today)
         assertEquals(listOf("Today", "Yesterday", "5 October", "4 July 2024"), groups.map { it.label })
         assertEquals(listOf("today1", "today2"), groups.first().items.map { it.record.id })
+
+        val buckets = DateGrouping.buildTimelineBuckets(groups)
+        assertEquals(
+            listOf(YearMonth.of(2026, 12), YearMonth.of(2026, 10), YearMonth.of(2024, 7)),
+            buckets.map { it.yearMonth },
+        )
+        assertEquals(listOf(0, 5, 7), buckets.map { it.gridHeaderIndex })
+        assertEquals(YearMonth.of(2026, 10), DateGrouping.activeBucketForGridIndex(buckets, 5)?.yearMonth)
+        assertEquals(YearMonth.of(2024, 7), DateGrouping.activeBucketForGridIndex(buckets, 8)?.yearMonth)
     }
 }

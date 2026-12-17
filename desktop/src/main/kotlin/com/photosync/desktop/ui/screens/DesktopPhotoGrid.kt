@@ -4,8 +4,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,14 +16,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -137,9 +147,15 @@ fun DesktopPhotoGrid(
     modifier: Modifier = Modifier,
 ) {
     val dateGroups = remember(items) { DateGrouping.groupByDate(items) }
+    val timelineBuckets = remember(dateGroups) { DateGrouping.buildTimelineBuckets(dateGroups) }
     val orderedItems = remember(dateGroups) { dateGroups.flatMap { it.items } }
     val orderedIds = remember(orderedItems) { orderedItems.map { it.record.id } }
     val focusRequester = remember { FocusRequester() }
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+    val activeTimelineBucket = remember(timelineBuckets, gridState.firstVisibleItemIndex) {
+        DateGrouping.activeBucketForGridIndex(timelineBuckets, gridState.firstVisibleItemIndex)
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val gridContainerWidthDp = maxWidth.value
@@ -239,13 +255,15 @@ fun DesktopPhotoGrid(
                 )
             }
 
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = thumbnailSizeDp.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(PhotoSyncSpacing.lg),
-                horizontalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
-                verticalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
-            ) {
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = thumbnailSizeDp.dp),
+                    state = gridState,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(PhotoSyncSpacing.lg),
+                    horizontalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
+                    verticalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
+                ) {
                 dateGroups.forEach { group ->
                     item(
                         key = "header_${group.date}",
@@ -318,6 +336,80 @@ fun DesktopPhotoGrid(
                         )
                     }
                 }
+            }
+
+            if (timelineBuckets.size > 1) {
+                TimelineScrubberRail(
+                    buckets = timelineBuckets,
+                    activeBucket = activeTimelineBucket,
+                    onJumpToBucket = { bucket ->
+                        coroutineScope.launch {
+                            gridState.scrollToItem(bucket.gridHeaderIndex)
+                        }
+                    },
+                )
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun TimelineScrubberRail(
+    buckets: List<TimelineBucket>,
+    activeBucket: TimelineBucket?,
+    onJumpToBucket: (TimelineBucket) -> Unit,
+) {
+    var railHeightPx by remember { mutableStateOf(0) }
+    val jumpAtY: (Float) -> Unit = { y ->
+        if (railHeightPx > 0 && buckets.isNotEmpty()) {
+            val fraction = (y / railHeightPx.toFloat()).coerceIn(0f, 0.9999f)
+            val index = (fraction * buckets.size).toInt().coerceIn(0, buckets.lastIndex)
+            onJumpToBucket(buckets[index])
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .width(68.dp)
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+            .onSizeChanged { size -> railHeightPx = size.height }
+            .pointerInput(buckets) {
+                detectTapGestures { offset -> jumpAtY(offset.y) }
+            }
+            .pointerInput(buckets) {
+                detectVerticalDragGestures { change, _ ->
+                    change.consume()
+                    jumpAtY(change.position.y)
+                }
+            }
+            .padding(vertical = PhotoSyncSpacing.md, horizontal = PhotoSyncSpacing.xs),
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val step = (buckets.size / 14).coerceAtLeast(1)
+        val displayed = buckets.filterIndexed { index, _ -> index % step == 0 || index == buckets.lastIndex }
+        displayed.forEach { bucket ->
+            val isActive = activeBucket?.yearMonth == bucket.yearMonth
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(
+                        if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
+                    )
+                    .clickable { onJumpToBucket(bucket) }
+                    .padding(vertical = 3.dp, horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = bucket.shortLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }

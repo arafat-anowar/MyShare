@@ -45,6 +45,7 @@ enum class DesktopDestination(
 ) {
     PHOTOS("Photos", PhotoSyncIcons.Photos),
     ALBUMS("Albums", PhotoSyncIcons.Albums),
+    LOCATIONS("Locations", PhotoSyncIcons.Location),
     TRASH("Trash", PhotoSyncIcons.Trash),
     DEVICES("Devices", PhotoSyncIcons.Devices),
     HISTORY("History", PhotoSyncIcons.History),

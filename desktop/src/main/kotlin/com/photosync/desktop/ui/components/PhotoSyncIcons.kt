@@ -307,6 +307,28 @@ object PhotoSyncIcons {
         }
     }
 
+    val Location: ImageVector by lazy {
+        vectorIcon("Location") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 21f)
+                curveTo(12f, 21f, 6f, 14.8f, 6f, 10f)
+                arcTo(6f, 6f, 0f, true, true, 18f, 10f)
+                curveTo(18f, 14.8f, 12f, 21f, 12f, 21f)
+                close()
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 8.5f)
+                arcTo(1.5f, 1.5f, 0f, true, true, 11.99f, 8.5f)
+                close()
+            }
+        }
+    }
+
     private inline fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

@@ -67,6 +67,7 @@ import com.photosync.desktop.ui.screens.DateGrouping
 import com.photosync.desktop.ui.screens.DesktopPhotoViewer
 import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreen
+import com.photosync.desktop.ui.screens.LocationsScreen
 import com.photosync.desktop.ui.screens.PhoneConnectionStatus
 import com.photosync.desktop.ui.screens.PhotoGridSelection
 import com.photosync.desktop.ui.screens.PhotoInfoPanel
@@ -503,6 +504,36 @@ fun PhotoSyncDesktopShell(
                                 onCopySelection = copyMediaItems,
                                 onExportSelection = exportMediaItems,
                                 onSetSelectionPrivate = setSelectionPrivate,
+                                onMoveSelectionToTrash = moveToTrash,
+                            )
+                            DesktopDestination.LOCATIONS -> LocationsScreen(
+                                mediaItems = libraryItems,
+                                customAlbums = customAlbums,
+                                thumbnailLoader = thumbnailLoader,
+                                thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
+                                onOpenItem = { item, scopeItems ->
+                                    if (item.isVideo) {
+                                        DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
+                                    } else {
+                                        val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
+                                        onViewerStateChange(ViewerState.openAt(ordered, item.record.id))
+                                    }
+                                },
+                                onShowInFolder = { item ->
+                                    DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
+                                },
+                                onShowInfo = { item, scopeItems ->
+                                    val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
+                                    onViewerStateChange(
+                                        ViewerState.openAt(ordered, item.record.id, showInfoPanel = true),
+                                    )
+                                },
+                                onToggleFavorite = toggleFavorite,
+                                onSetSelectionFavorite = setSelectionFavorite,
+                                onAddSelectionToAlbum = addSelectionToAlbum,
+                                onCreateAlbumWithSelection = createAlbumWithSelection,
+                                onCopySelection = copyMediaItems,
+                                onExportSelection = exportMediaItems,
                                 onMoveSelectionToTrash = moveToTrash,
                             )
                             DesktopDestination.TRASH -> TrashScreen(

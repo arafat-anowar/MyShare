@@ -2,6 +2,14 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [1.6] - 2026-12-17
+
+### Added
+- JPEG APP1/TIFF EXIF GPS IFD extraction (`MediaMetadataPreserver.extractExifLocation`), Room schema v6 (`MIGRATION_5_6`) storing `latitude` / `longitude`, GPS coordinate readout in `PhotoInfoPanel`, and automatic capture on upload completion.
+- Multi-device library metrics and per-phone `"View photos"` filtering from `DevicesScreen`.
+- Month/year timeline fast-scrubber rail (`TimelineScrubberRail` in `DesktopPhotoGrid` & `DateGrouping.buildTimelineBuckets`) with click and vertical drag scrubbing.
+- Offline/local `Locations` sidebar view and `LocationsScreen` clustering geotagged photos with an interactive canvas pin map, cluster gallery view, and user-initiated OpenStreetMap link.
+
 ## [1.5] - 2026-12-17
 
 ### Added
