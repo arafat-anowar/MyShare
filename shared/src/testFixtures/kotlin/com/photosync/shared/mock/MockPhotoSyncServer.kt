@@ -1,6 +1,10 @@
 package com.photosync.shared.mock
 
 import com.photosync.shared.hashing.Sha256Hasher
+import com.photosync.shared.protocol.AiCreateJobRequest
+import com.photosync.shared.protocol.AiJobStatusResponse
+import com.photosync.shared.protocol.AiOperationType
+import com.photosync.shared.protocol.AiRemoteJobStatus
 import com.photosync.shared.protocol.ApiEndpoints
 import com.photosync.shared.protocol.FilesCheckRequest
 import com.photosync.shared.protocol.FilesCheckResponse
@@ -57,6 +61,8 @@ class MockPhotoSyncServer(
     private val serverName: String = "Mock-PC",
     private val tokenTtlMillis: Long = 120_000L,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val aiPollsBeforeComplete: Int = 1,
+    private val aiResultTransform: (AiCreateJobRequest, ByteArray) -> ByteArray = { _, src -> src },
 ) : AutoCloseable {
 
     private data class PairingTokenEntry(val token: String, val expiresAtMillis: Long)
@@ -64,6 +70,17 @@ class MockPhotoSyncServer(
         val id: String,
         val init: UploadInitRequest,
         val buffer: ByteArrayOutputStream = ByteArrayOutputStream(),
+    )
+    private data class AiJobSession(
+        val id: String,
+        val operation: AiOperationType,
+        var status: AiRemoteJobStatus,
+        var progressPercent: Int,
+        var pollCount: Int,
+        var statusMessage: String? = null,
+        var errorMessage: String? = null,
+        var resultBytes: ByteArray? = null,
+        var resultSha256: String? = null,
     )
 
     private val keyPassword = "photosync-mock-key".toCharArray()
@@ -87,6 +104,10 @@ class MockPhotoSyncServer(
     private val validDeviceKeys = ConcurrentHashMap<String, String>()
     private val uploads = ConcurrentHashMap<String, UploadSession>()
     private val storedMedia = ConcurrentHashMap<String, Pair<RemoteMediaItem, ByteArray>>()
+    private val aiJobs = ConcurrentHashMap<String, AiJobSession>()
+
+    @Volatile
+    var failNextAiJob: Boolean = false
 
     private var server: EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>? = null
     var actualPort: Int = requestedPort
@@ -262,6 +283,100 @@ class MockPhotoSyncServer(
                     val found = storedMedia[id] ?: return@get call.respond(HttpStatusCode.NotFound)
                     call.respondBytes(found.second, ContentType.parse(found.first.mimeType))
                 }
+
+                post(ApiEndpoints.AI_JOBS) {
+                    if (!call.requireAuthorized()) return@post
+                    val req = call.receive<AiCreateJobRequest>()
+                    val decoder = java.util.Base64.getDecoder()
+                    val imageBytes = runCatching { decoder.decode(req.imageBase64) }.getOrNull()
+                    if (imageBytes == null || imageBytes.isEmpty()) {
+                        return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid imageBase64"))
+                    }
+                    val actualSha = Sha256Hasher.hashBytes(imageBytes)
+                    if (!actualSha.equals(req.imageSha256, ignoreCase = true)) {
+                        return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Image hash mismatch"))
+                    }
+                    if (req.operation.requiresMask && req.maskPngBase64.isNullOrBlank()) {
+                        return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Mask required for ${req.operation.displayName}"))
+                    }
+                    if (failNextAiJob) {
+                        failNextAiJob = false
+                        val jobId = "ai_${UUID.randomUUID().toString().take(8)}"
+                        val failedSession = AiJobSession(
+                            id = jobId,
+                            operation = req.operation,
+                            status = AiRemoteJobStatus.FAILED,
+                            progressPercent = 0,
+                            pollCount = 0,
+                            errorMessage = "PC GPU worker returned simulated failure",
+                        )
+                        aiJobs[jobId] = failedSession
+                        return@post call.respond(failedSession.toResponse())
+                    }
+                    val processedBytes = aiResultTransform(req, imageBytes)
+                    val processedSha = Sha256Hasher.hashBytes(processedBytes)
+                    val jobId = "ai_${UUID.randomUUID().toString().take(8)}"
+                    val immediateComplete = aiPollsBeforeComplete <= 0
+                    val session = AiJobSession(
+                        id = jobId,
+                        operation = req.operation,
+                        status = if (immediateComplete) AiRemoteJobStatus.COMPLETED else AiRemoteJobStatus.QUEUED,
+                        progressPercent = if (immediateComplete) 100 else 10,
+                        pollCount = 0,
+                        statusMessage = if (immediateComplete) "Completed on $serverName" else "Queued on $serverName",
+                        resultBytes = processedBytes,
+                        resultSha256 = processedSha,
+                    )
+                    aiJobs[jobId] = session
+                    call.respond(HttpStatusCode.Accepted, session.toResponse())
+                }
+
+                get("/ai/jobs/{id}") {
+                    if (!call.requireAuthorized()) return@get
+                    val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    val session = aiJobs[id] ?: return@get call.respond(HttpStatusCode.NotFound)
+                    val snapshot = synchronized(session) {
+                        if (!session.status.isTerminal) {
+                            session.pollCount += 1
+                            if (session.pollCount > aiPollsBeforeComplete) {
+                                session.status = AiRemoteJobStatus.COMPLETED
+                                session.progressPercent = 100
+                                session.statusMessage = "Completed on $serverName"
+                            } else {
+                                session.status = AiRemoteJobStatus.PROCESSING
+                                val stepFraction = session.pollCount.toFloat() / (aiPollsBeforeComplete + 1).toFloat()
+                                session.progressPercent = (20 + (stepFraction * 70f).toInt()).coerceIn(20, 95)
+                                session.statusMessage = "Running ${session.operation.displayName} on PC"
+                            }
+                        }
+                        session.toResponse()
+                    }
+                    call.respond(snapshot)
+                }
+
+                get("/ai/jobs/{id}/result") {
+                    if (!call.requireAuthorized()) return@get
+                    val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    val session = aiJobs[id] ?: return@get call.respond(HttpStatusCode.NotFound)
+                    val bytes = synchronized(session) {
+                        if (session.status != AiRemoteJobStatus.COMPLETED) null else session.resultBytes
+                    } ?: return@get call.respond(HttpStatusCode.Conflict, mapOf("error" to "Job not completed"))
+                    call.respondBytes(bytes, ContentType.Image.JPEG)
+                }
+
+                post("/ai/jobs/{id}/cancel") {
+                    if (!call.requireAuthorized()) return@post
+                    val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+                    val session = aiJobs[id] ?: return@post call.respond(HttpStatusCode.NotFound)
+                    val snapshot = synchronized(session) {
+                        if (!session.status.isTerminal) {
+                            session.status = AiRemoteJobStatus.CANCELLED
+                            session.statusMessage = "Cancelled by phone"
+                        }
+                        session.toResponse()
+                    }
+                    call.respond(snapshot)
+                }
             }
         }.start(wait = false)
 
@@ -302,6 +417,17 @@ class MockPhotoSyncServer(
         }
         return true
     }
+
+    private fun AiJobSession.toResponse(): AiJobStatusResponse = AiJobStatusResponse(
+        jobId = id,
+        operation = operation,
+        status = status,
+        progressPercent = progressPercent,
+        statusMessage = statusMessage,
+        errorMessage = errorMessage,
+        resultSha256 = if (status == AiRemoteJobStatus.COMPLETED) resultSha256 else null,
+        resultSizeBytes = if (status == AiRemoteJobStatus.COMPLETED) resultBytes?.size?.toLong() else null,
+    )
 
     override fun close() {
         server?.stop(100, 500)
