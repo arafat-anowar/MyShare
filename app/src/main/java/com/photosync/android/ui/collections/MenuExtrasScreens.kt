@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +57,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.photosync.android.data.AiJobEntity
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.shared.protocol.AiCapabilitiesResponse
 import com.photosync.shared.protocol.AiRemoteJobStatus
+import kotlin.math.roundToInt
 import com.photosync.android.data.SyncStatus
 
 object MediaLibraryFilters {
@@ -241,6 +246,10 @@ fun StudioScreen(
     videoCount: Int,
     recentPhotos: List<SyncMediaEntity> = emptyList(),
     aiJobs: List<AiJobEntity> = emptyList(),
+    gpuCapabilities: AiCapabilitiesResponse? = null,
+    isCheckingGpu: Boolean = false,
+    isPairedAndOnline: Boolean = false,
+    onRefreshGpuClick: () -> Unit = {},
     onEditPhotoClick: (SyncMediaEntity) -> Unit = {},
     onAiEditPhotoClick: (SyncMediaEntity) -> Unit = {},
     onOpenAiJobMediaClick: (Long) -> Unit = {},
@@ -252,6 +261,12 @@ fun StudioScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    LaunchedEffect(isPairedAndOnline) {
+        if (isPairedAndOnline && gpuCapabilities == null && !isCheckingGpu) {
+            onRefreshGpuClick()
+        }
+    }
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -323,11 +338,70 @@ fun StudioScreen(
                         style = MaterialTheme.typography.headlineSmall,
                     )
                     Text(
-                        text = "$photoCount photos and $videoCount videos.\nBasic Editor runs on phone; AI Studio processes Erase, Remove/Blur BG, Enhance, Upscale, Restore, Colorize & Deblur on your PC.",
+                        text = "$photoCount photos and $videoCount videos.\nBasic Editor runs on phone; V4 & V5 AI runs on your PC GPU (Add, Replace, Expand, Sky, Style, Prompt, Erase & Enhance).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
+                }
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Memory,
+                            contentDescription = null,
+                            tint = when {
+                                gpuCapabilities?.gpuAvailable == true -> MaterialTheme.colorScheme.primary
+                                gpuCapabilities != null -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when {
+                                    isCheckingGpu -> "Checking PC GPU capabilities..."
+                                    gpuCapabilities?.gpuAvailable == true -> {
+                                        val vram = gpuCapabilities.vramGb.takeIf { it > 0f }?.let { " · ${it.roundToInt()} GB VRAM" }.orEmpty()
+                                        "${gpuCapabilities.gpuName}$vram (${gpuCapabilities.backendName})"
+                                    }
+                                    gpuCapabilities != null -> gpuCapabilities.unavailableReason ?: "Compatible PC GPU not detected"
+                                    isPairedAndOnline -> "Tap refresh to check PC GPU for V5 AI"
+                                    else -> "Connect PC to check GPU acceleration for V5 AI"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = if (gpuCapabilities?.gpuAvailable == true) {
+                                    "V5 Generative AI ready (${gpuCapabilities.supportedOperations.size} tools)"
+                                } else {
+                                    "Required for Add, Replace, Expand, Sky, Style & Prompt editing"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (isPairedAndOnline) {
+                            IconButton(onClick = onRefreshGpuClick) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Check PC GPU",
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

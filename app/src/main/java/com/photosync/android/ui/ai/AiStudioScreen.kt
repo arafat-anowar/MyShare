@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -31,16 +32,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,9 +56,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,8 +80,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -91,20 +102,57 @@ import com.photosync.android.data.AiJobEntity
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.editor.DrawPoint
 import com.photosync.android.editor.EditorImageExporter
+import com.photosync.shared.protocol.AiCapabilitiesResponse
+import com.photosync.shared.protocol.AiExpandDirection
 import com.photosync.shared.protocol.AiOperationType
 import com.photosync.shared.protocol.AiRemoteJobStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private val SkyPresetPrompts = listOf(
+    "Golden Sunset" to "Golden hour warm sunset sky with soft clouds",
+    "Clear Blue" to "Crisp bright clear summer blue sky",
+    "Dramatic Clouds" to "Dramatic moody storm clouds at twilight",
+    "Milky Way" to "Deep starry night sky with faint Milky Way",
+    "Pink Dusk" to "Pastel pink and lavender dusk clouds",
+)
+
+private val StylePresetOptions = listOf(
+    "Anime" to "Studio anime cel shaded artwork",
+    "Oil Painting" to "Textured classic oil painting on canvas",
+    "Watercolor" to "Soft luminous watercolor wash",
+    "Cyberpunk" to "Neon cyberpunk night cinema lighting",
+    "Film Noir" to "High contrast 1950s black and white film noir",
+    "3D Clay" to "Playful matte 3D clay figurine render",
+)
+
+private val AddReplaceQuickPrompts = listOf(
+    "Red umbrella",
+    "Potted olive tree",
+    "Warm string lights",
+    "Minimalist wooden bench",
+)
+
+private val PromptEditQuickSuggestions = listOf(
+    "Warm golden hour lighting",
+    "35mm analog film grain",
+    "Crisp snowy winter atmosphere",
+    "Emerald green jacket",
+)
+
 /**
- * Full-screen V4 AI Studio workspace featuring freehand mask painting,
- * PC-executed AI enhancement/erase tools, live job queue progress, and split before/after comparison.
+ * Full-screen V4 & V5 AI Studio workspace featuring:
+ * - PC GPU capability verification (`/ai/capabilities`)
+ * - Freehand mask brush + 9 V4 enhancement/erase operations
+ * - V5 Generative Add, Replace, Expand Canvas, Sky Replacement, Style Transfer & Prompt Editing
+ * - Live job progress, cancel/retry, Before/After comparison slider, and non-destructive Save Copy.
  */
 @Composable
 fun AiStudioScreen(
@@ -114,8 +162,18 @@ fun AiStudioScreen(
     isPaired: Boolean,
     isPcOnline: Boolean,
     pcName: String?,
+    gpuCapabilities: AiCapabilitiesResponse?,
+    isCheckingGpu: Boolean,
     onPairOrConnectClick: () -> Unit,
-    onRunAiOperation: suspend (AiOperationType, List<AiMaskStroke>, Float) -> Result<Long>,
+    onRefreshGpuClick: () -> Unit,
+    onRunAiOperation: suspend (
+        operation: AiOperationType,
+        strokes: List<AiMaskStroke>,
+        intensity: Float,
+        prompt: String?,
+        expandDirection: AiExpandDirection?,
+        stylePreset: String?,
+    ) -> Result<Long>,
     onCancelJob: (Long) -> Unit,
     onRetryJob: (Long) -> Unit,
     onSaveResultCopy: suspend (Long) -> Result<Unit>,
@@ -136,12 +194,22 @@ fun AiStudioScreen(
     var nextStrokeId by remember(item.mediaStoreId) { mutableLongStateOf(1L) }
     var intensity by remember { mutableFloatStateOf(0.75f) }
 
+    var promptText by remember(item.mediaStoreId) { mutableStateOf("") }
+    var selectedExpandDirection by remember(item.mediaStoreId) { mutableStateOf(AiExpandDirection.ALL) }
+    var selectedStylePreset by remember(item.mediaStoreId) { mutableStateOf<String?>(null) }
+
     var compareModeJobId by remember(item.mediaStoreId) { mutableLongStateOf(-1L) }
     var compareSplitFraction by remember { mutableFloatStateOf(0.5f) }
     var isSubmitting by remember { mutableStateOf(false) }
     var isSavingCopy by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
     var isActionError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isPaired, isPcOnline) {
+        if (isPaired && isPcOnline && gpuCapabilities == null && !isCheckingGpu) {
+            onRefreshGpuClick()
+        }
+    }
 
     LaunchedEffect(item.mediaStoreId, item.contentUri) {
         isLoadingSource = true
@@ -178,7 +246,6 @@ fun AiStudioScreen(
         }
     }
 
-    // Automatically switch into Before/After compare when an operation finishes cleanly
     val latestCompletedId = latestJobForOp?.takeIf { it.status == AiRemoteJobStatus.COMPLETED }?.id ?: -1L
     LaunchedEffect(latestCompletedId) {
         if (latestCompletedId > 0L) {
@@ -208,9 +275,20 @@ fun AiStudioScreen(
     }
 
     val isShowingComparison = selectedCompletedJob != null && afterBitmap != null
+    val gpuBlockedReason = remember(selectedOperation, gpuCapabilities) {
+        if (!selectedOperation.isGenerativeV5 || gpuCapabilities == null) {
+            null
+        } else if (!gpuCapabilities.gpuAvailable || selectedOperation !in gpuCapabilities.supportedOperations) {
+            gpuCapabilities.unavailableReason ?: "${selectedOperation.displayName} requires a compatible PC GPU."
+        } else {
+            null
+        }
+    }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
         containerColor = Color(0xFF0E1015),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
@@ -218,10 +296,13 @@ fun AiStudioScreen(
                 isPaired = isPaired,
                 isPcOnline = isPcOnline,
                 pcName = pcName,
+                gpuCapabilities = gpuCapabilities,
+                isCheckingGpu = isCheckingGpu,
                 canUndoMask = !isShowingComparison && maskStrokes.isNotEmpty(),
                 isShowingComparison = isShowingComparison,
                 onBackClick = onBackClick,
                 onPcChipClick = onPairOrConnectClick,
+                onRefreshGpuClick = onRefreshGpuClick,
                 onUndoMaskClick = {
                     if (maskStrokes.isNotEmpty()) {
                         maskStrokes = maskStrokes.dropLast(1)
@@ -241,9 +322,13 @@ fun AiStudioScreen(
                 selectedOperation = selectedOperation,
                 brushRadiusFraction = brushRadiusFraction,
                 intensity = intensity,
+                promptText = promptText,
+                selectedExpandDirection = selectedExpandDirection,
+                selectedStylePreset = selectedStylePreset,
                 hasMask = maskStrokes.isNotEmpty(),
                 isPaired = isPaired,
                 isPcOnline = isPcOnline,
+                gpuBlockedReason = gpuBlockedReason,
                 activeJob = activeJob,
                 latestJobForOp = latestJobForOp,
                 completedJob = selectedCompletedJob,
@@ -254,9 +339,24 @@ fun AiStudioScreen(
                     selectedOperation = op
                     compareModeJobId = -1L
                     actionMessage = null
+                    if (op == AiOperationType.SKY_REPLACE && promptText.isBlank()) {
+                        promptText = SkyPresetPrompts.first().second
+                    } else if (op == AiOperationType.STYLE_TRANSFER && promptText.isBlank()) {
+                        val firstStyle = StylePresetOptions.first()
+                        selectedStylePreset = firstStyle.first
+                        promptText = firstStyle.second
+                    } else if (op != AiOperationType.SKY_REPLACE && op != AiOperationType.STYLE_TRANSFER) {
+                        selectedStylePreset = null
+                    }
                 },
                 onBrushSizeChange = { brushRadiusFraction = it },
                 onIntensityChange = { intensity = it },
+                onPromptChange = { promptText = it },
+                onSelectExpandDirection = { selectedExpandDirection = it },
+                onSelectStylePreset = { presetName, promptValue ->
+                    selectedStylePreset = presetName
+                    promptText = promptValue
+                },
                 onClearMask = {
                     maskStrokes = emptyList()
                     draftMaskPoints = emptyList()
@@ -266,16 +366,33 @@ fun AiStudioScreen(
                         onPairOrConnectClick()
                         return@AiStudioBottomDock
                     }
+                    if (gpuBlockedReason != null) {
+                        isActionError = true
+                        actionMessage = gpuBlockedReason
+                        return@AiStudioBottomDock
+                    }
                     if (selectedOperation.requiresMask && maskStrokes.isEmpty()) {
                         isActionError = true
-                        actionMessage = "Paint over the object on the photo before running ${selectedOperation.displayName}."
+                        actionMessage = "Paint over the area for ${selectedOperation.displayName} first."
+                        return@AiStudioBottomDock
+                    }
+                    if (selectedOperation.requiresPrompt && promptText.trim().isEmpty()) {
+                        isActionError = true
+                        actionMessage = "Enter a text prompt for ${selectedOperation.displayName}."
                         return@AiStudioBottomDock
                     }
                     isSubmitting = true
                     actionMessage = null
                     isActionError = false
                     scope.launch {
-                        onRunAiOperation(selectedOperation, maskStrokes, intensity)
+                        onRunAiOperation(
+                            selectedOperation,
+                            maskStrokes,
+                            intensity,
+                            promptText.trim().takeIf { it.isNotEmpty() },
+                            if (selectedOperation == AiOperationType.EXPAND_CANVAS) selectedExpandDirection else null,
+                            selectedStylePreset,
+                        )
                             .onFailure { err ->
                                 isActionError = true
                                 actionMessage = err.message ?: "Failed to queue AI job"
@@ -359,6 +476,29 @@ fun AiStudioScreen(
                         )
                     }
                 }
+            } else if (gpuBlockedReason != null) {
+                Surface(
+                    color = Color(0xFF3E2914),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = gpuBlockedReason,
+                            color = Color(0xFFFFD8A8),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onRefreshGpuClick) {
+                            Text("Re-check", color = Color.White)
+                        }
+                    }
+                }
             } else if (actionMessage != null) {
                 Surface(
                     color = if (isActionError) Color(0xFF8C1D18) else Color(0xFF1C3B2B),
@@ -402,6 +542,11 @@ fun AiStudioScreen(
                             draftPoints = draftMaskPoints,
                             brushRadiusFraction = brushRadiusFraction,
                             paintingEnabled = selectedOperation.supportsMask,
+                            expandPreviewDirection = if (selectedOperation == AiOperationType.EXPAND_CANVAS) {
+                                selectedExpandDirection
+                            } else {
+                                null
+                            },
                             onDraftPointsChanging = { draftMaskPoints = it },
                             onStrokeCompleted = { points ->
                                 if (points.isNotEmpty()) {
@@ -426,10 +571,13 @@ private fun AiStudioTopBar(
     isPaired: Boolean,
     isPcOnline: Boolean,
     pcName: String?,
+    gpuCapabilities: AiCapabilitiesResponse?,
+    isCheckingGpu: Boolean,
     canUndoMask: Boolean,
     isShowingComparison: Boolean,
     onBackClick: () -> Unit,
     onPcChipClick: () -> Unit,
+    onRefreshGpuClick: () -> Unit,
     onUndoMaskClick: () -> Unit,
     onClearMaskClick: () -> Unit,
     onExitCompareClick: () -> Unit,
@@ -459,33 +607,83 @@ private fun AiStudioTopBar(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Surface(
-                onClick = onPcChipClick,
-                shape = RoundedCornerShape(999.dp),
-                color = if (isPaired && isPcOnline) Color(0xFF193C2B) else Color(0xFF3A281A),
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Surface(
+                    onClick = onPcChipClick,
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isPaired && isPcOnline) Color(0xFF193C2B) else Color(0xFF3A281A),
                 ) {
-                    Icon(
-                        imageVector = if (isPaired && isPcOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                        contentDescription = null,
-                        tint = if (isPaired && isPcOnline) Color(0xFF66DF9B) else Color(0xFFFFB74D),
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = when {
-                            !isPaired -> "Pair PC to run AI"
-                            isPcOnline -> "PC: ${pcName ?: "Connected"}"
-                            else -> "PC Offline · Retry"
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isPaired && isPcOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = if (isPaired && isPcOnline) Color(0xFF66DF9B) else Color(0xFFFFB74D),
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = when {
+                                !isPaired -> "Pair PC to run AI"
+                                isPcOnline -> "PC: ${pcName ?: "Connected"}"
+                                else -> "PC Offline · Retry"
+                            },
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (isPaired && isPcOnline) {
+                    Surface(
+                        onClick = onRefreshGpuClick,
+                        shape = RoundedCornerShape(999.dp),
+                        color = when {
+                            isCheckingGpu -> Color(0xFF232C3F)
+                            gpuCapabilities?.gpuAvailable == true -> Color(0xFF1D334D)
+                            gpuCapabilities != null -> Color(0xFF472521)
+                            else -> Color(0xFF232C3F)
                         },
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Memory,
+                                contentDescription = null,
+                                tint = when {
+                                    gpuCapabilities?.gpuAvailable == true -> Color(0xFF7EC8FF)
+                                    gpuCapabilities != null -> Color(0xFFFFB4AB)
+                                    else -> Color(0xFFCBD2E1)
+                                },
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = when {
+                                    isCheckingGpu -> "Checking GPU..."
+                                    gpuCapabilities?.gpuAvailable == true -> {
+                                        val vram = gpuCapabilities.vramGb.takeIf { it > 0f }?.let { " · ${it.roundToInt()}GB" }.orEmpty()
+                                        "${gpuCapabilities.gpuName.take(18)}$vram"
+                                    }
+                                    gpuCapabilities != null -> "No GPU (V5 locked)"
+                                    else -> "Check GPU"
+                                },
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -526,6 +724,7 @@ private fun AiMaskPaintCanvas(
     draftPoints: List<DrawPoint>,
     brushRadiusFraction: Float,
     paintingEnabled: Boolean,
+    expandPreviewDirection: AiExpandDirection?,
     onDraftPointsChanging: (List<DrawPoint>) -> Unit,
     onStrokeCompleted: (List<DrawPoint>) -> Unit,
 ) {
@@ -538,91 +737,140 @@ private fun AiMaskPaintCanvas(
     ) {
         val maxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val maxH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val insetFactor = if (expandPreviewDirection != null) 0.78f else 1f
+        val availW = maxW * insetFactor
+        val availH = maxH * insetFactor
         val imageAspect = bitmap.width.toFloat() / bitmap.height.toFloat().coerceAtLeast(1f)
-        val containerAspect = maxW / maxH
+        val containerAspect = availW / availH
         val fitWidthPx: Float
         val fitHeightPx: Float
         if (imageAspect > containerAspect) {
-            fitWidthPx = maxW
-            fitHeightPx = maxW / imageAspect
+            fitWidthPx = availW
+            fitHeightPx = availW / imageAspect
         } else {
-            fitHeightPx = maxH
-            fitWidthPx = maxH * imageAspect
+            fitHeightPx = availH
+            fitWidthPx = availH * imageAspect
         }
 
         Box(
-            modifier = Modifier
-                .size(
-                    width = with(density) { fitWidthPx.toDp() },
-                    height = with(density) { fitHeightPx.toDp() },
-                )
-                .then(
-                    if (paintingEnabled) {
-                        Modifier.pointerInput(fitWidthPx, fitHeightPx) {
-                            var collected = emptyList<DrawPoint>()
-                            detectDragGestures(
-                                onDragStart = { startOffset ->
-                                    val pt = DrawPoint(
-                                        x = (startOffset.x / fitWidthPx).coerceIn(0f, 1f),
-                                        y = (startOffset.y / fitHeightPx).coerceIn(0f, 1f),
-                                    )
-                                    collected = listOf(pt)
-                                    onDraftPointsChanging(collected)
-                                },
-                                onDrag = { change, _ ->
-                                    change.consume()
-                                    val pt = DrawPoint(
-                                        x = (change.position.x / fitWidthPx).coerceIn(0f, 1f),
-                                        y = (change.position.y / fitHeightPx).coerceIn(0f, 1f),
-                                    )
-                                    val last = collected.lastOrNull()
-                                    if (last == null || hypot(pt.x - last.x, pt.y - last.y) >= 0.006f) {
-                                        collected = collected + pt
-                                        onDraftPointsChanging(collected)
-                                    }
-                                },
-                                onDragEnd = {
-                                    onStrokeCompleted(collected)
-                                    collected = emptyList()
-                                },
-                                onDragCancel = {
-                                    collected = emptyList()
-                                    onDraftPointsChanging(emptyList())
-                                },
-                            )
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawImage(
-                    image = imageBitmap,
-                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                )
-
-                val minDim = min(size.width, size.height)
-                val maskColor = Color(0x88FF3B6B)
-
-                for (stroke in strokes) {
-                    drawMaskStroke(
-                        points = stroke.points,
-                        radiusPx = max(4f, stroke.brushRadiusFraction * minDim),
-                        color = maskColor,
-                        w = size.width,
-                        h = size.height,
+            if (expandPreviewDirection != null) {
+                val padPx = with(density) { 26.dp.toPx() }
+                val leftExtra = when (expandPreviewDirection) {
+                    AiExpandDirection.ALL, AiExpandDirection.WIDE_16_9, AiExpandDirection.LEFT -> padPx
+                    else -> 0f
+                }
+                val rightExtra = when (expandPreviewDirection) {
+                    AiExpandDirection.ALL, AiExpandDirection.WIDE_16_9, AiExpandDirection.RIGHT -> padPx
+                    else -> 0f
+                }
+                val topExtra = when (expandPreviewDirection) {
+                    AiExpandDirection.ALL, AiExpandDirection.TALL_9_16, AiExpandDirection.TOP -> padPx
+                    else -> 0f
+                }
+                val bottomExtra = when (expandPreviewDirection) {
+                    AiExpandDirection.ALL, AiExpandDirection.TALL_9_16, AiExpandDirection.BOTTOM -> padPx
+                    else -> 0f
+                }
+                Canvas(
+                    modifier = Modifier.size(
+                        width = with(density) { (fitWidthPx + leftExtra + rightExtra).toDp() },
+                        height = with(density) { (fitHeightPx + topExtra + bottomExtra).toDp() },
+                    ),
+                ) {
+                    drawRect(
+                        color = Color(0x223B82F6),
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, size.height),
+                    )
+                    drawRect(
+                        color = Color(0xFF7EC8FF),
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, size.height),
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
+                        ),
                     )
                 }
+            }
 
-                if (draftPoints.isNotEmpty()) {
-                    drawMaskStroke(
-                        points = draftPoints,
-                        radiusPx = max(4f, brushRadiusFraction * minDim),
-                        color = maskColor,
-                        w = size.width,
-                        h = size.height,
+            Box(
+                modifier = Modifier
+                    .size(
+                        width = with(density) { fitWidthPx.toDp() },
+                        height = with(density) { fitHeightPx.toDp() },
                     )
+                    .then(
+                        if (paintingEnabled) {
+                            Modifier.pointerInput(fitWidthPx, fitHeightPx) {
+                                var collected = emptyList<DrawPoint>()
+                                detectDragGestures(
+                                    onDragStart = { startOffset ->
+                                        val pt = DrawPoint(
+                                            x = (startOffset.x / fitWidthPx).coerceIn(0f, 1f),
+                                            y = (startOffset.y / fitHeightPx).coerceIn(0f, 1f),
+                                        )
+                                        collected = listOf(pt)
+                                        onDraftPointsChanging(collected)
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val pt = DrawPoint(
+                                            x = (change.position.x / fitWidthPx).coerceIn(0f, 1f),
+                                            y = (change.position.y / fitHeightPx).coerceIn(0f, 1f),
+                                        )
+                                        val last = collected.lastOrNull()
+                                        if (last == null || hypot(pt.x - last.x, pt.y - last.y) >= 0.006f) {
+                                            collected = collected + pt
+                                            onDraftPointsChanging(collected)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        onStrokeCompleted(collected)
+                                        collected = emptyList()
+                                    },
+                                    onDragCancel = {
+                                        collected = emptyList()
+                                        onDraftPointsChanging(emptyList())
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawImage(
+                        image = imageBitmap,
+                        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    )
+
+                    val minDim = min(size.width, size.height)
+                    val maskColor = Color(0x88FF3B6B)
+
+                    for (stroke in strokes) {
+                        drawMaskStroke(
+                            points = stroke.points,
+                            radiusPx = max(4f, stroke.brushRadiusFraction * minDim),
+                            color = maskColor,
+                            w = size.width,
+                            h = size.height,
+                        )
+                    }
+
+                    if (draftPoints.isNotEmpty()) {
+                        drawMaskStroke(
+                            points = draftPoints,
+                            radiusPx = max(4f, brushRadiusFraction * minDim),
+                            color = maskColor,
+                            w = size.width,
+                            h = size.height,
+                        )
+                    }
                 }
             }
         }
@@ -744,7 +992,7 @@ private fun BeforeAfterCompareCanvas(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.CompareArrows,
+                        imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
                         contentDescription = "Before and after slider",
                         tint = Color(0xFF14171F),
                         modifier = Modifier.size(20.dp),
@@ -791,9 +1039,13 @@ private fun AiStudioBottomDock(
     selectedOperation: AiOperationType,
     brushRadiusFraction: Float,
     intensity: Float,
+    promptText: String,
+    selectedExpandDirection: AiExpandDirection,
+    selectedStylePreset: String?,
     hasMask: Boolean,
     isPaired: Boolean,
     isPcOnline: Boolean,
+    gpuBlockedReason: String?,
     activeJob: AiJobEntity?,
     latestJobForOp: AiJobEntity?,
     completedJob: AiJobEntity?,
@@ -803,6 +1055,9 @@ private fun AiStudioBottomDock(
     onSelectOperation: (AiOperationType) -> Unit,
     onBrushSizeChange: (Float) -> Unit,
     onIntensityChange: (Float) -> Unit,
+    onPromptChange: (String) -> Unit,
+    onSelectExpandDirection: (AiExpandDirection) -> Unit,
+    onSelectStylePreset: (String, String) -> Unit,
     onClearMask: () -> Unit,
     onRunOnPcClick: () -> Unit,
     onCancelActiveJob: (Long) -> Unit,
@@ -869,19 +1124,19 @@ private fun AiStudioBottomDock(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = if (selectedOperation.requiresMask && !hasMask) {
-                                "Paint over area to erase"
-                            } else if (hasMask) {
-                                "Mask ready"
-                            } else {
-                                "Optional mask brush"
+                            text = when {
+                                selectedOperation == AiOperationType.GENERATIVE_ADD && !hasMask -> "Paint where to add object"
+                                selectedOperation == AiOperationType.GENERATIVE_REPLACE && !hasMask -> "Paint object to replace"
+                                selectedOperation.requiresMask && !hasMask -> "Paint over area"
+                                hasMask -> "Mask ready"
+                                else -> "Optional mask brush"
                             },
                             color = Color(0xFFD5DCE8),
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.weight(1f),
                         )
                         listOf("S" to 0.022f, "M" to 0.042f, "L" to 0.075f).forEach { (label, radius) ->
-                            val selected = kotlin.math.abs(brushRadiusFraction - radius) < 0.005f
+                            val selected = abs(brushRadiusFraction - radius) < 0.005f
                             FilterChip(
                                 selected = selected,
                                 onClick = { onBrushSizeChange(radius) },
@@ -906,6 +1161,146 @@ private fun AiStudioBottomDock(
                                     tint = Color(0xFFFFB4AB),
                                     modifier = Modifier.size(18.dp),
                                 )
+                            }
+                        }
+                    }
+                }
+
+                if (selectedOperation == AiOperationType.EXPAND_CANVAS) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AiExpandDirection.entries.forEach { dir ->
+                            val selected = dir == selectedExpandDirection
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectExpandDirection(dir) },
+                                label = { Text(dir.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF2D5BFF),
+                                    selectedLabelColor = Color.White,
+                                    containerColor = Color(0xFF232936),
+                                    labelColor = Color(0xFFD7DCE6),
+                                ),
+                                border = null,
+                            )
+                        }
+                    }
+                }
+
+                if (selectedOperation == AiOperationType.SKY_REPLACE) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SkyPresetPrompts.forEach { (title, presetPrompt) ->
+                            val selected = promptText == presetPrompt
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onPromptChange(presetPrompt) },
+                                label = { Text(title) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    containerColor = Color(0xFF232936),
+                                    labelColor = Color(0xFFD7DCE6),
+                                ),
+                                border = null,
+                            )
+                        }
+                    }
+                }
+
+                if (selectedOperation == AiOperationType.STYLE_TRANSFER) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StylePresetOptions.forEach { (styleName, stylePrompt) ->
+                            val selected = selectedStylePreset == styleName
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectStylePreset(styleName, stylePrompt) },
+                                label = { Text(styleName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    containerColor = Color(0xFF232936),
+                                    labelColor = Color(0xFFD7DCE6),
+                                ),
+                                border = null,
+                            )
+                        }
+                    }
+                }
+
+                if (selectedOperation.requiresPrompt || selectedOperation == AiOperationType.EXPAND_CANVAS) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = promptText,
+                            onValueChange = onPromptChange,
+                            placeholder = {
+                                Text(
+                                    text = when (selectedOperation) {
+                                        AiOperationType.GENERATIVE_ADD -> "Describe what to add inside mask..."
+                                        AiOperationType.GENERATIVE_REPLACE -> "Describe replacement inside mask..."
+                                        AiOperationType.EXPAND_CANVAS -> "Optional scene guidance for expanded edges..."
+                                        AiOperationType.SKY_REPLACE -> "Describe new sky..."
+                                        AiOperationType.STYLE_TRANSFER -> "Style prompt..."
+                                        AiOperationType.PROMPT_EDIT -> "Describe edit (e.g. Golden hour sunlight)..."
+                                        else -> "Prompt"
+                                    },
+                                    color = Color(0xFF8C95A8),
+                                )
+                            },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = Color(0xFF394256),
+                                focusedContainerColor = Color(0xFF202532),
+                                unfocusedContainerColor = Color(0xFF202532),
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        val quickList = when (selectedOperation) {
+                            AiOperationType.GENERATIVE_ADD, AiOperationType.GENERATIVE_REPLACE -> AddReplaceQuickPrompts
+                            AiOperationType.PROMPT_EDIT -> PromptEditQuickSuggestions
+                            else -> emptyList()
+                        }
+                        if (quickList.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                quickList.forEach { sample ->
+                                    SuggestionChip(
+                                        onClick = { onPromptChange(sample) },
+                                        label = { Text(sample, maxLines = 1) },
+                                        colors = SuggestionChipDefaults.suggestionChipColors(
+                                            containerColor = Color(0xFF232936),
+                                            labelColor = Color(0xFFD7DCE6),
+                                        ),
+                                        border = null,
+                                    )
+                                }
                             }
                         }
                     }
@@ -963,13 +1358,18 @@ private fun AiStudioBottomDock(
                                 imageVector = when {
                                     op.requiresMask -> Icons.Rounded.Brush
                                     op == AiOperationType.BLUR_BACKGROUND -> Icons.Rounded.BlurOn
+                                    op == AiOperationType.EXPAND_CANVAS -> Icons.Rounded.AspectRatio
+                                    op == AiOperationType.SKY_REPLACE -> Icons.Rounded.WbSunny
+                                    op == AiOperationType.STYLE_TRANSFER -> Icons.Rounded.Palette
                                     else -> Icons.Rounded.AutoAwesome
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
                         },
-                        label = { Text(op.displayName) },
+                        label = {
+                            Text(if (op.isGenerativeV5) "${op.displayName} · V5" else op.displayName)
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -1033,10 +1433,10 @@ private fun AiStudioBottomDock(
                 } else {
                     Button(
                         onClick = onRunOnPcClick,
-                        enabled = !isSubmitting,
+                        enabled = !isSubmitting && gpuBlockedReason == null,
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isPaired && isPcOnline) {
+                            containerColor = if (isPaired && isPcOnline && gpuBlockedReason == null) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 Color(0xFF3E4759)
@@ -1056,6 +1456,8 @@ private fun AiStudioBottomDock(
                             Text("Sending to PC...")
                         } else if (!isPaired || !isPcOnline) {
                             Text(if (!isPaired) "Pair PC to run AI" else "Reconnect PC to run AI")
+                        } else if (gpuBlockedReason != null) {
+                            Text("PC GPU required for ${selectedOperation.displayName}")
                         } else {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))

@@ -47,6 +47,7 @@ import com.photosync.android.ui.privacy.AppLockScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import com.photosync.shared.protocol.AiCapabilitiesResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,6 +91,10 @@ class MainActivity : FragmentActivity() {
             val aiJobs by remember {
                 aiJobManager.observeAllJobs()
             }.collectAsStateWithLifecycle(initialValue = emptyList())
+            var pcGpuCapabilities by remember(credentials?.ip, credentials?.port) {
+                mutableStateOf<AiCapabilitiesResponse?>(null)
+            }
+            var isCheckingGpu by remember { mutableStateOf(false) }
             val customAlbums by remember {
                 customAlbumRepository.observeCustomAlbumSummaries(allMediaFlow)
             }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -559,13 +564,31 @@ class MainActivity : FragmentActivity() {
                         }
                     },
                     aiJobs = aiJobs,
-                    onRunAiOperation = { item, operation, maskStrokes, intensity ->
+                    pcGpuCapabilities = pcGpuCapabilities,
+                    isCheckingGpu = isCheckingGpu,
+                    onRefreshGpuCapabilities = {
+                        if (!isCheckingGpu) {
+                            coroutineScope.launch(Dispatchers.IO) {
+                                isCheckingGpu = true
+                                val fetched = aiJobManager.fetchPcCapabilities(pairingRepository.credentials.value).getOrNull()
+                                if (fetched != null) {
+                                    pcGpuCapabilities = fetched
+                                }
+                                isCheckingGpu = false
+                            }
+                        }
+                    },
+                    onRunAiOperation = { item, operation, maskStrokes, intensity, prompt, expandDirection, stylePreset ->
                         aiJobManager.submitJob(
                             item = item,
                             operation = operation,
                             maskStrokes = maskStrokes,
                             intensity = intensity,
                             credentials = pairingRepository.credentials.value,
+                            prompt = prompt,
+                            expandDirection = expandDirection,
+                            stylePreset = stylePreset,
+                            knownCapabilities = pcGpuCapabilities,
                         )
                     },
                     onCancelAiJob = { jobId ->

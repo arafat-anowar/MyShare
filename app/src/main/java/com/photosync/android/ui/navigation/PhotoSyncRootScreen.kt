@@ -73,6 +73,8 @@ import com.photosync.android.ui.sync.SyncScreen
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.android.ui.trash.TrashScreen
 import com.photosync.android.ui.viewer.MediaViewerScreen
+import com.photosync.shared.protocol.AiCapabilitiesResponse
+import com.photosync.shared.protocol.AiExpandDirection
 import com.photosync.shared.protocol.AiOperationType
 import com.photosync.shared.protocol.PairingQrPayload
 import com.photosync.shared.protocol.RemoteMediaItem
@@ -157,7 +159,18 @@ fun PhotoSyncRootScreen(
     privacyError: String? = null,
     onSaveEditedCopy: suspend (SyncMediaEntity, PhotoEditState) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     aiJobs: List<AiJobEntity> = emptyList(),
-    onRunAiOperation: suspend (SyncMediaEntity, AiOperationType, List<AiMaskStroke>, Float) -> Result<Long> = { _, _, _, _ -> Result.success(0L) },
+    pcGpuCapabilities: AiCapabilitiesResponse? = null,
+    isCheckingGpu: Boolean = false,
+    onRefreshGpuCapabilities: () -> Unit = {},
+    onRunAiOperation: suspend (
+        SyncMediaEntity,
+        AiOperationType,
+        List<AiMaskStroke>,
+        Float,
+        String?,
+        AiExpandDirection?,
+        String?,
+    ) -> Result<Long> = { _, _, _, _, _, _, _ -> Result.success(0L) },
     onCancelAiJob: (Long) -> Unit = {},
     onRetryAiJob: (Long) -> Unit = {},
     onClearFinishedAiJobs: () -> Unit = {},
@@ -675,11 +688,17 @@ fun PhotoSyncRootScreen(
                     homeState.mediaItems.filter { !it.isVideo }.take(12)
                 }
                 val photoCount = (homeState.mediaItems.size - videoCount).coerceAtLeast(0)
+                val isPcOnline = homeState.pcStatus == PcConnectionStatus.Online ||
+                    homeState.pcStatus == PcConnectionStatus.Syncing
                 StudioScreen(
                     photoCount = photoCount,
                     videoCount = videoCount,
                     recentPhotos = recentPhotos,
                     aiJobs = aiJobs,
+                    gpuCapabilities = pcGpuCapabilities,
+                    isCheckingGpu = isCheckingGpu,
+                    isPairedAndOnline = settingsState.isPaired && isPcOnline,
+                    onRefreshGpuClick = onRefreshGpuCapabilities,
                     onEditPhotoClick = { item ->
                         navController.navigate("editor/${item.mediaStoreId}") {
                             launchSingleTop = true
@@ -756,9 +775,12 @@ fun PhotoSyncRootScreen(
                         isPaired = settingsState.isPaired,
                         isPcOnline = isPcOnline,
                         pcName = settingsState.pairedPcName,
+                        gpuCapabilities = pcGpuCapabilities,
+                        isCheckingGpu = isCheckingGpu,
                         onPairOrConnectClick = openPairing,
-                        onRunAiOperation = { op, strokes, strength ->
-                            onRunAiOperation(targetItem, op, strokes, strength)
+                        onRefreshGpuClick = onRefreshGpuCapabilities,
+                        onRunAiOperation = { op, strokes, strength, prompt, expandDir, stylePreset ->
+                            onRunAiOperation(targetItem, op, strokes, strength, prompt, expandDir, stylePreset)
                         },
                         onCancelJob = onCancelAiJob,
                         onRetryJob = onRetryAiJob,
