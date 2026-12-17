@@ -1,9 +1,9 @@
 package com.photosync.desktop.storage
 
 import com.photosync.shared.protocol.UploadInitRequest
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -12,6 +12,8 @@ import java.util.Locale
  * Sanitizes uploaded file names and organizes files into `YYYY/MM/` folders under the backup root.
  */
 object BackupPathOrganizer {
+
+    private val MOVE_LOCK = Any()
 
     private val WINDOWS_RESERVED_NAMES = setOf(
         "CON", "PRN", "AUX", "NUL",
@@ -64,6 +66,50 @@ object BackupPathOrganizer {
         require(targetFile.startsWith(targetDir)) { "Path traversal rejected for file: $targetFile" }
         return targetFile
     }
+
+    fun splitNameAndExtension(fileName: String): Pair<String, String> {
+        val dotIndex = fileName.lastIndexOf('.')
+        return if (dotIndex > 0 && dotIndex < fileName.length - 1) {
+            fileName.substring(0, dotIndex) to fileName.substring(dotIndex)
+        } else {
+            fileName to ""
+        }
+    }
+
+    /**
+     * Moves [tempFile] into [targetDir] without ever overwriting an existing file.
+     * Conflicts are renamed as `name (1).ext`, `name (2).ext`, and so on.
+     */
+    fun moveWithoutOverwrite(
+        tempFile: Path,
+        backupRoot: Path,
+        year: String,
+        month: String,
+        sanitizedFileName: String,
+    ): Path {
+        val (baseName, extension) = splitNameAndExtension(sanitizedFileName)
+        synchronized(MOVE_LOCK) {
+            var attempt = 0
+            while (true) {
+                val candidateName = if (attempt == 0) {
+                    sanitizedFileName
+                } else {
+                    "$baseName ($attempt)$extension"
+                }
+                val candidate = resolveSafeTarget(backupRoot, year, month, candidateName)
+                Files.createDirectories(candidate.parent)
+                if (!Files.exists(candidate)) {
+                    try {
+                        Files.move(tempFile, candidate)
+                        return candidate
+                    } catch (_: FileAlreadyExistsException) {
+                        // Retry with next numeric suffix
+                    }
+                }
+                attempt++
+            }
+        }
+    }
 }
 
 class YearMonthDestinationMover(
@@ -84,10 +130,13 @@ class YearMonthDestinationMover(
         val effectiveTimestamp = effectiveTakenAt ?: init.modifiedAtMillis
         val (year, month) = BackupPathOrganizer.yearMonthSegments(effectiveTimestamp, zoneId)
         val safeName = BackupPathOrganizer.sanitizeFileName(init.fileName)
-        val target = BackupPathOrganizer.resolveSafeTarget(backupRoot, year, month, safeName)
-
-        Files.createDirectories(target.parent)
-        Files.move(tempFile, target, StandardCopyOption.ATOMIC_MOVE)
+        val target = BackupPathOrganizer.moveWithoutOverwrite(
+            tempFile = tempFile,
+            backupRoot = backupRoot,
+            year = year,
+            month = month,
+            sanitizedFileName = safeName,
+        )
         MediaMetadataPreserver.applyFileTimestamps(target, effectiveTimestamp)
         val relative = "$year/$month/${target.fileName}"
         return Triple(target, relative, effectiveTakenAt)
