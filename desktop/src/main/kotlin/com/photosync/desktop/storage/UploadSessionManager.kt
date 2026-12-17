@@ -1,7 +1,9 @@
 package com.photosync.desktop.storage
 
 import com.photosync.desktop.data.MediaRepository
+import com.photosync.desktop.model.MediaItemRecord
 import com.photosync.shared.protocol.ProtocolConstants
+import com.photosync.shared.protocol.UploadCompleteResponse
 import com.photosync.shared.protocol.UploadInitRequest
 import com.photosync.shared.protocol.UploadInitResponse
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +16,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -53,6 +56,41 @@ sealed class ChunkWriteResult {
     data class SizeExceeded(val expectedMax: Long, val attemptedTotal: Long) : ChunkWriteResult()
 }
 
+sealed class UploadCompleteResult {
+    data class Success(val response: UploadCompleteResponse) : UploadCompleteResult()
+    data object NotFound : UploadCompleteResult()
+    data class HashMismatch(val reason: String) : UploadCompleteResult()
+}
+
+fun interface UploadDestinationMover {
+    /**
+     * Moves verified [tempFile] into [backupRoot] and returns `(targetPath, relativePath, effectiveTakenAtMillis)`.
+     */
+    fun finalizeToLibrary(
+        tempFile: Path,
+        backupRoot: Path,
+        init: UploadInitRequest,
+    ): Triple<Path, String, Long?>
+}
+
+object DefaultDestinationMover : UploadDestinationMover {
+    override fun finalizeToLibrary(
+        tempFile: Path,
+        backupRoot: Path,
+        init: UploadInitRequest,
+    ): Triple<Path, String, Long?> {
+        val safeName = init.fileName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .trim()
+            .ifBlank { "upload_${System.currentTimeMillis()}" }
+        Files.createDirectories(backupRoot)
+        val target = backupRoot.resolve(safeName)
+        Files.move(tempFile, target, StandardCopyOption.ATOMIC_MOVE)
+        return Triple(target, safeName, init.takenAtMillis)
+    }
+}
+
 object BackupFolderDefaults {
     fun defaultBackupRoot(): Path =
         Paths.get(System.getProperty("user.home"), "Pictures", "PhotoSync")
@@ -64,6 +102,7 @@ object BackupFolderDefaults {
 class UploadSessionManager(
     private val backupRootProvider: () -> Path = { BackupFolderDefaults.defaultBackupRoot() },
     private val mediaRepository: MediaRepository? = null,
+    private val destinationMover: UploadDestinationMover = DefaultDestinationMover,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
@@ -183,6 +222,65 @@ class UploadSessionManager(
             updateSessionProgress(session, updatedSize)
             ChunkWriteResult.Success(updatedSize)
         }
+    }
+
+    suspend fun completeUpload(uploadId: String, requestedSha256: String): UploadCompleteResult {
+        val session = sessions[uploadId] ?: return UploadCompleteResult.NotFound
+        val expectedHex = FileHashing.normalizeHex(requestedSha256)
+        if (expectedHex == null || !expectedHex.equals(session.init.sha256, ignoreCase = true)) {
+            removeSession(uploadId, deleteTempFile = true)
+            return UploadCompleteResult.HashMismatch("Declared SHA-256 does not match upload session")
+        }
+
+        if (!Files.isRegularFile(session.tempFile)) {
+            removeSession(uploadId, deleteTempFile = true)
+            return UploadCompleteResult.HashMismatch("Staged upload file missing")
+        }
+
+        val actualSize = Files.size(session.tempFile)
+        if (actualSize != session.init.fileSize) {
+            removeSession(uploadId, deleteTempFile = true)
+            return UploadCompleteResult.HashMismatch(
+                "Uploaded size $actualSize does not match expected ${session.init.fileSize}",
+            )
+        }
+
+        val actualHash = FileHashing.sha256(session.tempFile)
+        if (!actualHash.equals(expectedHex, ignoreCase = true)) {
+            removeSession(uploadId, deleteTempFile = true)
+            return UploadCompleteResult.HashMismatch("SHA-256 mismatch after upload")
+        }
+
+        val backupRoot = backupRootProvider()
+        val (targetPath, relativePath, effectiveTakenAt) = synchronized(session) {
+            destinationMover.finalizeToLibrary(session.tempFile, backupRoot, session.init)
+        }
+
+        val mediaId = UUID.randomUUID().toString()
+        val now = clockMillis()
+        val record = MediaItemRecord(
+            id = mediaId,
+            fileName = targetPath.fileName.toString(),
+            relativePath = relativePath,
+            mimeType = session.init.mimeType,
+            sizeBytes = actualSize,
+            sha256 = actualHash,
+            takenAtMillis = effectiveTakenAt,
+            modifiedAtMillis = session.init.modifiedAtMillis,
+            deviceId = session.deviceId,
+            storedFilePath = targetPath.toAbsolutePath().toString(),
+            createdAtMillis = now,
+        )
+        mediaRepository?.saveMedia(record, albumName = session.init.albumName)
+        removeSession(uploadId, deleteTempFile = false)
+
+        return UploadCompleteResult.Success(
+            UploadCompleteResponse(
+                mediaId = mediaId,
+                storedRelativePath = relativePath,
+                sha256 = actualHash,
+            ),
+        )
     }
 
     fun removeSession(uploadId: String, deleteTempFile: Boolean): ActiveUploadSession? {

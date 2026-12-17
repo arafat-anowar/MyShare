@@ -5,15 +5,18 @@ import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.storage.ChunkWriteResult
+import com.photosync.desktop.storage.UploadCompleteResult
 import com.photosync.desktop.storage.UploadSessionManager
 import com.photosync.shared.protocol.ApiEndpoints
 import com.photosync.shared.protocol.FilesCheckRequest
 import com.photosync.shared.protocol.FilesCheckResponse
+import com.photosync.shared.protocol.MediaListResponse
 import com.photosync.shared.protocol.PairRequest
 import com.photosync.shared.protocol.PairResponse
 import com.photosync.shared.protocol.PingResponse
 import com.photosync.shared.protocol.ProtocolConstants
 import com.photosync.shared.protocol.UploadChunkResponse
+import com.photosync.shared.protocol.UploadCompleteRequest
 import com.photosync.shared.protocol.UploadInitRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -221,6 +224,34 @@ class PhotoSyncServer(
                                 ),
                             )
                     }
+                }
+
+                post("/upload/{id}/complete") {
+                    requireAuthorizedDevice(call) ?: return@post
+                    val id = call.parameters["id"]
+                    if (id.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing upload id"))
+                        return@post
+                    }
+                    val req = runCatching { call.receive<UploadCompleteRequest>() }.getOrNull()
+                    if (req == null) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid upload complete request"))
+                        return@post
+                    }
+                    when (val result = uploadSessionManager.completeUpload(id, req.sha256)) {
+                        UploadCompleteResult.NotFound ->
+                            call.respond(HttpStatusCode.NotFound, mapOf("error" to "Unknown upload session"))
+                        is UploadCompleteResult.HashMismatch ->
+                            call.respond(HttpStatusCode.BadRequest, mapOf("error" to result.reason))
+                        is UploadCompleteResult.Success ->
+                            call.respond(result.response)
+                    }
+                }
+
+                get(ApiEndpoints.MEDIA) {
+                    requireAuthorizedDevice(call) ?: return@get
+                    val items = mediaRepository?.listAllMedia()?.map { it.toRemoteMediaItem() }.orEmpty()
+                    call.respond(MediaListResponse(items = items))
                 }
                 extraRoutes()
             }
