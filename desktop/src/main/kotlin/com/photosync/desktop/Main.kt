@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.photosync.desktop.ui.theme.PhotoSyncTheme
 import java.awt.Dimension
 
 fun main() = application {
@@ -36,8 +37,12 @@ fun main() = application {
 
 @Composable
 fun PhotoSyncDesktopShell() {
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize()) {
+    PhotoSyncTheme {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
@@ -45,11 +50,12 @@ fun PhotoSyncDesktopShell() {
             ) {
                 Text(
                     text = "${DesktopAppConfig.APP_NAME} v${DesktopAppConfig.APP_VERSION}",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
                     text = "Protocol v${DesktopAppConfig.protocolVersion}",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
