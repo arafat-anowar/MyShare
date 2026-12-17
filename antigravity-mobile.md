@@ -229,6 +229,28 @@ Before each release, write its commit list and get the user's approval.
 9. test: add V5 GPU capability check, prompt/expand parameter validation, and pinned TLS mock roundtrip tests
 10. docs: update CHANGELOG and release v5.0
 
+## 8f. V6 Build Plan (5.1 – 6.0) — Smart Gallery
+
+### 5.1 Smart Indexing Pipeline & Semantic Text Search
+1. feat: add Room v9 smart media metadata (OCR text, scene tags, perceptual hash, blur score) and background indexer
+2. ui: upgrade SearchScreen with natural-language semantic tag, OCR, and smart-category queries
+
+### 5.2 Duplicate & Blurry Photo Cleanup
+3. feat: add perceptual/MD5 duplicate clustering and Laplacian sharpness / blurry photo detector
+4. ui: add Smart Cleanup screen to review duplicate groups and blurry shots for safe local Trash
+
+### 5.3 People / Face Groups & OCR Document Scanner
+5. feat: add on-device face detection grouping (FaceCluster repository) and ML-free/Android TextRecognizer OCR extraction
+6. ui: add People / Faces grid, editable person labels, and copyable OCR text sheet in Collections & Viewer
+
+### 5.4 Auto Albums & Memories Stories
+7. feat: add automatic trip/event Auto Albums and curated Memories highlights generator
+8. ui: wire Smart Albums, Memories carousels, and People/Cleanup tiles into CollectionsScreen
+
+### 5.9 Testing & 6.0 Release
+9. test: add V6 smart indexing, duplicate/blur detection, OCR search, face clustering, and memories tests
+10. docs: update CHANGELOG and release v6.0
+
 ## 10. Agent Rules
 1. One task at a time: build, test, commit, push.
 2. Ask before adding anything outside `features-mobile.md`.
