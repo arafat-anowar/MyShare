@@ -1,6 +1,7 @@
 package com.photosync.shared.mock
 
 import com.photosync.shared.hashing.Sha256Hasher
+import com.photosync.shared.protocol.AiCapabilitiesResponse
 import com.photosync.shared.protocol.AiCreateJobRequest
 import com.photosync.shared.protocol.AiJobStatusResponse
 import com.photosync.shared.protocol.AiOperationType
@@ -108,6 +109,15 @@ class MockPhotoSyncServer(
 
     @Volatile
     var failNextAiJob: Boolean = false
+
+    @Volatile
+    var gpuCapabilities: AiCapabilitiesResponse = AiCapabilitiesResponse(
+        gpuAvailable = true,
+        gpuName = "NVIDIA GeForce RTX 4070",
+        vramGb = 12f,
+        backendName = "CUDA",
+        supportedOperations = AiOperationType.entries,
+    )
 
     private var server: EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>? = null
     var actualPort: Int = requestedPort
@@ -284,6 +294,11 @@ class MockPhotoSyncServer(
                     call.respondBytes(found.second, ContentType.parse(found.first.mimeType))
                 }
 
+                get(ApiEndpoints.AI_CAPABILITIES) {
+                    if (!call.requireAuthorized()) return@get
+                    call.respond(gpuCapabilities)
+                }
+
                 post(ApiEndpoints.AI_JOBS) {
                     if (!call.requireAuthorized()) return@post
                     val req = call.receive<AiCreateJobRequest>()
@@ -298,6 +313,16 @@ class MockPhotoSyncServer(
                     }
                     if (req.operation.requiresMask && req.maskPngBase64.isNullOrBlank()) {
                         return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Mask required for ${req.operation.displayName}"))
+                    }
+                    if (req.operation.requiresPrompt && req.prompt.isNullOrBlank()) {
+                        return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Prompt required for ${req.operation.displayName}"))
+                    }
+                    val caps = gpuCapabilities
+                    if (req.operation.isGenerativeV5 && (!caps.gpuAvailable || req.operation !in caps.supportedOperations)) {
+                        return@post call.respond(
+                            HttpStatusCode.ServiceUnavailable,
+                            mapOf("error" to (caps.unavailableReason ?: "Compatible PC GPU required for ${req.operation.displayName}")),
+                        )
                     }
                     if (failNextAiJob) {
                         failNextAiJob = false
@@ -317,13 +342,21 @@ class MockPhotoSyncServer(
                     val processedSha = Sha256Hasher.hashBytes(processedBytes)
                     val jobId = "ai_${UUID.randomUUID().toString().take(8)}"
                     val immediateComplete = aiPollsBeforeComplete <= 0
+                    val targetDevice = if (req.operation.isGenerativeV5) caps.gpuName else serverName
+                    val detailSuffix = req.prompt?.trim()?.take(28)?.takeIf { it.isNotEmpty() }
+                        ?: req.expandDirection?.label
+                    val completionMsg = if (detailSuffix != null) {
+                        "${req.operation.displayName} ($detailSuffix) ready on $targetDevice"
+                    } else {
+                        "Completed on $targetDevice"
+                    }
                     val session = AiJobSession(
                         id = jobId,
                         operation = req.operation,
                         status = if (immediateComplete) AiRemoteJobStatus.COMPLETED else AiRemoteJobStatus.QUEUED,
                         progressPercent = if (immediateComplete) 100 else 10,
                         pollCount = 0,
-                        statusMessage = if (immediateComplete) "Completed on $serverName" else "Queued on $serverName",
+                        statusMessage = if (immediateComplete) completionMsg else "Queued on $targetDevice",
                         resultBytes = processedBytes,
                         resultSha256 = processedSha,
                     )

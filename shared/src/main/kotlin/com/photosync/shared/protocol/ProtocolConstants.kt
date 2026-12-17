@@ -20,6 +20,7 @@ object ApiEndpoints {
     const val FILES_CHECK = "/files/check"
     const val UPLOAD_INIT = "/upload/init"
     const val MEDIA = "/media"
+    const val AI_CAPABILITIES = "/ai/capabilities"
     const val AI_JOBS = "/ai/jobs"
 
     fun uploadChunk(uploadId: String): String = "/upload/$uploadId/chunk"

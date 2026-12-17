@@ -3,7 +3,8 @@ package com.photosync.shared.protocol
 import kotlinx.serialization.Serializable
 
 /**
- * AI editing operations executed on the paired desktop PC in PhotoSync V4.
+ * AI editing operations executed on the paired desktop PC across V4 (Enhancement/Mask)
+ * and V5 (Generative / GPU-accelerated editing).
  */
 @Serializable
 enum class AiOperationType(
@@ -11,6 +12,8 @@ enum class AiOperationType(
     val requiresMask: Boolean = false,
     val supportsMask: Boolean = false,
     val supportsIntensity: Boolean = false,
+    val requiresPrompt: Boolean = false,
+    val isGenerativeV5: Boolean = false,
 ) {
     ERASE_OBJECT(
         displayName = "Erase",
@@ -48,6 +51,56 @@ enum class AiOperationType(
         displayName = "Deblur",
         supportsIntensity = true,
     ),
+    GENERATIVE_ADD(
+        displayName = "Add",
+        requiresMask = true,
+        supportsMask = true,
+        requiresPrompt = true,
+        isGenerativeV5 = true,
+    ),
+    GENERATIVE_REPLACE(
+        displayName = "Replace",
+        requiresMask = true,
+        supportsMask = true,
+        requiresPrompt = true,
+        isGenerativeV5 = true,
+    ),
+    EXPAND_CANVAS(
+        displayName = "Expand",
+        isGenerativeV5 = true,
+    ),
+    SKY_REPLACE(
+        displayName = "Sky",
+        supportsIntensity = true,
+        requiresPrompt = true,
+        isGenerativeV5 = true,
+    ),
+    STYLE_TRANSFER(
+        displayName = "Style",
+        supportsIntensity = true,
+        requiresPrompt = true,
+        isGenerativeV5 = true,
+    ),
+    PROMPT_EDIT(
+        displayName = "Prompt",
+        supportsIntensity = true,
+        requiresPrompt = true,
+        isGenerativeV5 = true,
+    ),
+}
+
+/**
+ * Outpainting / canvas expansion direction modes for V5 [AiOperationType.EXPAND_CANVAS].
+ */
+@Serializable
+enum class AiExpandDirection(val label: String) {
+    ALL("All sides"),
+    WIDE_16_9("Wide 16:9"),
+    TALL_9_16("Tall 9:16"),
+    LEFT("Left"),
+    RIGHT("Right"),
+    TOP("Top"),
+    BOTTOM("Bottom"),
 }
 
 /**
@@ -66,6 +119,20 @@ enum class AiRemoteJobStatus {
 }
 
 /**
+ * Response body for `GET /ai/capabilities` describing paired PC GPU acceleration & V5 readiness.
+ */
+@Serializable
+data class AiCapabilitiesResponse(
+    val gpuAvailable: Boolean,
+    val gpuName: String,
+    val vramGb: Float = 0f,
+    val backendName: String = "CUDA",
+    val maxUpscaleFactor: Int = 4,
+    val supportedOperations: List<AiOperationType> = AiOperationType.entries,
+    val unavailableReason: String? = null,
+)
+
+/**
  * Request body for `POST /ai/jobs`.
  */
 @Serializable
@@ -76,6 +143,9 @@ data class AiCreateJobRequest(
     val imageSha256: String,
     val maskPngBase64: String? = null,
     val intensity: Float = 0.75f,
+    val prompt: String? = null,
+    val expandDirection: AiExpandDirection? = null,
+    val stylePreset: String? = null,
 )
 
 /**
