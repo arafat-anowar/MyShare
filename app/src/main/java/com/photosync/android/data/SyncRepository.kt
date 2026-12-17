@@ -15,6 +15,8 @@ class SyncRepository(
 
     fun observeFavorites(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeFavorites()
 
+    fun observeHidden(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeHidden()
+
     fun observeTrash(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeTrash()
 
     fun observeSummaryCounts(): Flow<SyncSummaryCounts> = syncMediaDao.observeSummaryCounts()
@@ -118,6 +120,16 @@ class SyncRepository(
             isFavorite = isFavorite,
             updatedAtMillis = clockMillis(),
         )
+    }
+
+    suspend fun moveToPrivate(mediaIds: Set<Long>) {
+        if (mediaIds.isEmpty()) return
+        syncMediaDao.setHidden(mediaIds.toList(), isHidden = true, updatedAtMillis = clockMillis())
+    }
+
+    suspend fun removeFromPrivate(mediaIds: Set<Long>) {
+        if (mediaIds.isEmpty()) return
+        syncMediaDao.setHidden(mediaIds.toList(), isHidden = false, updatedAtMillis = clockMillis())
     }
 
     suspend fun moveToTrash(mediaIds: Set<Long>) {

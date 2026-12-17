@@ -75,6 +75,9 @@ class MainActivity : FragmentActivity() {
             val storedPrefs by preferencesStore.preferences.collectAsStateWithLifecycle()
             val allMediaFlow = remember { syncRepository.observeAllMedia() }
             val allMedia by allMediaFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+            val hiddenItems by remember {
+                syncRepository.observeHidden()
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
             val trashedItems by remember {
                 syncRepository.observeTrash()
             }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -95,11 +98,35 @@ class MainActivity : FragmentActivity() {
             }
             var lockError by remember { mutableStateOf<String?>(null) }
             var privacyError by remember { mutableStateOf<String?>(null) }
+            var isPrivateUnlocked by rememberSaveable { mutableStateOf(false) }
+            var privateAuthError by remember { mutableStateOf<String?>(null) }
+            var isPrivateAreaActive by remember { mutableStateOf(false) }
             var isAuthenticating by remember { mutableStateOf(false) }
             var suppressNextBackgroundLock by remember { mutableStateOf(false) }
+            val isBiometricAvailable = BiometricAuthenticator.checkAvailability(this@MainActivity) is BiometricAvailability.Available
+
+            fun launchBiometricCheck(
+                title: String,
+                subtitle: String,
+                onFailureMessage: (String) -> Unit,
+                onSuccess: () -> Unit,
+            ) {
+                if (isAuthenticating) return
+                isAuthenticating = true
+                BiometricAuthenticator.authenticate(
+                    activity = this@MainActivity,
+                    title = title,
+                    subtitle = subtitle,
+                ) { outcome ->
+                    isAuthenticating = false
+                    when (outcome) {
+                        BiometricAuthOutcome.Succeeded -> onSuccess()
+                        is BiometricAuthOutcome.FailedOrCancelled -> onFailureMessage(outcome.message)
+                    }
+                }
+            }
 
             fun promptUnlock() {
-                if (isAuthenticating) return
                 when (BiometricAuthenticator.checkAvailability(this@MainActivity)) {
                     is BiometricAvailability.Unavailable -> {
                         preferencesStore.setAppLockEnabled(false)
@@ -107,30 +134,22 @@ class MainActivity : FragmentActivity() {
                         lockError = null
                     }
                     BiometricAvailability.Available -> {
-                        isAuthenticating = true
                         lockError = null
-                        BiometricAuthenticator.authenticate(
-                            activity = this@MainActivity,
+                        launchBiometricCheck(
                             title = "Unlock PhotoSync",
                             subtitle = "Confirm your identity to access your gallery",
-                        ) { outcome ->
-                            isAuthenticating = false
-                            when (outcome) {
-                                BiometricAuthOutcome.Succeeded -> {
-                                    isAppLocked = false
-                                    lockError = null
-                                }
-                                is BiometricAuthOutcome.FailedOrCancelled -> {
-                                    lockError = outcome.message
-                                }
-                            }
-                        }
+                            onFailureMessage = { lockError = it },
+                            onSuccess = {
+                                isAppLocked = false
+                                lockError = null
+                            },
+                        )
                     }
                 }
             }
 
-            LaunchedEffect(storedPrefs.appLockEnabled, isAppLocked) {
-                if (storedPrefs.appLockEnabled || isAppLocked) {
+            LaunchedEffect(storedPrefs.appLockEnabled, isAppLocked, isPrivateAreaActive) {
+                if (storedPrefs.appLockEnabled || isAppLocked || isPrivateAreaActive) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -195,6 +214,10 @@ class MainActivity : FragmentActivity() {
             }
 
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+                if (!isAuthenticating && !suppressNextBackgroundLock) {
+                    isPrivateUnlocked = false
+                    privateAuthError = null
+                }
                 if (AppLockPolicy.shouldLockOnBackground(
                         appLockEnabled = storedPrefs.appLockEnabled,
                         lockOnBackground = storedPrefs.lockOnBackground,
@@ -304,12 +327,16 @@ class MainActivity : FragmentActivity() {
                     settingsState = mergedSettings,
                     albums = albums,
                     customAlbums = customAlbums,
+                    hiddenItems = hiddenItems,
                     trashedItems = trashedItems,
                     summaryCounts = summaryCounts,
                     backupProgress = backupProgress,
                     failedItems = failedItems,
                     isCheckingConnection = isCheckingConnection,
                     isBackupPaused = storedPrefs.isPaused,
+                    isPrivateUnlocked = isPrivateUnlocked,
+                    isBiometricAvailable = isBiometricAvailable,
+                    privateAuthError = privateAuthError,
                     onRetryConnectionClick = {
                         coroutineScope.launch { connectionMonitor.refreshStatus() }
                     },
@@ -344,6 +371,43 @@ class MainActivity : FragmentActivity() {
                     onToggleFavorite = { item ->
                         coroutineScope.launch(Dispatchers.IO) {
                             syncRepository.toggleFavorite(item.mediaStoreId, !item.isFavorite)
+                        }
+                    },
+                    onMoveToPrivate = { ids ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncRepository.moveToPrivate(ids)
+                        }
+                    },
+                    onRemoveFromPrivate = { ids ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncRepository.removeFromPrivate(ids)
+                        }
+                    },
+                    onRequestPrivateUnlock = {
+                        privateAuthError = null
+                        launchBiometricCheck(
+                            title = "Unlock Private album",
+                            subtitle = "Verify your identity to view hidden photos and videos",
+                            onFailureMessage = { privateAuthError = it },
+                            onSuccess = {
+                                isPrivateUnlocked = true
+                                privateAuthError = null
+                            },
+                        )
+                    },
+                    onFallbackPrivateUnlock = {
+                        isPrivateUnlocked = true
+                        privateAuthError = null
+                    },
+                    onLockPrivate = {
+                        isPrivateUnlocked = false
+                        privateAuthError = null
+                    },
+                    onPrivateAreaActiveChange = { active ->
+                        isPrivateAreaActive = active
+                        if (!active) {
+                            isPrivateUnlocked = false
+                            privateAuthError = null
                         }
                     },
                     onMoveToTrash = { ids ->
@@ -481,7 +545,6 @@ class MainActivity : FragmentActivity() {
                     },
                     onFreeUpSpaceItems = ::launchLocalDelete,
                     onAppLockChange = { enabled ->
-                        if (isAuthenticating) return@PhotoSyncRootScreen
                         when (val avail = BiometricAuthenticator.checkAvailability(this@MainActivity)) {
                             is BiometricAvailability.Unavailable -> {
                                 if (!enabled) {
@@ -493,29 +556,21 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                             BiometricAvailability.Available -> {
-                                isAuthenticating = true
                                 privacyError = null
-                                BiometricAuthenticator.authenticate(
-                                    activity = this@MainActivity,
+                                launchBiometricCheck(
                                     title = if (enabled) "Enable App Lock" else "Disable App Lock",
                                     subtitle = if (enabled) {
                                         "Confirm biometrics or PIN to lock PhotoSync"
                                     } else {
                                         "Verify your identity before disabling App Lock"
                                     },
-                                ) { outcome ->
-                                    isAuthenticating = false
-                                    when (outcome) {
-                                        BiometricAuthOutcome.Succeeded -> {
-                                            preferencesStore.setAppLockEnabled(enabled)
-                                            isAppLocked = AppLockPolicy.onLockSettingChanged(isAppLocked, enabled)
-                                            privacyError = null
-                                        }
-                                        is BiometricAuthOutcome.FailedOrCancelled -> {
-                                            privacyError = outcome.message
-                                        }
-                                    }
-                                }
+                                    onFailureMessage = { privacyError = it },
+                                    onSuccess = {
+                                        preferencesStore.setAppLockEnabled(enabled)
+                                        isAppLocked = AppLockPolicy.onLockSettingChanged(isAppLocked, enabled)
+                                        privacyError = null
+                                    },
+                                )
                             }
                         }
                     },

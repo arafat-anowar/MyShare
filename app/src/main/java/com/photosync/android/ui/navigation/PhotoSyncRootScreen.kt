@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.pairing.ManualConnectDialog
 import com.photosync.android.ui.pairing.PairingScreen
+import com.photosync.android.ui.privacy.PrivateAlbumScreen
 import com.photosync.android.ui.restore.RestoreScreen
 import com.photosync.android.ui.search.SearchScreen
 import com.photosync.android.ui.settings.SettingsScreen
@@ -59,12 +61,13 @@ private const val ROUTE_SYNC = "sync"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
 private const val ROUTE_TRASH = "trash"
+private const val ROUTE_PRIVATE = "private"
 private const val ROUTE_RESTORE = "restore"
 private const val ROUTE_FREE_SPACE = "free_space"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
-private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}&customId={customAlbumId}"
+private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}&customId={customAlbumId}&private={fromPrivate}"
 
 /**
  * Root container hosting the One UI floating pill navigation bar, translucent Menu sheet,
@@ -78,12 +81,16 @@ fun PhotoSyncRootScreen(
     settingsState: SettingsUiState = SettingsUiState(),
     albums: List<AlbumSummaryItem> = emptyList(),
     customAlbums: List<CustomAlbumSummary> = emptyList(),
+    hiddenItems: List<SyncMediaEntity> = emptyList(),
     trashedItems: List<SyncMediaEntity> = emptyList(),
     summaryCounts: SyncSummaryCounts = SyncSummaryCounts(),
     backupProgress: BackupProgressState = BackupProgressState(),
     failedItems: List<SyncMediaEntity> = emptyList(),
     isCheckingConnection: Boolean = false,
     isBackupPaused: Boolean = false,
+    isPrivateUnlocked: Boolean = false,
+    isBiometricAvailable: Boolean = false,
+    privateAuthError: String? = null,
     onRetryConnectionClick: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
     onTogglePauseClick: () -> Unit = {},
@@ -92,6 +99,12 @@ fun PhotoSyncRootScreen(
     onOpenAppSettingsClick: () -> Unit = {},
     onToggleAlbumBackup: (String, Boolean) -> Unit = { _, _ -> },
     onToggleFavorite: (SyncMediaEntity) -> Unit = {},
+    onMoveToPrivate: (Set<Long>) -> Unit = {},
+    onRemoveFromPrivate: (Set<Long>) -> Unit = {},
+    onRequestPrivateUnlock: () -> Unit = {},
+    onFallbackPrivateUnlock: () -> Unit = {},
+    onLockPrivate: () -> Unit = {},
+    onPrivateAreaActiveChange: (Boolean) -> Unit = {},
     onMoveToTrash: (Set<Long>) -> Unit = {},
     onRestoreFromTrash: (Set<Long>) -> Unit = {},
     onDeleteForeverFromTrash: (List<SyncMediaEntity>) -> Unit = {},
@@ -130,6 +143,12 @@ fun PhotoSyncRootScreen(
     var isMenuOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf(MediaSearchQuery()) }
     var isPairing by remember { mutableStateOf(false) }
+    val isPrivateArea = currentRoute == ROUTE_PRIVATE ||
+        (currentRoute == ROUTE_VIEWER && navBackStackEntry?.arguments?.getBoolean("fromPrivate") == true)
+
+    LaunchedEffect(isPrivateArea) {
+        onPrivateAreaActiveChange(isPrivateArea)
+    }
     var pairingError by remember { mutableStateOf<String?>(null) }
     var showManualDialog by remember { mutableStateOf(false) }
 
@@ -207,6 +226,7 @@ fun PhotoSyncRootScreen(
                         }
                     },
                     onSyncSelectedClick = { _ -> onSyncNowClick() },
+                    onHideSelectedClick = onMoveToPrivate,
                     onMoveToTrashClick = onMoveToTrash,
                     customAlbums = customAlbums,
                     onAddToCustomAlbum = onAddToCustomAlbum,
@@ -385,6 +405,10 @@ fun PhotoSyncRootScreen(
                         type = NavType.LongType
                         defaultValue = -1L
                     },
+                    navArgument("fromPrivate") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
                 ),
             ) { entry ->
                 val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
@@ -392,7 +416,9 @@ fun PhotoSyncRootScreen(
                 val encodedFilter = entry.arguments?.getString("filterType")
                 val fromSearch = entry.arguments?.getBoolean("fromSearch") ?: false
                 val customAlbumId = entry.arguments?.getLong("customAlbumId") ?: -1L
+                val fromPrivate = entry.arguments?.getBoolean("fromPrivate") ?: false
                 val viewerItems = when {
+                    fromPrivate -> hiddenItems
                     fromSearch -> MediaSearchEngine.filter(homeState.mediaItems, searchQuery)
                     customAlbumId > 0L -> {
                         val ids = customAlbums.firstOrNull { it.albumId == customAlbumId }?.mediaIds.orEmpty()
@@ -415,6 +441,35 @@ fun PhotoSyncRootScreen(
                     onSyncNowClick = { onSyncNowClick() },
                     onToggleFavoriteClick = onToggleFavorite,
                     onMoveToTrashClick = { item -> onMoveToTrash(setOf(item.mediaStoreId)) },
+                    isPrivateView = fromPrivate,
+                    onTogglePrivateClick = { item ->
+                        if (fromPrivate) {
+                            onRemoveFromPrivate(setOf(item.mediaStoreId))
+                        } else {
+                            onMoveToPrivate(setOf(item.mediaStoreId))
+                        }
+                    },
+                )
+            }
+            composable(ROUTE_PRIVATE) {
+                PrivateAlbumScreen(
+                    hiddenItems = hiddenItems,
+                    allLibraryItems = homeState.mediaItems,
+                    isUnlocked = isPrivateUnlocked,
+                    biometricAvailable = isBiometricAvailable,
+                    authError = privateAuthError,
+                    onRequestUnlock = onRequestPrivateUnlock,
+                    onFallbackUnlockWithoutDeviceLock = onFallbackPrivateUnlock,
+                    onLockNow = onLockPrivate,
+                    onPhotoClick = { item ->
+                        navController.navigate("viewer/${item.mediaStoreId}?private=true") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onAddItemsToPrivate = onMoveToPrivate,
+                    onRemoveFromPrivate = onRemoveFromPrivate,
+                    onMoveToTrash = onMoveToTrash,
+                    onBackClick = { navController.popBackStack() },
                 )
             }
             composable(ROUTE_TRASH) {
@@ -538,9 +593,18 @@ fun PhotoSyncRootScreen(
                 navController.navigate("filter/pending") { launchSingleTop = true }
             },
             onAlbumsClick = { navigateToTab(PhotoSyncDestination.Albums) },
+            onPrivateAlbumClick = {
+                navController.navigate(ROUTE_PRIVATE) { launchSingleTop = true }
+            },
             onPairClick = openPairing,
             onTrashClick = {
                 navController.navigate(ROUTE_TRASH) { launchSingleTop = true }
+            },
+            onRestoreClick = {
+                navController.navigate(ROUTE_RESTORE) { launchSingleTop = true }
+            },
+            onFreeUpSpaceClick = {
+                navController.navigate(ROUTE_FREE_SPACE) { launchSingleTop = true }
             },
             onSyncHubClick = openSyncHub,
             onSettingsClick = openSettingsScreen,

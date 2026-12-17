@@ -101,6 +101,8 @@ fun MediaViewerScreen(
     onSyncNowClick: (SyncMediaEntity) -> Unit,
     onToggleFavoriteClick: (SyncMediaEntity) -> Unit = {},
     onMoveToTrashClick: (SyncMediaEntity) -> Unit = {},
+    isPrivateView: Boolean = false,
+    onTogglePrivateClick: ((SyncMediaEntity) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) {
@@ -200,6 +202,15 @@ fun MediaViewerScreen(
             onSyncNowClick = { onSyncNowClick(currentItem) },
             onToggleFavoriteClick = { onToggleFavoriteClick(currentItem) },
             onMoveToTrashClick = { showTrashConfirm = true },
+            isPrivateView = isPrivateView,
+            onTogglePrivateClick = if (onTogglePrivateClick != null) {
+                {
+                    onTogglePrivateClick(currentItem)
+                    if (items.size <= 1) onBackClick()
+                }
+            } else {
+                null
+            },
         )
 
         if (showInfoSheet) {
@@ -251,6 +262,8 @@ private fun ViewerChromeOverlay(
     onSyncNowClick: () -> Unit,
     onToggleFavoriteClick: () -> Unit,
     onMoveToTrashClick: () -> Unit,
+    isPrivateView: Boolean = false,
+    onTogglePrivateClick: (() -> Unit)? = null,
 ) {
     val currentItem = items[currentIndex]
     val content: @Composable () -> Unit = {
@@ -258,6 +271,8 @@ private fun ViewerChromeOverlay(
             ViewerFloatingTopBar(
                 item = currentItem,
                 showMoreMenu = showMoreMenu,
+                isPrivateView = isPrivateView,
+                onTogglePrivateClick = onTogglePrivateClick,
                 onToggleMoreMenu = onToggleMoreMenu,
                 onBackClick = onBackClick,
                 onInfoClick = onInfoClick,
@@ -302,6 +317,8 @@ private fun ViewerFloatingTopBar(
     onInfoClick: () -> Unit,
     onShareClick: () -> Unit,
     onSyncNowClick: () -> Unit,
+    isPrivateView: Boolean = false,
+    onTogglePrivateClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val chrome = LocalGalleryChromeColors.current
@@ -403,6 +420,17 @@ private fun ViewerFloatingTopBar(
                                 onShareClick()
                             },
                         )
+                        if (onTogglePrivateClick != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (isPrivateView) "Remove from Private" else "Move to Private")
+                                },
+                                onClick = {
+                                    onToggleMoreMenu(false)
+                                    onTogglePrivateClick()
+                                },
+                            )
+                        }
                     }
                 }
             }

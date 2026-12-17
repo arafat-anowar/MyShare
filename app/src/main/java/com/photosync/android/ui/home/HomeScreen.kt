@@ -88,6 +88,7 @@ fun HomeScreen(
     onOpenSettingsClick: () -> Unit,
     onPhotoClick: (SyncMediaEntity) -> Unit = {},
     onSyncSelectedClick: (Set<Long>) -> Unit = {},
+    onHideSelectedClick: (Set<Long>) -> Unit = {},
     onMoveToTrashClick: (Set<Long>) -> Unit = {},
     customAlbums: List<CustomAlbumSummary> = emptyList(),
     onAddToCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
@@ -155,6 +156,13 @@ fun HomeScreen(
                     if (selectedIds.isNotEmpty()) {
                         showTrashConfirm = true
                     }
+                },
+                onHideSelected = {
+                    if (selectedIds.isNotEmpty()) {
+                        onHideSelectedClick(selectedIds)
+                    }
+                    selectedIds = emptySet()
+                    isSelectionRequested = false
                 },
                 onShareSelected = {
                     val chosen = state.mediaItems.filter { it.mediaStoreId in selectedIds }
@@ -465,6 +473,7 @@ private fun SelectionTopBar(
     onClearSelection: () -> Unit,
     onSyncSelected: () -> Unit,
     onAddToAlbum: () -> Unit,
+    onHideSelected: () -> Unit,
     onTrashSelected: () -> Unit,
     onShareSelected: () -> Unit,
 ) {
@@ -522,6 +531,13 @@ private fun SelectionTopBar(
                 Text(
                     text = "Sync",
                     modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            IconButton(onClick = onHideSelected) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Hide in Private album",
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
             IconButton(onClick = onTrashSelected) {

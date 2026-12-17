@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomAlbumEntity::class,
         CustomAlbumMediaCrossRef::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -79,6 +79,14 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE sync_media ADD COLUMN isHidden INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -88,7 +96,12 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     context.applicationContext,
                     PhotoSyncDatabase::class.java,
                     DB_NAME,
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { db ->
+                ).addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                ).build().also { db ->
                     instance = db
                 }
             }

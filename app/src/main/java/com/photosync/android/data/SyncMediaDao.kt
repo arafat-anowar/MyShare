@@ -19,11 +19,14 @@ data class SyncSummaryCounts(
 
 @Dao
 interface SyncMediaDao {
-    @Query("SELECT * FROM sync_media WHERE trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    @Query("SELECT * FROM sync_media WHERE trashedAtMillis IS NULL AND isHidden = 0 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
     fun observeAll(): Flow<List<SyncMediaEntity>>
 
-    @Query("SELECT * FROM sync_media WHERE isFavorite = 1 AND trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    @Query("SELECT * FROM sync_media WHERE isFavorite = 1 AND trashedAtMillis IS NULL AND isHidden = 0 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
     fun observeFavorites(): Flow<List<SyncMediaEntity>>
+
+    @Query("SELECT * FROM sync_media WHERE isHidden = 1 AND trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    fun observeHidden(): Flow<List<SyncMediaEntity>>
 
     @Query("SELECT * FROM sync_media WHERE trashedAtMillis IS NOT NULL ORDER BY trashedAtMillis DESC, mediaStoreId DESC")
     fun observeTrash(): Flow<List<SyncMediaEntity>>
@@ -184,6 +187,20 @@ interface SyncMediaDao {
     )
     suspend fun restoreFromTrash(
         mediaStoreIds: List<Long>,
+        updatedAtMillis: Long,
+    )
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET isHidden = :isHidden,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId IN (:mediaStoreIds)
+        """,
+    )
+    suspend fun setHidden(
+        mediaStoreIds: List<Long>,
+        isHidden: Boolean,
         updatedAtMillis: Long,
     )
 

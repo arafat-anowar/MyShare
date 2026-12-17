@@ -20,10 +20,13 @@ internal class FakeSyncMediaDao : SyncMediaDao {
     }
 
     override fun observeAll(): Flow<List<SyncMediaEntity>> =
-        flow.map { list -> list.filter { it.trashedAtMillis == null } }
+        flow.map { list -> list.filter { it.trashedAtMillis == null && !it.isHidden } }
 
     override fun observeFavorites(): Flow<List<SyncMediaEntity>> =
-        flow.map { list -> list.filter { it.isFavorite && it.trashedAtMillis == null } }
+        flow.map { list -> list.filter { it.isFavorite && it.trashedAtMillis == null && !it.isHidden } }
+
+    override fun observeHidden(): Flow<List<SyncMediaEntity>> =
+        flow.map { list -> list.filter { it.isHidden && it.trashedAtMillis == null } }
 
     override fun observeTrash(): Flow<List<SyncMediaEntity>> =
         flow.map { list ->
@@ -180,6 +183,22 @@ internal class FakeSyncMediaDao : SyncMediaDao {
             rows[id]?.let { current ->
                 rows[id] = current.copy(
                     trashedAtMillis = null,
+                    updatedAtMillis = updatedAtMillis,
+                )
+            }
+        }
+        publish()
+    }
+
+    override suspend fun setHidden(
+        mediaStoreIds: List<Long>,
+        isHidden: Boolean,
+        updatedAtMillis: Long,
+    ) {
+        mediaStoreIds.forEach { id ->
+            rows[id]?.let { current ->
+                rows[id] = current.copy(
+                    isHidden = isHidden,
                     updatedAtMillis = updatedAtMillis,
                 )
             }

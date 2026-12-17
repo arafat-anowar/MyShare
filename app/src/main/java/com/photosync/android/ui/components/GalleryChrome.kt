@@ -24,10 +24,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Schedule
@@ -150,8 +153,11 @@ fun GalleryMenuOverlay(
     onFavoritesClick: () -> Unit,
     onPendingClick: () -> Unit,
     onAlbumsClick: () -> Unit,
+    onPrivateAlbumClick: () -> Unit = {},
     onPairClick: () -> Unit,
     onTrashClick: () -> Unit,
+    onRestoreClick: () -> Unit = {},
+    onFreeUpSpaceClick: () -> Unit = {},
     onSyncHubClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -196,8 +202,8 @@ fun GalleryMenuOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 22.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -246,11 +252,11 @@ fun GalleryMenuOverlay(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             MenuCircleAction(
-                                icon = Icons.Outlined.QrCodeScanner,
-                                label = "Pair PC",
+                                icon = Icons.Outlined.Lock,
+                                label = "Private",
                                 onClick = {
                                     onDismiss()
-                                    onPairClick()
+                                    onPrivateAlbumClick()
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -281,6 +287,40 @@ fun GalleryMenuOverlay(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            MenuCircleAction(
+                                icon = Icons.Outlined.QrCodeScanner,
+                                label = "Pair PC",
+                                onClick = {
+                                    onDismiss()
+                                    onPairClick()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            MenuCircleAction(
+                                icon = Icons.Outlined.CloudDownload,
+                                label = "Restore",
+                                onClick = {
+                                    onDismiss()
+                                    onRestoreClick()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            MenuCircleAction(
+                                icon = Icons.Outlined.CleaningServices,
+                                label = "Free up",
+                                onClick = {
+                                    onDismiss()
+                                    onFreeUpSpaceClick()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
