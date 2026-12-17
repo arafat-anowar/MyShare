@@ -75,14 +75,21 @@ class YearMonthDestinationMover(
         backupRoot: Path,
         init: UploadInitRequest,
     ): Triple<Path, String, Long?> {
-        val effectiveTimestamp = init.takenAtMillis ?: init.modifiedAtMillis
+        val exifTakenAt = if (init.takenAtMillis == null && init.mimeType.startsWith("image/", ignoreCase = true)) {
+            MediaMetadataPreserver.extractExifTakenAtMillis(tempFile, zoneId)
+        } else {
+            null
+        }
+        val effectiveTakenAt = init.takenAtMillis ?: exifTakenAt
+        val effectiveTimestamp = effectiveTakenAt ?: init.modifiedAtMillis
         val (year, month) = BackupPathOrganizer.yearMonthSegments(effectiveTimestamp, zoneId)
         val safeName = BackupPathOrganizer.sanitizeFileName(init.fileName)
         val target = BackupPathOrganizer.resolveSafeTarget(backupRoot, year, month, safeName)
 
         Files.createDirectories(target.parent)
         Files.move(tempFile, target, StandardCopyOption.ATOMIC_MOVE)
+        MediaMetadataPreserver.applyFileTimestamps(target, effectiveTimestamp)
         val relative = "$year/$month/${target.fileName}"
-        return Triple(target, relative, init.takenAtMillis)
+        return Triple(target, relative, effectiveTakenAt)
     }
 }
