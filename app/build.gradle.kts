@@ -13,7 +13,7 @@ android {
         applicationId = "com.photosync.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 50
+        versionCode = 51
         versionName = "1.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

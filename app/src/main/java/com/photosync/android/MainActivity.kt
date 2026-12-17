@@ -78,6 +78,9 @@ class MainActivity : FragmentActivity() {
             val hiddenItems by remember {
                 syncRepository.observeHidden()
             }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val locatedMedia by remember {
+                syncRepository.observeLocatedMedia()
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
             val trashedItems by remember {
                 syncRepository.observeTrash()
             }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -328,6 +331,7 @@ class MainActivity : FragmentActivity() {
                     albums = albums,
                     customAlbums = customAlbums,
                     hiddenItems = hiddenItems,
+                    locatedMedia = locatedMedia,
                     trashedItems = trashedItems,
                     summaryCounts = summaryCounts,
                     backupProgress = backupProgress,

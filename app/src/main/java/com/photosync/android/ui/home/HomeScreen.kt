@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -52,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,7 @@ import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.components.PcStatusChip
 import com.photosync.android.ui.theme.LocalSyncStatusColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
@@ -250,71 +253,96 @@ fun HomeScreen(
             val dateGroups = remember(filteredItems) {
                 DateGrouping.groupByDate(filteredItems)
             }
+            val monthAnchors = remember(dateGroups) {
+                TimelineIndex.buildMonthAnchors(dateGroups)
+            }
+            val gridState = rememberLazyGridState()
+            val coroutineScope = rememberCoroutineScope()
+            val totalGridItems = remember(dateGroups) {
+                dateGroups.sumOf { 1 + it.items.size }
+            }
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columnCount),
-                contentPadding = PaddingValues(
-                    start = 0.dp,
-                    end = 0.dp,
-                    top = 2.dp,
-                    bottom = bottomClearance,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pinchToResizeColumns(
-                        currentColumns = columnCount,
-                        onColumnsChange = { columnCount = it },
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(columnCount),
+                    contentPadding = PaddingValues(
+                        start = 0.dp,
+                        end = 0.dp,
+                        top = 2.dp,
+                        bottom = bottomClearance,
                     ),
-            ) {
-                dateGroups.forEach { group ->
-                    stickyHeader(key = "date_${group.date}") {
-                        val headerSubtitle = remember(group) {
-                            val primaryAlbum = group.items.firstOrNull()?.albumName
-                            when {
-                                primaryAlbum != null && group.syncedCount > 0 -> "$primaryAlbum • ${group.syncedCount}/${group.totalCount} synced"
-                                primaryAlbum != null -> primaryAlbum
-                                else -> "${group.totalCount} items"
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pinchToResizeColumns(
+                            currentColumns = columnCount,
+                            onColumnsChange = { columnCount = it },
+                        ),
+                ) {
+                    dateGroups.forEach { group ->
+                        stickyHeader(key = "date_${group.date}") {
+                            val headerSubtitle = remember(group) {
+                                val primaryAlbum = group.items.firstOrNull()?.albumName
+                                when {
+                                    primaryAlbum != null && group.syncedCount > 0 -> "$primaryAlbum • ${group.syncedCount}/${group.totalCount} synced"
+                                    primaryAlbum != null -> primaryAlbum
+                                    else -> "${group.totalCount} items"
+                                }
                             }
+                            DateSectionHeader(
+                                title = DateGrouping.formatDisplayTitle(group.date, today),
+                                subtitle = headerSubtitle,
+                            )
                         }
-                        DateSectionHeader(
-                            title = DateGrouping.formatDisplayTitle(group.date, today),
-                            subtitle = headerSubtitle,
-                        )
-                    }
-                    items(
-                        items = group.items,
-                        key = { it.mediaStoreId },
-                    ) { item ->
-                        val isSelected = item.mediaStoreId in selectedIds
-                        PhotoGridItemCell(
-                            item = item,
-                            isSelectionMode = isSelectionMode,
-                            isSelected = isSelected,
-                            onClick = {
-                                if (isSelectionMode) {
+                        items(
+                            items = group.items,
+                            key = { it.mediaStoreId },
+                        ) { item ->
+                            val isSelected = item.mediaStoreId in selectedIds
+                            PhotoGridItemCell(
+                                item = item,
+                                isSelectionMode = isSelectionMode,
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        selectedIds = if (isSelected) {
+                                            selectedIds - item.mediaStoreId
+                                        } else {
+                                            selectedIds + item.mediaStoreId
+                                        }
+                                        if (selectedIds.isEmpty()) {
+                                            isSelectionRequested = false
+                                        }
+                                    } else {
+                                        onPhotoClick(item)
+                                    }
+                                },
+                                onLongClick = {
                                     selectedIds = if (isSelected) {
                                         selectedIds - item.mediaStoreId
                                     } else {
                                         selectedIds + item.mediaStoreId
                                     }
-                                    if (selectedIds.isEmpty()) {
-                                        isSelectionRequested = false
-                                    }
-                                } else {
-                                    onPhotoClick(item)
-                                }
-                            },
-                            onLongClick = {
-                                selectedIds = if (isSelected) {
-                                    selectedIds - item.mediaStoreId
-                                } else {
-                                    selectedIds + item.mediaStoreId
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
+                }
+
+                if (!isSelectionMode) {
+                    TimelineFastScrubber(
+                        anchors = monthAnchors,
+                        firstVisibleItemIndex = gridState.firstVisibleItemIndex,
+                        totalGridItems = totalGridItems,
+                        onJumpToIndex = { targetIndex ->
+                            coroutineScope.launch {
+                                gridState.scrollToItem(targetIndex)
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
                 }
             }
         }

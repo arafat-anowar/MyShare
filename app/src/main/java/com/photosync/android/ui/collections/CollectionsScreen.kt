@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sync
@@ -74,6 +75,7 @@ fun CollectionsScreen(
     pairedPcName: String?,
     progressState: BackupProgressState,
     trashCount: Int = 0,
+    locatedCount: Int = 0,
     onOpenSyncHub: () -> Unit,
     onSyncNowClick: () -> Unit,
     onPairClick: () -> Unit,
@@ -82,6 +84,7 @@ fun CollectionsScreen(
     onTrashClick: () -> Unit = {},
     onRestoreFromPcClick: () -> Unit = {},
     onFreeUpSpaceClick: () -> Unit = {},
+    onLocationsClick: () -> Unit = {},
     onAllPhotosClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -399,6 +402,11 @@ fun CollectionsScreen(
                         icon = Icons.Outlined.CleaningServices,
                         label = "Free up space",
                         onClick = onFreeUpSpaceClick,
+                    )
+                    CollectionFilterPill(
+                        icon = Icons.Outlined.LocationOn,
+                        label = "Locations ($locatedCount)",
+                        onClick = onLocationsClick,
                     )
                 }
             }

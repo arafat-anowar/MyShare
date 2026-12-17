@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -158,6 +159,7 @@ fun GalleryMenuOverlay(
     onTrashClick: () -> Unit,
     onRestoreClick: () -> Unit = {},
     onFreeUpSpaceClick: () -> Unit = {},
+    onLocationsClick: () -> Unit = {},
     onSyncHubClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -320,7 +322,15 @@ fun GalleryMenuOverlay(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                            Spacer(modifier = Modifier.weight(1f))
+                            MenuCircleAction(
+                                icon = Icons.Outlined.LocationOn,
+                                label = "Locations",
+                                onClick = {
+                                    onDismiss()
+                                    onLocationsClick()
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }

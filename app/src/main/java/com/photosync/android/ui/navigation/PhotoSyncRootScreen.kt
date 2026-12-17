@@ -27,6 +27,7 @@ import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.data.SyncSummaryCounts
+import com.photosync.android.media.GpsCoordinateExtractor
 import com.photosync.android.search.MediaSearchEngine
 import com.photosync.android.search.MediaSearchQuery
 import com.photosync.android.sync.BackupProgressState
@@ -39,6 +40,7 @@ import com.photosync.android.ui.components.FloatingGalleryBottomBar
 import com.photosync.android.ui.components.GalleryMenuOverlay
 import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
+import com.photosync.android.ui.locations.LocationsScreen
 import com.photosync.android.ui.pairing.ManualConnectDialog
 import com.photosync.android.ui.pairing.PairingScreen
 import com.photosync.android.ui.privacy.PrivateAlbumScreen
@@ -64,10 +66,11 @@ private const val ROUTE_TRASH = "trash"
 private const val ROUTE_PRIVATE = "private"
 private const val ROUTE_RESTORE = "restore"
 private const val ROUTE_FREE_SPACE = "free_space"
+private const val ROUTE_LOCATIONS = "locations"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
-private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}&customId={customAlbumId}&private={fromPrivate}"
+private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}&customId={customAlbumId}&private={fromPrivate}&locationKey={locationKey}"
 
 /**
  * Root container hosting the One UI floating pill navigation bar, translucent Menu sheet,
@@ -82,6 +85,7 @@ fun PhotoSyncRootScreen(
     albums: List<AlbumSummaryItem> = emptyList(),
     customAlbums: List<CustomAlbumSummary> = emptyList(),
     hiddenItems: List<SyncMediaEntity> = emptyList(),
+    locatedMedia: List<SyncMediaEntity> = emptyList(),
     trashedItems: List<SyncMediaEntity> = emptyList(),
     summaryCounts: SyncSummaryCounts = SyncSummaryCounts(),
     backupProgress: BackupProgressState = BackupProgressState(),
@@ -275,6 +279,7 @@ fun PhotoSyncRootScreen(
                     pairedPcName = settingsState.pairedPcName,
                     progressState = backupProgress,
                     trashCount = trashedItems.size,
+                    locatedCount = locatedMedia.size,
                     onOpenSyncHub = openSyncHub,
                     onSyncNowClick = onSyncNowClick,
                     onPairClick = openPairing,
@@ -292,6 +297,9 @@ fun PhotoSyncRootScreen(
                     },
                     onFreeUpSpaceClick = {
                         navController.navigate(ROUTE_FREE_SPACE) { launchSingleTop = true }
+                    },
+                    onLocationsClick = {
+                        navController.navigate(ROUTE_LOCATIONS) { launchSingleTop = true }
                     },
                     onAllPhotosClick = {
                         navigateToTab(PhotoSyncDestination.Photos)
@@ -409,6 +417,11 @@ fun PhotoSyncRootScreen(
                         type = NavType.BoolType
                         defaultValue = false
                     },
+                    navArgument("locationKey") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) { entry ->
                 val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
@@ -417,8 +430,16 @@ fun PhotoSyncRootScreen(
                 val fromSearch = entry.arguments?.getBoolean("fromSearch") ?: false
                 val customAlbumId = entry.arguments?.getLong("customAlbumId") ?: -1L
                 val fromPrivate = entry.arguments?.getBoolean("fromPrivate") ?: false
+                val encodedLocationKey = entry.arguments?.getString("locationKey")
                 val viewerItems = when {
                     fromPrivate -> hiddenItems
+                    !encodedLocationKey.isNullOrBlank() -> {
+                        val key = Uri.decode(encodedLocationKey)
+                        GpsCoordinateExtractor.clusterByArea(locatedMedia)
+                            .firstOrNull { it.key == key }
+                            ?.items
+                            .orEmpty()
+                    }
                     fromSearch -> MediaSearchEngine.filter(homeState.mediaItems, searchQuery)
                     customAlbumId > 0L -> {
                         val ids = customAlbums.firstOrNull { it.albumId == customAlbumId }?.mediaIds.orEmpty()
@@ -447,6 +468,17 @@ fun PhotoSyncRootScreen(
                             onRemoveFromPrivate(setOf(item.mediaStoreId))
                         } else {
                             onMoveToPrivate(setOf(item.mediaStoreId))
+                        }
+                    },
+                )
+            }
+            composable(ROUTE_LOCATIONS) {
+                LocationsScreen(
+                    locatedMedia = locatedMedia,
+                    onBackClick = { navController.popBackStack() },
+                    onPhotoClick = { item, clusterKey ->
+                        navController.navigate("viewer/${item.mediaStoreId}?locationKey=${Uri.encode(clusterKey)}") {
+                            launchSingleTop = true
                         }
                     },
                 )
@@ -605,6 +637,9 @@ fun PhotoSyncRootScreen(
             },
             onFreeUpSpaceClick = {
                 navController.navigate(ROUTE_FREE_SPACE) { launchSingleTop = true }
+            },
+            onLocationsClick = {
+                navController.navigate(ROUTE_LOCATIONS) { launchSingleTop = true }
             },
             onSyncHubClick = openSyncHub,
             onSettingsClick = openSettingsScreen,
