@@ -207,6 +207,28 @@ Before each release, write its commit list and get the user's approval.
 9. test: add V4 AI client, mask encoding, job queue state machine, and mock PC roundtrip tests
 10. docs: update CHANGELOG and release v4.0
 
+## 8e. V5 Build Plan (4.1 – 5.0) — Generative AI Studio (Processed on PC)
+
+### 4.1 PC GPU Check & Capabilities
+1. feat: add `/ai/capabilities` DTOs, GPU check client API, and mock GPU profiles in `MockPhotoSyncServer`
+2. ui: show PC GPU capability badge (VRAM/acceleration status and V5 model availability) in `AiStudioScreen` & `StudioScreen`
+
+### 4.2 AI Add & Replace
+3. feat: add `GENERATIVE_ADD` and `GENERATIVE_REPLACE` operations requiring mask + text prompt
+4. ui: add Add/Replace prompt input, suggestion chips, and masked overlay in `AiStudioScreen`
+
+### 4.3 Expand Canvas & Sky Replacement
+5. feat: add `EXPAND_CANVAS` (expand directions & aspect preset) and `SKY_REPLACE` operations in shared protocol, Room `AiJobEntity`, and `MockPhotoSyncServer`
+6. ui: add Expand direction/aspect selector and Sky preset + custom sky prompt controls in `AiStudioScreen`
+
+### 4.4 Style Transfer & Text Prompt Editing
+7. feat: add `STYLE_TRANSFER` and `PROMPT_EDIT` operations with style preset & guidance controls
+8. ui: add Style preset cards and Prompt Edit composer in `AiStudioScreen` with Before/After compare & Save Copy
+
+### 4.9 Testing & 5.0 Release
+9. test: add V5 GPU capability check, prompt/expand parameter validation, and pinned TLS mock roundtrip tests
+10. docs: update CHANGELOG and release v5.0
+
 ## 10. Agent Rules
 1. One task at a time: build, test, commit, push.
 2. Ask before adding anything outside `features-mobile.md`.
