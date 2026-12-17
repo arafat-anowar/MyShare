@@ -3,22 +3,28 @@ package com.photosync.android.sync
 import android.content.Context
 import android.provider.MediaStore
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequest
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
 /**
- * Configures and enqueues WorkManager backup and MediaStore observation jobs.
+ * Configures and enqueues WorkManager backup, MediaStore observation, and periodic scan jobs.
  */
 object SyncScheduler {
     const val UNIQUE_WORK_SYNC = "photosync_upload_work"
     const val UNIQUE_WORK_MEDIA_OBSERVER = "photosync_media_observer_work"
+    const val UNIQUE_WORK_PERIODIC_SCAN = "photosync_periodic_scan_work"
+
     const val TAG_SYNC = "photosync_sync"
     const val TAG_MEDIA_OBSERVER = "photosync_media_observer"
+    const val TAG_PERIODIC_SCAN = "photosync_periodic_scan"
 
     fun buildSyncConstraints(): Constraints =
         Constraints.Builder()
@@ -54,6 +60,11 @@ object SyncScheduler {
             .addTag(TAG_MEDIA_OBSERVER)
             .build()
 
+    fun buildPeriodicScanRequest(repeatIntervalHours: Long = 6L): PeriodicWorkRequest =
+        PeriodicWorkRequestBuilder<PeriodicScanWorker>(repeatIntervalHours, TimeUnit.HOURS)
+            .addTag(TAG_PERIODIC_SCAN)
+            .build()
+
     fun enqueueSync(
         context: Context,
         fullScan: Boolean = false,
@@ -79,11 +90,23 @@ object SyncScheduler {
         )
     }
 
+    fun schedulePeriodicScan(context: Context) {
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            UNIQUE_WORK_PERIODIC_SCAN,
+            ExistingPeriodicWorkPolicy.KEEP,
+            buildPeriodicScanRequest(),
+        )
+    }
+
     fun cancelSync(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_SYNC)
     }
 
     fun cancelMediaContentObserver(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_MEDIA_OBSERVER)
+    }
+
+    fun cancelPeriodicScan(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_PERIODIC_SCAN)
     }
 }

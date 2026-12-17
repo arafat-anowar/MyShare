@@ -18,9 +18,17 @@ class SyncSchedulerTest {
     }
 
     @Test
-    fun `buildMediaObserverRequest tags MediaObserverWorker request`() {
+    fun `buildMediaObserverRequest watches tag`() {
         val request = SyncScheduler.buildMediaObserverRequest(constraints = Constraints.NONE)
         assertTrue(SyncScheduler.TAG_MEDIA_OBSERVER in request.tags)
+    }
+
+    @Test
+    fun `buildPeriodicScanRequest configures 6 hour periodic interval`() {
+        val request = SyncScheduler.buildPeriodicScanRequest()
+        assertTrue(request.workSpec.isPeriodic)
+        assertEquals(6L * 60L * 60L * 1000L, request.workSpec.intervalDuration)
+        assertTrue(SyncScheduler.TAG_PERIODIC_SCAN in request.tags)
     }
 
     @Test

@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (mediaAccessLevel != MediaAccessLevel.Denied) {
                         SyncScheduler.scheduleMediaContentObserver(this@MainActivity)
+                        SyncScheduler.schedulePeriodicScan(this@MainActivity)
                         if (!storedPrefs.isPaused && !storedPrefs.firstBackupCompleted) {
                             SyncScheduler.enqueueSync(this@MainActivity, fullScan = true)
                         }
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     connectionMonitor.markUnpaired()
                     SyncScheduler.cancelMediaContentObserver(this@MainActivity)
+                    SyncScheduler.cancelPeriodicScan(this@MainActivity)
                     SyncScheduler.cancelSync(this@MainActivity)
                 }
             }
