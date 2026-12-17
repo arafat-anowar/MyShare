@@ -42,11 +42,13 @@ import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.sync.SyncScreen
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import com.photosync.android.ui.viewer.MediaViewerScreen
 import com.photosync.shared.protocol.PairingQrPayload
 import kotlinx.coroutines.launch
 
 private const val ROUTE_PAIRING = "pairing"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
+private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}"
 
 /**
  * Root scaffold hosting the docked Material 3 navigation bar and top-level destinations.
@@ -131,6 +133,12 @@ fun PhotoSyncRootScreen(
                     onRetryClick = onRetryConnectionClick,
                     onRequestMediaPermissionClick = onRequestMediaPermissionClick,
                     onOpenSettingsClick = onOpenAppSettingsClick,
+                    onPhotoClick = { item ->
+                        navController.navigate("viewer/${item.mediaStoreId}") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onSyncSelectedClick = { onSyncNowClick() },
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
@@ -158,7 +166,38 @@ fun PhotoSyncRootScreen(
                     backupEnabled = albumSummary?.backupEnabled ?: true,
                     onBackClick = { navController.popBackStack() },
                     onToggleBackup = { enabled -> onToggleAlbumBackup(albumName, enabled) },
-                    onPhotoClick = {},
+                    onPhotoClick = { item ->
+                        navController.navigate("viewer/${item.mediaStoreId}?album=${Uri.encode(albumName)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(
+                route = ROUTE_VIEWER,
+                arguments = listOf(
+                    navArgument("mediaId") { type = NavType.LongType },
+                    navArgument("albumName") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
+                val encodedAlbum = entry.arguments?.getString("albumName")
+                val viewerItems = if (!encodedAlbum.isNullOrBlank()) {
+                    val decoded = Uri.decode(encodedAlbum)
+                    homeState.mediaItems.filter { it.albumName == decoded }
+                } else {
+                    homeState.mediaItems
+                }
+                val startIndex = viewerItems.indexOfFirst { it.mediaStoreId == mediaId }.coerceAtLeast(0)
+                MediaViewerScreen(
+                    items = viewerItems,
+                    initialIndex = startIndex,
+                    onBackClick = { navController.popBackStack() },
+                    onSyncNowClick = { onSyncNowClick() },
                 )
             }
             composable(PhotoSyncDestination.Sync.route) {
