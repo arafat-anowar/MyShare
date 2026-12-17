@@ -1,0 +1,80 @@
+package com.photosync.android.sync
+
+import com.photosync.android.data.FakeAlbumSelectionDao
+import com.photosync.android.data.FakeSyncMediaDao
+import com.photosync.android.data.SyncRepository
+import com.photosync.android.data.SyncStatus
+import com.photosync.android.media.LocalMediaItem
+import com.photosync.android.network.UploadClient
+import com.photosync.android.pairing.PairingRepository
+import com.photosync.android.security.InMemoryStorage
+import com.photosync.android.security.createTestCredentialStore
+import com.photosync.shared.mock.MockPhotoSyncServer
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+
+class BackupEngineTest {
+
+    @Test
+    fun `first full backup uploads all discovered media and skips on second run`() = runTest {
+        MockPhotoSyncServer(serverName = "Backup-PC").use { server ->
+            server.start()
+            val qr = server.issuePairingPayload(advertiseIp = "127.0.0.1")
+            val pairing = PairingRepository(createTestCredentialStore(), deviceNameProvider = { "Test" })
+            pairing.pairWithQr(qr).getOrThrow()
+
+            val payloads = mapOf(
+                "content://media/1" to "photo-one".toByteArray(),
+                "content://media/2" to "photo-two".toByteArray(),
+            )
+            val discovered = listOf(
+                sampleItem(1L, "content://media/1", "IMG_1.jpg", payloads["content://media/1"]!!.size.toLong()),
+                sampleItem(2L, "content://media/2", "IMG_2.jpg", payloads["content://media/2"]!!.size.toLong()),
+            )
+
+            val syncRepo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao(), clockMillis = { 5000L })
+            val prefsStore = SyncPreferencesStore(InMemoryStorage())
+            val uploadClient = UploadClient()
+            val uploader = ResumableUploader(
+                syncRepository = syncRepo,
+                uploadClient = uploadClient,
+                streamOpener = { uri -> payloads[uri]?.let(::ByteArrayInputStream) },
+            )
+            val engine = BackupEngine(
+                mediaScanner = { _, _ -> discovered },
+                syncRepository = syncRepo,
+                pairingRepository = pairing,
+                preferencesStore = prefsStore,
+                uploadClient = uploadClient,
+                resumableUploader = uploader,
+                clockMillis = { 5000L },
+            )
+
+            val firstResult = engine.runBackup(fullScan = true)
+            assertEquals(BackupRunResult.Completed(uploadedCount = 2, failedCount = 0), firstResult)
+            assertTrue(prefsStore.preferences.value.firstBackupCompleted)
+            assertEquals(SyncStatus.SYNCED, syncRepo.getById(1L)?.syncStatus)
+            assertEquals(SyncStatus.SYNCED, syncRepo.getById(2L)?.syncStatus)
+
+            val secondResult = engine.runBackup(fullScan = false)
+            assertEquals(BackupRunResult.NothingToUpload, secondResult)
+        }
+    }
+
+    private fun sampleItem(id: Long, uri: String, name: String, size: Long) = LocalMediaItem(
+        mediaStoreId = id,
+        contentUri = uri,
+        displayName = name,
+        albumName = "Camera",
+        relativePath = "DCIM/Camera/",
+        mimeType = "image/jpeg",
+        sizeBytes = size,
+        dateTakenMillis = 1_700_000_000_000L,
+        dateModifiedMillis = 1_700_000_000_000L,
+        width = 1000,
+        height = 1000,
+    )
+}

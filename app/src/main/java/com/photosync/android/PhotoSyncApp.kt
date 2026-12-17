@@ -9,7 +9,9 @@ import com.photosync.android.network.UploadClient
 import com.photosync.android.pairing.ConnectionMonitor
 import com.photosync.android.pairing.PairingRepository
 import com.photosync.android.security.DeviceCredentialStore
+import com.photosync.android.sync.BackupEngine
 import com.photosync.android.sync.ResumableUploader
+import com.photosync.android.sync.SyncPreferencesStore
 
 /**
  * Application entry point holding shared repositories for PhotoSync Android.
@@ -49,6 +51,10 @@ class PhotoSyncApp : Application() {
         )
     }
 
+    val preferencesStore: SyncPreferencesStore by lazy {
+        SyncPreferencesStore.create(this)
+    }
+
     val uploadClient: UploadClient by lazy {
         UploadClient()
     }
@@ -58,6 +64,22 @@ class PhotoSyncApp : Application() {
             syncRepository = syncRepository,
             uploadClient = uploadClient,
             streamOpener = mediaStoreScanner::openOriginalInputStream,
+        )
+    }
+
+    val backupEngine: BackupEngine by lazy {
+        BackupEngine(
+            mediaScanner = { includeVideos, sinceSeconds ->
+                mediaStoreScanner.scanMedia(
+                    includeVideos = includeVideos,
+                    sinceModifiedSeconds = sinceSeconds,
+                )
+            },
+            syncRepository = syncRepository,
+            pairingRepository = pairingRepository,
+            preferencesStore = preferencesStore,
+            uploadClient = uploadClient,
+            resumableUploader = resumableUploader,
         )
     }
 }

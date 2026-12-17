@@ -38,13 +38,14 @@ class MainActivity : ComponentActivity() {
         val app = application as PhotoSyncApp
         val pairingRepository = app.pairingRepository
         val connectionMonitor = app.connectionMonitor
+        val preferencesStore = app.preferencesStore
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
             val connectionStatus by connectionMonitor.status.collectAsStateWithLifecycle()
             val isCheckingConnection by connectionMonitor.isChecking.collectAsStateWithLifecycle()
+            val storedPrefs by preferencesStore.preferences.collectAsStateWithLifecycle()
             val coroutineScope = rememberCoroutineScope()
-            var settingsState by remember { mutableStateOf(SettingsUiState()) }
             var mediaAccessLevel by remember {
                 mutableStateOf(MediaPermissions.currentAccessLevel(this@MainActivity))
             }
@@ -83,9 +84,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val mergedSettings = settingsState.copy(
+            val mergedSettings = SettingsUiState(
                 pairedPcName = credentials?.serverName,
                 pairedPcAddress = credentials?.let { "${it.ip}:${it.port}" },
+                wifiOnly = storedPrefs.wifiOnly,
+                chargingOnly = storedPrefs.chargingOnly,
+                backupVideos = storedPrefs.backupVideos,
+                themeMode = storedPrefs.themeMode,
             )
             val bodyState = when {
                 mediaAccessLevel == MediaAccessLevel.Denied -> HomeBodyState.NoPermission
@@ -129,10 +134,10 @@ class MainActivity : ComponentActivity() {
                     onOpenAppSettingsClick = {
                         MediaPermissions.openAppSettings(this@MainActivity)
                     },
-                    onWifiOnlyChange = { settingsState = settingsState.copy(wifiOnly = it) },
-                    onChargingOnlyChange = { settingsState = settingsState.copy(chargingOnly = it) },
-                    onBackupVideosChange = { settingsState = settingsState.copy(backupVideos = it) },
-                    onThemeModeChange = { settingsState = settingsState.copy(themeMode = it) },
+                    onWifiOnlyChange = preferencesStore::setWifiOnly,
+                    onChargingOnlyChange = preferencesStore::setChargingOnly,
+                    onBackupVideosChange = preferencesStore::setBackupVideos,
+                    onThemeModeChange = preferencesStore::setThemeMode,
                     onUnpairClick = {
                         pairingRepository.unpair()
                         connectionMonitor.markUnpaired()

@@ -7,9 +7,9 @@ import org.junit.Test
 
 class BuildConfigSanityTest {
     @Test
-    fun `app version and shared protocol constants match v0_4`() {
-        assertEquals("0.4", BuildConfig.VERSION_NAME)
-        assertTrue(BuildConfig.VERSION_CODE >= 12)
+    fun `app version and shared protocol constants match v0_5`() {
+        assertEquals("0.5", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 18)
         assertEquals(1, ProtocolConstants.PROTOCOL_VERSION)
     }
 }
