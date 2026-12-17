@@ -102,7 +102,7 @@ object BackupFolderDefaults {
 class UploadSessionManager(
     private val backupRootProvider: () -> Path = { BackupFolderDefaults.defaultBackupRoot() },
     private val mediaRepository: MediaRepository? = null,
-    private val destinationMover: UploadDestinationMover = DefaultDestinationMover,
+    private val destinationMover: UploadDestinationMover = YearMonthDestinationMover(),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }

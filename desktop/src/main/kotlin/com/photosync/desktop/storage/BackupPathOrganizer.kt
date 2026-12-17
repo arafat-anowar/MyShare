@@ -1,0 +1,88 @@
+package com.photosync.desktop.storage
+
+import com.photosync.shared.protocol.UploadInitRequest
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+
+/**
+ * Sanitizes uploaded file names and organizes files into `YYYY/MM/` folders under the backup root.
+ */
+object BackupPathOrganizer {
+
+    private val WINDOWS_RESERVED_NAMES = setOf(
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    )
+
+    private val INVALID_WINDOWS_CHARS = Regex("[<>:\"/\\\\|?*\\u0000-\\u001F]")
+
+    fun sanitizeFileName(rawName: String): String {
+        val leaf = rawName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .trim()
+        val replaced = INVALID_WINDOWS_CHARS.replace(leaf, "_")
+            .trim()
+            .trimEnd('.', ' ')
+        if (replaced.isEmpty() || replaced == "." || replaced == "..") {
+            return "photo_${System.currentTimeMillis()}"
+        }
+        val base = replaced.substringBeforeLast('.')
+        return if (base.uppercase(Locale.US) in WINDOWS_RESERVED_NAMES) {
+            "_$replaced"
+        } else {
+            replaced
+        }
+    }
+
+    fun yearMonthSegments(
+        timestampMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Pair<String, String> {
+        val safeTimestamp = if (timestampMillis > 0L) timestampMillis else System.currentTimeMillis()
+        val date = Instant.ofEpochMilli(safeTimestamp).atZone(zoneId)
+        val year = String.format(Locale.US, "%04d", date.year)
+        val month = String.format(Locale.US, "%02d", date.monthValue)
+        return year to month
+    }
+
+    fun resolveSafeTarget(
+        backupRoot: Path,
+        year: String,
+        month: String,
+        sanitizedFileName: String,
+    ): Path {
+        val normalizedRoot = backupRoot.toAbsolutePath().normalize()
+        val targetDir = normalizedRoot.resolve(year).resolve(month).normalize()
+        require(targetDir.startsWith(normalizedRoot)) { "Path traversal rejected for directory: $targetDir" }
+        val targetFile = targetDir.resolve(sanitizedFileName).normalize()
+        require(targetFile.startsWith(targetDir)) { "Path traversal rejected for file: $targetFile" }
+        return targetFile
+    }
+}
+
+class YearMonthDestinationMover(
+    private val zoneId: ZoneId = ZoneId.systemDefault(),
+) : UploadDestinationMover {
+
+    override fun finalizeToLibrary(
+        tempFile: Path,
+        backupRoot: Path,
+        init: UploadInitRequest,
+    ): Triple<Path, String, Long?> {
+        val effectiveTimestamp = init.takenAtMillis ?: init.modifiedAtMillis
+        val (year, month) = BackupPathOrganizer.yearMonthSegments(effectiveTimestamp, zoneId)
+        val safeName = BackupPathOrganizer.sanitizeFileName(init.fileName)
+        val target = BackupPathOrganizer.resolveSafeTarget(backupRoot, year, month, safeName)
+
+        Files.createDirectories(target.parent)
+        Files.move(tempFile, target, StandardCopyOption.ATOMIC_MOVE)
+        val relative = "$year/$month/${target.fileName}"
+        return Triple(target, relative, init.takenAtMillis)
+    }
+}
