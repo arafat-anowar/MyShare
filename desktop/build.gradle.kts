@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.ktor.network.tls.certificates)
     implementation(libs.zxing.core)
+    implementation(libs.jmdns)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit)
@@ -49,7 +50,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "PhotoSync"
-            packageVersion = "0.2.0"
+            packageVersion = "0.3.0"
             description = "PhotoSync Windows Desktop Backup Server and Gallery"
 
             windows {

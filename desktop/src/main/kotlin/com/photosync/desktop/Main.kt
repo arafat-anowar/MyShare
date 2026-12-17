@@ -27,9 +27,13 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.photosync.desktop.model.PairedDeviceStore
+import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
 import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.photosync.desktop.ui.components.DesktopDestination
 import com.photosync.desktop.ui.components.DesktopSidebar
 import com.photosync.desktop.ui.components.SidebarLayoutMetrics
@@ -70,6 +74,7 @@ fun PhotoSyncDesktopShell() {
     val preferencesStore = remember { ThemePreferencesStore() }
     val deviceStore = remember { PairedDeviceStore() }
     val pairingManager = remember { PairingManager() }
+    val mdnsAdvertiser = remember { MdnsAdvertiser() }
     val server = remember {
         PhotoSyncServer(
             deviceStore = deviceStore,
@@ -103,15 +108,22 @@ fun PhotoSyncDesktopShell() {
         }
     }
 
-    DisposableEffect(server) {
-        runCatching {
-            val port = server.start()
-            qrSession = pairingManager.issueSession(
-                port = port,
-                certFingerprint = server.tlsMaterial.certFingerprintFormatted,
-            )
+    DisposableEffect(server, mdnsAdvertiser) {
+        val job = CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val port = server.start()
+                qrSession = pairingManager.issueSession(
+                    port = port,
+                    certFingerprint = server.tlsMaterial.certFingerprintFormatted,
+                )
+                mdnsAdvertiser.start(port = port, serviceName = server.serverName)
+            }
         }
-        onDispose { server.close() }
+        onDispose {
+            job.cancel()
+            mdnsAdvertiser.close()
+            server.close()
+        }
     }
 
     PhotoSyncTheme(darkTheme = isDark) {
