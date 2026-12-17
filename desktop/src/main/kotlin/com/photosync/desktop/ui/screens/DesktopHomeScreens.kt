@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.DesktopAppConfig
+import com.photosync.desktop.data.CustomAlbumRecord
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.data.MediaSearchEngine
 import com.photosync.desktop.data.MediaSearchFilter
@@ -90,6 +91,9 @@ fun PhotosHomeScreen(
     onShowInfo: (LibraryMediaItem) -> Unit = {},
     onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
     onSetSelectionFavorite: ((Set<String>, Boolean) -> Unit)? = null,
+    customAlbums: List<CustomAlbumRecord> = emptyList(),
+    onAddSelectionToAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
+    onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
     onSearchFilterChange: (MediaSearchFilter) -> Unit,
     onToggleFiltersExpanded: () -> Unit = {},
     onThumbnailSizeChange: (Float) -> Unit,
@@ -172,6 +176,9 @@ fun PhotosHomeScreen(
                 onShowInfo = onShowInfo,
                 onToggleFavorite = onToggleFavorite,
                 onSetSelectionFavorite = onSetSelectionFavorite,
+                customAlbums = customAlbums,
+                onAddSelectionToAlbum = onAddSelectionToAlbum,
+                onCreateAlbumWithSelection = onCreateAlbumWithSelection,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }

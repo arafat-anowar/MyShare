@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.photosync.desktop.data.CustomAlbumRecord
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.ui.components.PhotoSyncIcons
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
@@ -124,6 +125,10 @@ fun DesktopPhotoGrid(
     onShowInfo: (LibraryMediaItem) -> Unit,
     onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
     onSetSelectionFavorite: ((Set<String>, Boolean) -> Unit)? = null,
+    customAlbums: List<CustomAlbumRecord> = emptyList(),
+    onAddSelectionToAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
+    onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
+    onRemoveSelectionFromAlbum: ((Set<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val dateGroups = remember(items) { DateGrouping.groupByDate(items) }
@@ -202,6 +207,16 @@ fun DesktopPhotoGrid(
                     onToggleSelectionFavorite = onSetSelectionFavorite?.let { callback ->
                         { callback(selectionState.selectedIds, !allFavorited) }
                     },
+                    customAlbums = customAlbums,
+                    onAddToAlbum = onAddSelectionToAlbum?.let { callback ->
+                        { albumId -> callback(albumId, selectionState.selectedIds) }
+                    },
+                    onCreateAlbum = onCreateAlbumWithSelection?.let { callback ->
+                        { name -> callback(name, selectionState.selectedIds) }
+                    },
+                    onRemoveFromAlbum = onRemoveSelectionFromAlbum?.let { callback ->
+                        { callback(selectionState.selectedIds) }
+                    },
                     onClear = { onSelectionChange(SelectionState()) },
                 )
             }
@@ -262,6 +277,13 @@ fun DesktopPhotoGrid(
                             onShowInFolder = { onShowInFolder(item) },
                             onShowInfo = { onShowInfo(item) },
                             onToggleFavorite = onToggleFavorite?.let { callback -> { callback(item) } },
+                            customAlbums = customAlbums,
+                            onAddToAlbum = onAddSelectionToAlbum?.let { callback ->
+                                { albumId -> callback(albumId, setOf(item.record.id)) }
+                            },
+                            onRemoveFromAlbum = onRemoveSelectionFromAlbum?.let { callback ->
+                                { callback(setOf(item.record.id)) }
+                            },
                         )
                     }
                 }
@@ -275,8 +297,16 @@ private fun SelectionActionBar(
     selectedCount: Int,
     allFavorited: Boolean = false,
     onToggleSelectionFavorite: (() -> Unit)? = null,
+    customAlbums: List<CustomAlbumRecord> = emptyList(),
+    onAddToAlbum: ((String) -> Unit)? = null,
+    onCreateAlbum: ((String) -> Unit)? = null,
+    onRemoveFromAlbum: (() -> Unit)? = null,
     onClear: () -> Unit,
 ) {
+    var albumMenuExpanded by remember { mutableStateOf(false) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var newAlbumName by remember { mutableStateOf("") }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
@@ -299,11 +329,78 @@ private fun SelectionActionBar(
                         Text(if (allFavorited) "Remove favorites" else "Favorite selected")
                     }
                 }
+                if (onAddToAlbum != null || onCreateAlbum != null) {
+                    Box {
+                        TextButton(onClick = { albumMenuExpanded = true }) {
+                            Text("Add to album")
+                        }
+                        DropdownMenu(
+                            expanded = albumMenuExpanded,
+                            onDismissRequest = { albumMenuExpanded = false },
+                        ) {
+                            customAlbums.forEach { album ->
+                                DropdownMenuItem(
+                                    text = { Text(album.name) },
+                                    onClick = {
+                                        albumMenuExpanded = false
+                                        onAddToAlbum?.invoke(album.id)
+                                    },
+                                )
+                            }
+                            if (onCreateAlbum != null) {
+                                DropdownMenuItem(
+                                    text = { Text("+ New album...") },
+                                    onClick = {
+                                        albumMenuExpanded = false
+                                        newAlbumName = ""
+                                        showCreateDialog = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (onRemoveFromAlbum != null) {
+                    TextButton(onClick = onRemoveFromAlbum) {
+                        Text("Remove from album")
+                    }
+                }
                 TextButton(onClick = onClear) {
                     Text("Clear selection")
                 }
             }
         }
+    }
+
+    if (showCreateDialog && onCreateAlbum != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("New custom album") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = newAlbumName,
+                    onValueChange = { newAlbumName = it },
+                    label = { Text("Album name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    enabled = newAlbumName.trim().isNotEmpty(),
+                    onClick = {
+                        onCreateAlbum(newAlbumName.trim())
+                        showCreateDialog = false
+                    },
+                ) {
+                    Text("Create & add")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.OutlinedButton(onClick = { showCreateDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 
@@ -318,6 +415,9 @@ fun PhotoGridThumbnailTile(
     onShowInFolder: () -> Unit,
     onShowInfo: () -> Unit,
     onToggleFavorite: (() -> Unit)? = null,
+    customAlbums: List<CustomAlbumRecord> = emptyList(),
+    onAddToAlbum: ((String) -> Unit)? = null,
+    onRemoveFromAlbum: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val bitmap by produceState<ImageBitmap?>(
@@ -458,6 +558,26 @@ fun PhotoGridThumbnailTile(
                     onClick = {
                         menuExpanded = false
                         onToggleFavorite()
+                    },
+                )
+            }
+            if (onAddToAlbum != null && customAlbums.isNotEmpty()) {
+                customAlbums.forEach { album ->
+                    DropdownMenuItem(
+                        text = { Text("Add to \"${album.name}\"") },
+                        onClick = {
+                            menuExpanded = false
+                            onAddToAlbum(album.id)
+                        },
+                    )
+                }
+            }
+            if (onRemoveFromAlbum != null) {
+                DropdownMenuItem(
+                    text = { Text("Remove from album") },
+                    onClick = {
+                        menuExpanded = false
+                        onRemoveFromAlbum()
                     },
                 )
             }

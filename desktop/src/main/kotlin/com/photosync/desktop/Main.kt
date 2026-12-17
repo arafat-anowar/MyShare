@@ -188,6 +188,7 @@ fun PhotoSyncDesktopShell(
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
+    val customAlbums by mediaRepository.observeCustomAlbums().collectAsState(initial = emptyList())
     val toggleFavorite: (LibraryMediaItem) -> Unit = { item ->
         appScope.launch(Dispatchers.IO) {
             mediaRepository.setFavorite(item.record.id, !item.isFavorite)
@@ -196,6 +197,36 @@ fun PhotoSyncDesktopShell(
     val setSelectionFavorite: (Set<String>, Boolean) -> Unit = { ids, favorite ->
         appScope.launch(Dispatchers.IO) {
             mediaRepository.setFavoriteBatch(ids.toList(), favorite)
+        }
+    }
+    val createCustomAlbum: (String) -> Unit = { name ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.createCustomAlbum(name)
+        }
+    }
+    val renameCustomAlbum: (String, String) -> Unit = { albumId, newName ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.renameCustomAlbum(albumId, newName)
+        }
+    }
+    val deleteCustomAlbum: (String) -> Unit = { albumId ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.deleteCustomAlbum(albumId)
+        }
+    }
+    val addSelectionToAlbum: (String, Set<String>) -> Unit = { albumId, ids ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.addItemsToCustomAlbum(albumId, ids.toList())
+        }
+    }
+    val createAlbumWithSelection: (String, Set<String>) -> Unit = { name, ids ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.createCustomAlbum(name, initialMediaIds = ids.toList())
+        }
+    }
+    val removeSelectionFromAlbum: (String, Set<String>) -> Unit = { albumId, ids ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.removeItemsFromCustomAlbum(albumId, ids.toList())
         }
     }
     val syncSessions by mediaRepository.observeSessions().collectAsState(initial = emptyList())
@@ -339,6 +370,9 @@ fun PhotoSyncDesktopShell(
                                     },
                                     onToggleFavorite = toggleFavorite,
                                     onSetSelectionFavorite = setSelectionFavorite,
+                                    customAlbums = customAlbums,
+                                    onAddSelectionToAlbum = addSelectionToAlbum,
+                                    onCreateAlbumWithSelection = createAlbumWithSelection,
                                     onSearchFilterChange = { photosState = photosState.copy(searchFilter = it) },
                                     onToggleFiltersExpanded = {
                                         photosState = photosState.copy(filtersExpanded = !photosState.filtersExpanded)
@@ -353,6 +387,7 @@ fun PhotoSyncDesktopShell(
                             }
                             DesktopDestination.ALBUMS -> AlbumsScreen(
                                 mediaItems = libraryItems,
+                                customAlbums = customAlbums,
                                 thumbnailLoader = thumbnailLoader,
                                 thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
                                 onOpenItem = { item, scopeItems ->
@@ -372,6 +407,14 @@ fun PhotoSyncDesktopShell(
                                         ViewerState.openAt(ordered, item.record.id, showInfoPanel = true),
                                     )
                                 },
+                                onToggleFavorite = toggleFavorite,
+                                onSetSelectionFavorite = setSelectionFavorite,
+                                onCreateCustomAlbum = createCustomAlbum,
+                                onRenameCustomAlbum = renameCustomAlbum,
+                                onDeleteCustomAlbum = deleteCustomAlbum,
+                                onAddSelectionToAlbum = addSelectionToAlbum,
+                                onCreateAlbumWithSelection = createAlbumWithSelection,
+                                onRemoveSelectionFromAlbum = removeSelectionFromAlbum,
                             )
                             DesktopDestination.DEVICES -> DevicesScreen(
                                 serverStatus = serverStatus,

@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [1.2] - 2026-12-17
+
+### Added
+- Room schema v2 & v3 with explicit migrations (`MIGRATION_1_2`, `MIGRATION_2_3`) adding `isFavorite` tracking on `media_items` plus `custom_albums` and `custom_album_items` tables.
+- Favorites toggle (`Favorite` / `Favorited`) in `DesktopPhotoViewer`, right-click grid menu, selection bar batch favorite, and heart badge on thumbnails.
+- Full custom album management (`createCustomAlbum`, `renameCustomAlbum`, `deleteCustomAlbum`, `addItemsToCustomAlbum`, `removeItemsFromCustomAlbum`) integrated alongside the Favorites smart album and device albums in `AlbumsScreen`.
+
 ## [1.1] - 2026-12-17
 
 ### Added
