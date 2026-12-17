@@ -1,5 +1,6 @@
 package com.photosync.android.sync
 
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
@@ -10,9 +11,11 @@ import org.junit.Test
 class SyncSchedulerTest {
 
     @Test
-    fun `buildSyncRequest sets network constraint, input data, and tag`() {
+    fun `buildSyncRequest sets network constraint, exponential backoff, input data, and tag`() {
         val request = SyncScheduler.buildSyncRequest(fullScan = true)
         assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
+        assertEquals(BackoffPolicy.EXPONENTIAL, request.workSpec.backoffPolicy)
+        assertEquals(30_000L, request.workSpec.backoffDelayDuration)
         assertTrue(request.workSpec.input.getBoolean(SyncWorker.KEY_FULL_SCAN, false))
         assertTrue(SyncScheduler.TAG_SYNC in request.tags)
     }

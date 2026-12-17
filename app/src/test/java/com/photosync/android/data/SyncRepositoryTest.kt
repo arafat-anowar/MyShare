@@ -36,7 +36,11 @@ internal class FakeSyncMediaDao : SyncMediaDao {
     override suspend fun getAllIds(): List<Long> = rows.keys.toList()
 
     override suspend fun getQueuedItems(limit: Int): List<SyncMediaEntity> =
-        flow.value.filter { it.syncStatus != SyncStatus.SYNCED }.take(limit)
+        flow.value.filter {
+            it.syncStatus == SyncStatus.PENDING ||
+                it.syncStatus == SyncStatus.UPLOADING ||
+                (it.syncStatus == SyncStatus.FAILED && it.retryCount < 5)
+        }.take(limit)
 
     override suspend fun insertMissing(items: List<SyncMediaEntity>): List<Long> {
         val result = items.map { item ->
@@ -126,6 +130,7 @@ internal class FakeSyncMediaDao : SyncMediaDao {
             if (current.syncStatus == SyncStatus.FAILED) {
                 rows[id] = current.copy(
                     syncStatus = SyncStatus.PENDING,
+                    retryCount = 0,
                     lastError = null,
                     updatedAtMillis = updatedAtMillis,
                 )

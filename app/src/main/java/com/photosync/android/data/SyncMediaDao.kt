@@ -44,7 +44,8 @@ interface SyncMediaDao {
     @Query(
         """
         SELECT * FROM sync_media
-        WHERE syncStatus IN ('PENDING', 'UPLOADING', 'FAILED')
+        WHERE syncStatus IN ('PENDING', 'UPLOADING')
+           OR (syncStatus = 'FAILED' AND retryCount < 5)
         ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC
         LIMIT :limit
         """,
@@ -131,6 +132,7 @@ interface SyncMediaDao {
         """
         UPDATE sync_media
         SET syncStatus = 'PENDING',
+            retryCount = 0,
             lastError = NULL,
             updatedAtMillis = :updatedAtMillis
         WHERE syncStatus = 'FAILED'

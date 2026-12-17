@@ -2,6 +2,7 @@ package com.photosync.android.sync
 
 import android.content.Context
 import android.provider.MediaStore
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -37,6 +38,7 @@ object SyncScheduler {
     ): OneTimeWorkRequest =
         OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .setInputData(workDataOf(SyncWorker.KEY_FULL_SCAN to fullScan))
             .addTag(TAG_SYNC)
             .build()
