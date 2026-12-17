@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.ui.components.rememberReducedMotion
 import java.time.Instant
@@ -60,7 +59,8 @@ object ViewerFormatter {
 
 /**
  * Full-screen media viewer matching design-mobile.md Section 4.4:
- * black background, tap to hide controls, top bar (back, date, more), bottom bar (Info, Sync now).
+ * black background, swipe between items, zoom/pan, tap to hide controls,
+ * top bar (back, date, more), and bottom bar (Info, Sync now).
  */
 @Composable
 fun MediaViewerScreen(
@@ -86,26 +86,45 @@ fun MediaViewerScreen(
         return
     }
 
-    val safeIndex = initialIndex.coerceIn(0, items.lastIndex)
-    val currentItem = items[safeIndex]
+    val safeInitialIndex = initialIndex.coerceIn(0, items.lastIndex)
+    val pagerState = rememberPagerState(
+        initialPage = safeInitialIndex,
+        pageCount = { items.size },
+    )
     var showControls by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var isCurrentPageZoomed by remember { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotion()
+
+    LaunchedEffect(pagerState.currentPage) {
+        isCurrentPageZoomed = false
+    }
+
+    val currentItem = items[pagerState.currentPage]
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { showControls = !showControls })
-            },
+            .background(Color.Black),
     ) {
-        AsyncImage(
-            model = currentItem.contentUri,
-            contentDescription = currentItem.displayName,
-            contentScale = ContentScale.Fit,
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !isCurrentPageZoomed,
+            key = { index -> items[index].mediaStoreId },
             modifier = Modifier.fillMaxSize(),
-        )
+        ) { page ->
+            val pageItem = items[page]
+            ZoomableMediaImage(
+                contentUri = pageItem.contentUri,
+                contentDescription = pageItem.displayName,
+                onSingleTap = { showControls = !showControls },
+                onZoomStateChanged = { zoomed ->
+                    if (page == pagerState.currentPage) {
+                        isCurrentPageZoomed = zoomed
+                    }
+                },
+            )
+        }
 
         ViewerChromeOverlay(
             visible = showControls,
