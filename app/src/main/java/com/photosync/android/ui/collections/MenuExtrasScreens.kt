@@ -349,7 +349,7 @@ fun StudioScreen(
                         }
                     }
                     Text(
-                        text = "PhotoSync Studio & AI",
+                        text = "Gallery Studio & AI",
                         style = MaterialTheme.typography.headlineSmall,
                     )
                     Text(

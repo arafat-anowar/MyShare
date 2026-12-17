@@ -299,7 +299,7 @@ fun SettingsScreen(
         }
 
         Text(
-            text = "PhotoSync v${BuildConfig.VERSION_NAME}",
+            text = "Gallery v${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
