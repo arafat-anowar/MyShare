@@ -16,19 +16,21 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.photosync.android.data.SyncStatus
+import com.photosync.android.data.SyncSummaryCounts
 import com.photosync.android.network.LocalNetworkPermission
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.permissions.MediaPermissions
 import com.photosync.android.sync.SyncScheduler
 import com.photosync.android.ui.albums.buildAlbumSummaries
 import com.photosync.android.ui.components.PcConnectionStatus
-import kotlinx.coroutines.Dispatchers
 import com.photosync.android.ui.home.HomeBodyState
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.navigation.PhotoSyncRootScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -53,6 +55,8 @@ class MainActivity : ComponentActivity() {
             val storedPrefs by preferencesStore.preferences.collectAsStateWithLifecycle()
             val allMedia by syncRepository.observeAllMedia().collectAsStateWithLifecycle(initialValue = emptyList())
             val albumSelections by syncRepository.observeAlbumSelections().collectAsStateWithLifecycle(initialValue = emptyList())
+            val summaryCounts by syncRepository.observeSummaryCounts().collectAsStateWithLifecycle(initialValue = SyncSummaryCounts())
+            val backupProgress by backupEngine.progress.collectAsStateWithLifecycle()
             val coroutineScope = rememberCoroutineScope()
             var mediaAccessLevel by remember {
                 mutableStateOf(MediaPermissions.currentAccessLevel(this@MainActivity))
@@ -119,10 +123,21 @@ class MainActivity : ComponentActivity() {
                 connectionStatus == PcConnectionStatus.Offline -> HomeBodyState.PcOffline
                 else -> HomeBodyState.Ready
             }
+            val effectivePcStatus = if (backupProgress.isSyncing) {
+                PcConnectionStatus.Syncing
+            } else {
+                connectionStatus
+            }
             val homeState = HomeUiState(
-                pcStatus = connectionStatus,
+                pcStatus = effectivePcStatus,
                 bodyState = bodyState,
                 mediaAccessLevel = mediaAccessLevel,
+                totalPendingOrActive = if (backupProgress.isSyncing || summaryCounts.activeOrPendingCount > 0) {
+                    summaryCounts.totalCount
+                } else {
+                    0
+                },
+                completedInBatch = summaryCounts.syncedCount,
                 pairedPcName = credentials?.serverName,
             )
 
@@ -135,22 +150,38 @@ class MainActivity : ComponentActivity() {
             val albums = remember(allMedia, albumSelections) {
                 buildAlbumSummaries(allMedia, albumSelections)
             }
+            val failedItems = remember(allMedia) {
+                allMedia.filter { it.syncStatus == SyncStatus.FAILED }
+            }
 
             PhotoSyncTheme(darkTheme = useDarkTheme) {
                 PhotoSyncRootScreen(
                     homeState = homeState,
                     settingsState = mergedSettings,
                     albums = albums,
+                    summaryCounts = summaryCounts,
+                    backupProgress = backupProgress,
+                    failedItems = failedItems,
                     isCheckingConnection = isCheckingConnection,
                     isBackupPaused = storedPrefs.isPaused,
                     onRetryConnectionClick = {
                         coroutineScope.launch { connectionMonitor.refreshStatus() }
+                    },
+                    onSyncNowClick = {
+                        if (mediaAccessLevel != MediaAccessLevel.Denied && credentials != null) {
+                            syncController.syncNow()
+                        }
                     },
                     onTogglePauseClick = {
                         if (storedPrefs.isPaused) {
                             syncController.resumeBackup()
                         } else {
                             syncController.pauseBackup()
+                        }
+                    },
+                    onRetryFailedClick = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncController.retryFailed()
                         }
                     },
                     onToggleAlbumBackup = { albumName, enabled ->

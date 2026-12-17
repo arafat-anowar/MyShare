@@ -1,7 +1,5 @@
 package com.photosync.android.ui.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -17,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -27,6 +24,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.data.SyncSummaryCounts
+import com.photosync.android.sync.BackupProgressState
 import com.photosync.android.ui.albums.AlbumSummaryItem
 import com.photosync.android.ui.albums.AlbumsScreen
 import com.photosync.android.ui.home.HomeScreen
@@ -36,7 +36,7 @@ import com.photosync.android.ui.pairing.PairingScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
-import com.photosync.android.ui.sync.SyncConnectionShellScreen
+import com.photosync.android.ui.sync.SyncScreen
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.shared.protocol.PairingQrPayload
 import kotlinx.coroutines.launch
@@ -53,10 +53,15 @@ fun PhotoSyncRootScreen(
     homeState: HomeUiState = HomeUiState(),
     settingsState: SettingsUiState = SettingsUiState(),
     albums: List<AlbumSummaryItem> = emptyList(),
+    summaryCounts: SyncSummaryCounts = SyncSummaryCounts(),
+    backupProgress: BackupProgressState = BackupProgressState(),
+    failedItems: List<SyncMediaEntity> = emptyList(),
     isCheckingConnection: Boolean = false,
     isBackupPaused: Boolean = false,
     onRetryConnectionClick: () -> Unit = {},
+    onSyncNowClick: () -> Unit = {},
     onTogglePauseClick: () -> Unit = {},
+    onRetryFailedClick: () -> Unit = {},
     onRequestMediaPermissionClick: () -> Unit = {},
     onOpenAppSettingsClick: () -> Unit = {},
     onToggleAlbumBackup: (String, Boolean) -> Unit = { _, _ -> },
@@ -130,15 +135,20 @@ fun PhotoSyncRootScreen(
                 )
             }
             composable(PhotoSyncDestination.Sync.route) {
-                SyncConnectionShellScreen(
+                SyncScreen(
                     status = homeState.pcStatus,
                     pairedPcName = settingsState.pairedPcName,
                     pairedPcAddress = settingsState.pairedPcAddress,
-                    isChecking = isCheckingConnection,
+                    isCheckingConnection = isCheckingConnection,
                     isPaused = isBackupPaused,
+                    summaryCounts = summaryCounts,
+                    progressState = backupProgress,
+                    failedItems = failedItems,
+                    onSyncNowClick = onSyncNowClick,
+                    onTogglePauseClick = onTogglePauseClick,
                     onCheckConnectionClick = onRetryConnectionClick,
                     onPairOrUpdateIpClick = openPairing,
-                    onTogglePauseClick = onTogglePauseClick,
+                    onRetryFailedClick = onRetryFailedClick,
                 )
             }
             composable(PhotoSyncDestination.Settings.route) {
@@ -262,32 +272,6 @@ private fun PhotoSyncBottomBar(
                 ),
             )
         }
-    }
-}
-
-@Composable
-private fun DestinationPlaceholder(
-    title: String,
-    subtitle: String,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }
 

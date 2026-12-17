@@ -31,6 +31,17 @@ class SyncSchedulerTest {
     }
 
     @Test
+    fun `buildSyncNowRequest is expedited and ignores chargingOnly gate`() {
+        val request = SyncScheduler.buildSyncNowRequest(
+            prefs = SyncPreferences(wifiOnly = true, chargingOnly = true),
+        )
+        assertTrue(request.workSpec.expedited)
+        assertEquals(NetworkType.UNMETERED, request.workSpec.constraints.requiredNetworkType)
+        assertEquals(false, request.workSpec.constraints.requiresCharging())
+        assertTrue(request.workSpec.input.getBoolean(SyncWorker.KEY_FULL_SCAN, false))
+    }
+
+    @Test
     fun `buildMediaObserverRequest watches tag`() {
         val request = SyncScheduler.buildMediaObserverRequest(constraints = Constraints.NONE)
         assertTrue(SyncScheduler.TAG_MEDIA_OBSERVER in request.tags)

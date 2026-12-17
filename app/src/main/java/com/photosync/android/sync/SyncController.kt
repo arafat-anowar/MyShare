@@ -24,6 +24,16 @@ class SyncController(
         }
     }
 
+    fun syncNow() {
+        if (preferencesStore.preferences.value.isPaused) {
+            preferencesStore.setPaused(false)
+        }
+        val prefs = preferencesStore.preferences.value
+        context?.let { ctx ->
+            SyncScheduler.enqueueSyncNow(ctx, prefs = prefs)
+        }
+    }
+
     suspend fun retryFailed() {
         syncRepository.retryAllFailed()
         if (preferencesStore.preferences.value.isPaused) {
@@ -31,7 +41,7 @@ class SyncController(
         }
         val prefs = preferencesStore.preferences.value
         context?.let { ctx ->
-            SyncScheduler.enqueueSync(ctx, prefs = prefs, replaceExisting = true)
+            SyncScheduler.enqueueSyncNow(ctx, prefs = prefs)
         }
     }
 }

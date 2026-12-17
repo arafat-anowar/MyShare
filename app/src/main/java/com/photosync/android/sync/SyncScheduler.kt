@@ -9,6 +9,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -70,6 +71,27 @@ object SyncScheduler {
         PeriodicWorkRequestBuilder<PeriodicScanWorker>(repeatIntervalHours, TimeUnit.HOURS)
             .addTag(TAG_PERIODIC_SCAN)
             .build()
+
+    fun buildSyncNowRequest(prefs: SyncPreferences = SyncPreferences()): OneTimeWorkRequest {
+        val manualPrefs = prefs.copy(chargingOnly = false)
+        return OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(buildSyncConstraints(manualPrefs))
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(workDataOf(SyncWorker.KEY_FULL_SCAN to true))
+            .addTag(TAG_SYNC)
+            .build()
+    }
+
+    fun enqueueSyncNow(
+        context: Context,
+        prefs: SyncPreferences = SyncPreferences(),
+    ) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            UNIQUE_WORK_SYNC,
+            ExistingWorkPolicy.REPLACE,
+            buildSyncNowRequest(prefs),
+        )
+    }
 
     fun enqueueSync(
         context: Context,
