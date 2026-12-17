@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [0.2] - 2026-12-17
+
+### Added
+- Docked Material 3 bottom navigation bar (`Photos`, `Albums`, `Sync`, `Settings`) with `NavHost` state preservation (`ui: add android navigation`).
+- Photos home screen with `PhotoSync` top bar, accessible `PcStatusChip`, signature `SyncThreadBar` progress line respecting reduced motion, and `design-mobile.md` empty/offline/permission/unpaired states (`ui: add android home screen`).
+- Grouped Settings screen shell with PC connection status, `Wi-Fi only`, `Charging only`, `Videos` toggles, live `System` / `Light` / `Dark` theme switcher, and `Unpair PC` action (`ui: add settings screen shell`).
+
 ## [0.1] - 2026-12-17
 
 ### Added
