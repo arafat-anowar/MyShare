@@ -19,18 +19,26 @@ internal class FakeSyncMediaDao : SyncMediaDao {
         )
     }
 
-    override fun observeAll(): Flow<List<SyncMediaEntity>> = flow
+    override fun observeAll(): Flow<List<SyncMediaEntity>> =
+        flow.map { list -> list.filter { it.trashedAtMillis == null } }
 
     override fun observeFavorites(): Flow<List<SyncMediaEntity>> =
-        flow.map { list -> list.filter { it.isFavorite } }
+        flow.map { list -> list.filter { it.isFavorite && it.trashedAtMillis == null } }
+
+    override fun observeTrash(): Flow<List<SyncMediaEntity>> =
+        flow.map { list ->
+            list.filter { it.trashedAtMillis != null }
+                .sortedByDescending { it.trashedAtMillis }
+        }
 
     override fun observeSummaryCounts(): Flow<SyncSummaryCounts> = flow.map { list ->
+        val active = list.filter { it.trashedAtMillis == null }
         SyncSummaryCounts(
-            totalCount = list.size,
-            syncedCount = list.count { it.syncStatus == SyncStatus.SYNCED },
-            pendingCount = list.count { it.syncStatus == SyncStatus.PENDING },
-            uploadingCount = list.count { it.syncStatus == SyncStatus.UPLOADING },
-            failedCount = list.count { it.syncStatus == SyncStatus.FAILED },
+            totalCount = active.size,
+            syncedCount = active.count { it.syncStatus == SyncStatus.SYNCED },
+            pendingCount = active.count { it.syncStatus == SyncStatus.PENDING },
+            uploadingCount = active.count { it.syncStatus == SyncStatus.UPLOADING },
+            failedCount = active.count { it.syncStatus == SyncStatus.FAILED },
         )
     }
 
@@ -40,9 +48,12 @@ internal class FakeSyncMediaDao : SyncMediaDao {
 
     override suspend fun getQueuedItems(limit: Int): List<SyncMediaEntity> =
         flow.value.filter {
-            it.syncStatus == SyncStatus.PENDING ||
-                it.syncStatus == SyncStatus.UPLOADING ||
-                (it.syncStatus == SyncStatus.FAILED && it.retryCount < 5)
+            it.trashedAtMillis == null &&
+                (
+                    it.syncStatus == SyncStatus.PENDING ||
+                        it.syncStatus == SyncStatus.UPLOADING ||
+                        (it.syncStatus == SyncStatus.FAILED && it.retryCount < 5)
+                    )
         }.take(limit)
 
     override suspend fun insertMissing(items: List<SyncMediaEntity>): List<Long> {
@@ -150,6 +161,44 @@ internal class FakeSyncMediaDao : SyncMediaDao {
             )
             publish()
         }
+    }
+
+    override suspend fun moveToTrash(mediaStoreIds: List<Long>, trashedAtMillis: Long) {
+        mediaStoreIds.forEach { id ->
+            rows[id]?.let { current ->
+                rows[id] = current.copy(
+                    trashedAtMillis = trashedAtMillis,
+                    updatedAtMillis = trashedAtMillis,
+                )
+            }
+        }
+        publish()
+    }
+
+    override suspend fun restoreFromTrash(mediaStoreIds: List<Long>, updatedAtMillis: Long) {
+        mediaStoreIds.forEach { id ->
+            rows[id]?.let { current ->
+                rows[id] = current.copy(
+                    trashedAtMillis = null,
+                    updatedAtMillis = updatedAtMillis,
+                )
+            }
+        }
+        publish()
+    }
+
+    override suspend fun deleteByIds(mediaStoreIds: List<Long>) {
+        mediaStoreIds.forEach { rows.remove(it) }
+        publish()
+    }
+
+    override suspend fun purgeExpiredTrash(cutoffMillis: Long): Int {
+        val expired = rows.values
+            .filter { it.trashedAtMillis != null && it.trashedAtMillis <= cutoffMillis }
+            .map { it.mediaStoreId }
+        expired.forEach { rows.remove(it) }
+        if (expired.isNotEmpty()) publish()
+        return expired.size
     }
 }
 

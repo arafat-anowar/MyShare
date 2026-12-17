@@ -15,6 +15,8 @@ class SyncRepository(
 
     fun observeFavorites(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeFavorites()
 
+    fun observeTrash(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeTrash()
+
     fun observeSummaryCounts(): Flow<SyncSummaryCounts> = syncMediaDao.observeSummaryCounts()
 
     fun observeAlbumSelections(): Flow<List<AlbumSelectionEntity>> = albumSelectionDao.observeAll()
@@ -117,4 +119,22 @@ class SyncRepository(
             updatedAtMillis = clockMillis(),
         )
     }
+
+    suspend fun moveToTrash(mediaIds: Set<Long>) {
+        if (mediaIds.isEmpty()) return
+        syncMediaDao.moveToTrash(mediaIds.toList(), trashedAtMillis = clockMillis())
+    }
+
+    suspend fun restoreFromTrash(mediaIds: Set<Long>) {
+        if (mediaIds.isEmpty()) return
+        syncMediaDao.restoreFromTrash(mediaIds.toList(), updatedAtMillis = clockMillis())
+    }
+
+    suspend fun deleteLocallyForever(mediaIds: Set<Long>) {
+        if (mediaIds.isEmpty()) return
+        syncMediaDao.deleteByIds(mediaIds.toList())
+    }
+
+    suspend fun purgeExpiredTrash(): Int =
+        syncMediaDao.purgeExpiredTrash(TrashRetentionPolicy.cutoffMillis(clockMillis()))
 }

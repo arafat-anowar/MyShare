@@ -19,11 +19,14 @@ data class SyncSummaryCounts(
 
 @Dao
 interface SyncMediaDao {
-    @Query("SELECT * FROM sync_media ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    @Query("SELECT * FROM sync_media WHERE trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
     fun observeAll(): Flow<List<SyncMediaEntity>>
 
-    @Query("SELECT * FROM sync_media WHERE isFavorite = 1 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    @Query("SELECT * FROM sync_media WHERE isFavorite = 1 AND trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
     fun observeFavorites(): Flow<List<SyncMediaEntity>>
+
+    @Query("SELECT * FROM sync_media WHERE trashedAtMillis IS NOT NULL ORDER BY trashedAtMillis DESC, mediaStoreId DESC")
+    fun observeTrash(): Flow<List<SyncMediaEntity>>
 
     @Query(
         """
@@ -34,6 +37,7 @@ interface SyncMediaDao {
             COALESCE(SUM(CASE WHEN syncStatus = 'UPLOADING' THEN 1 ELSE 0 END), 0) AS uploadingCount,
             COALESCE(SUM(CASE WHEN syncStatus = 'FAILED' THEN 1 ELSE 0 END), 0) AS failedCount
         FROM sync_media
+        WHERE trashedAtMillis IS NULL
         """,
     )
     fun observeSummaryCounts(): Flow<SyncSummaryCounts>
@@ -47,8 +51,8 @@ interface SyncMediaDao {
     @Query(
         """
         SELECT * FROM sync_media
-        WHERE syncStatus IN ('PENDING', 'UPLOADING')
-           OR (syncStatus = 'FAILED' AND retryCount < 5)
+        WHERE trashedAtMillis IS NULL
+          AND (syncStatus IN ('PENDING', 'UPLOADING') OR (syncStatus = 'FAILED' AND retryCount < 5))
         ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC
         LIMIT :limit
         """,
@@ -156,4 +160,36 @@ interface SyncMediaDao {
         isFavorite: Boolean,
         updatedAtMillis: Long,
     )
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET trashedAtMillis = :trashedAtMillis,
+            updatedAtMillis = :trashedAtMillis
+        WHERE mediaStoreId IN (:mediaStoreIds)
+        """,
+    )
+    suspend fun moveToTrash(
+        mediaStoreIds: List<Long>,
+        trashedAtMillis: Long,
+    )
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET trashedAtMillis = NULL,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId IN (:mediaStoreIds)
+        """,
+    )
+    suspend fun restoreFromTrash(
+        mediaStoreIds: List<Long>,
+        updatedAtMillis: Long,
+    )
+
+    @Query("DELETE FROM sync_media WHERE mediaStoreId IN (:mediaStoreIds)")
+    suspend fun deleteByIds(mediaStoreIds: List<Long>)
+
+    @Query("DELETE FROM sync_media WHERE trashedAtMillis IS NOT NULL AND trashedAtMillis <= :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long): Int
 }
