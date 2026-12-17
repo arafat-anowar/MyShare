@@ -1,5 +1,6 @@
 package com.photosync.android.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -161,6 +164,10 @@ fun HomeScreen(
                 else -> Unit
             }
 
+            val dateGroups = remember(state.mediaItems) {
+                DateGrouping.groupByDate(state.mediaItems)
+            }
+
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columnCount),
                 contentPadding = PaddingValues(2.dp),
@@ -173,37 +180,73 @@ fun HomeScreen(
                         onColumnsChange = { columnCount = it },
                     ),
             ) {
-                items(
-                    items = state.mediaItems,
-                    key = { it.mediaStoreId },
-                ) { item ->
-                    val isSelected = item.mediaStoreId in selectedIds
-                    PhotoGridItemCell(
-                        item = item,
-                        isSelectionMode = isSelectionMode,
-                        isSelected = isSelected,
-                        onClick = {
-                            if (isSelectionMode) {
+                dateGroups.forEach { group ->
+                    stickyHeader(key = "date_${group.date}") {
+                        DateSectionHeader(
+                            title = group.title,
+                            syncedCount = group.syncedCount,
+                            totalCount = group.totalCount,
+                        )
+                    }
+                    items(
+                        items = group.items,
+                        key = { it.mediaStoreId },
+                    ) { item ->
+                        val isSelected = item.mediaStoreId in selectedIds
+                        PhotoGridItemCell(
+                            item = item,
+                            isSelectionMode = isSelectionMode,
+                            isSelected = isSelected,
+                            onClick = {
+                                if (isSelectionMode) {
+                                    selectedIds = if (isSelected) {
+                                        selectedIds - item.mediaStoreId
+                                    } else {
+                                        selectedIds + item.mediaStoreId
+                                    }
+                                } else {
+                                    onPhotoClick(item)
+                                }
+                            },
+                            onLongClick = {
                                 selectedIds = if (isSelected) {
                                     selectedIds - item.mediaStoreId
                                 } else {
                                     selectedIds + item.mediaStoreId
                                 }
-                            } else {
-                                onPhotoClick(item)
-                            }
-                        },
-                        onLongClick = {
-                            selectedIds = if (isSelected) {
-                                selectedIds - item.mediaStoreId
-                            } else {
-                                selectedIds + item.mediaStoreId
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DateSectionHeader(
+    title: String,
+    syncedCount: Int,
+    totalCount: Int,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = if (syncedCount > 0) "$syncedCount synced" else "$totalCount items",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
