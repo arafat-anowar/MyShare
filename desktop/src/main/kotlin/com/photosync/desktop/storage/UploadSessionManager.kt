@@ -9,9 +9,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.StandardOpenOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -41,6 +44,13 @@ data class LiveUploadProgress(
     val visible: Boolean get() = activeCount > 0 && totalBytes > 0L
     val fraction: Float
         get() = if (totalBytes <= 0L) 0f else (bytesReceived.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+}
+
+sealed class ChunkWriteResult {
+    data class Success(val bytesReceived: Long) : ChunkWriteResult()
+    data object NotFound : ChunkWriteResult()
+    data class OffsetConflict(val requestedOffset: Long, val currentSize: Long) : ChunkWriteResult()
+    data class SizeExceeded(val expectedMax: Long, val attemptedTotal: Long) : ChunkWriteResult()
 }
 
 object BackupFolderDefaults {
@@ -141,6 +151,39 @@ class UploadSessionManager(
     }
 
     fun getSession(uploadId: String): ActiveUploadSession? = sessions[uploadId]
+
+    fun appendChunk(uploadId: String, offset: Long?, bytes: ByteArray): ChunkWriteResult {
+        val session = sessions[uploadId] ?: return ChunkWriteResult.NotFound
+        return synchronized(session) {
+            val currentSize = if (Files.isRegularFile(session.tempFile)) Files.size(session.tempFile) else 0L
+            val effectiveOffset = offset ?: currentSize
+            if (effectiveOffset < 0L || effectiveOffset > currentSize) {
+                return@synchronized ChunkWriteResult.OffsetConflict(effectiveOffset, currentSize)
+            }
+            val attemptedEnd = effectiveOffset + bytes.size.toLong()
+            if (attemptedEnd > session.init.fileSize) {
+                return@synchronized ChunkWriteResult.SizeExceeded(session.init.fileSize, attemptedEnd)
+            }
+
+            val overlap = (currentSize - effectiveOffset).toInt()
+            if (bytes.size > overlap) {
+                FileChannel.open(
+                    session.tempFile,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE,
+                    StandardOpenOption.APPEND,
+                ).use { channel ->
+                    val slice = ByteBuffer.wrap(bytes, overlap, bytes.size - overlap)
+                    while (slice.hasRemaining()) {
+                        channel.write(slice)
+                    }
+                }
+            }
+            val updatedSize = Files.size(session.tempFile)
+            updateSessionProgress(session, updatedSize)
+            ChunkWriteResult.Success(updatedSize)
+        }
+    }
 
     fun removeSession(uploadId: String, deleteTempFile: Boolean): ActiveUploadSession? {
         val removed = sessions.remove(uploadId)

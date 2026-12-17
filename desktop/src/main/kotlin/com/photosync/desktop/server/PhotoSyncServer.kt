@@ -4,6 +4,7 @@ import com.photosync.desktop.DesktopAppConfig
 import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.model.PairedDeviceStore
+import com.photosync.desktop.storage.ChunkWriteResult
 import com.photosync.desktop.storage.UploadSessionManager
 import com.photosync.shared.protocol.ApiEndpoints
 import com.photosync.shared.protocol.FilesCheckRequest
@@ -12,6 +13,7 @@ import com.photosync.shared.protocol.PairRequest
 import com.photosync.shared.protocol.PairResponse
 import com.photosync.shared.protocol.PingResponse
 import com.photosync.shared.protocol.ProtocolConstants
+import com.photosync.shared.protocol.UploadChunkResponse
 import com.photosync.shared.protocol.UploadInitRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -26,11 +28,14 @@ import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -176,6 +181,46 @@ class PhotoSyncServer(
                         return@post
                     }
                     call.respond(response)
+                }
+
+                put("/upload/{id}/chunk") {
+                    requireAuthorizedDevice(call) ?: return@put
+                    val id = call.parameters["id"]
+                    if (id.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing upload id"))
+                        return@put
+                    }
+                    val offsetHeader = call.request.header(ProtocolConstants.HEADER_CHUNK_OFFSET)
+                    val offset = if (offsetHeader != null) {
+                        offsetHeader.toLongOrNull() ?: return@put call.respond(
+                            HttpStatusCode.BadRequest,
+                            mapOf("error" to "Invalid chunk offset"),
+                        )
+                    } else {
+                        null
+                    }
+                    val bytes = call.receiveChannel().toByteArray()
+                    when (val result = uploadSessionManager.appendChunk(id, offset, bytes)) {
+                        ChunkWriteResult.NotFound ->
+                            call.respond(HttpStatusCode.NotFound, mapOf("error" to "Unknown upload session"))
+                        is ChunkWriteResult.OffsetConflict ->
+                            call.respond(
+                                HttpStatusCode.Conflict,
+                                mapOf("error" to "Offset ${result.requestedOffset} exceeds received ${result.currentSize}"),
+                            )
+                        is ChunkWriteResult.SizeExceeded ->
+                            call.respond(
+                                HttpStatusCode.BadRequest,
+                                mapOf("error" to "Chunk exceeds declared file size ${result.expectedMax}"),
+                            )
+                        is ChunkWriteResult.Success ->
+                            call.respond(
+                                UploadChunkResponse(
+                                    uploadId = id,
+                                    bytesReceived = result.bytesReceived,
+                                ),
+                            )
+                    }
                 }
                 extraRoutes()
             }
