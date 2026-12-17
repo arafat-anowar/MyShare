@@ -107,6 +107,65 @@ class BackupEngineTest {
         }
     }
 
+    @Test
+    fun `video sync toggle skips videos when disabled and uploads when enabled`() = runTest {
+        MockPhotoSyncServer(serverName = "Video-PC").use { server ->
+            server.start()
+            val qr = server.issuePairingPayload(advertiseIp = "127.0.0.1")
+            val pairing = PairingRepository(createTestCredentialStore(), deviceNameProvider = { "Test" })
+            pairing.pairWithQr(qr).getOrThrow()
+
+            val payloads = mapOf(
+                "content://media/1" to "photo".toByteArray(),
+                "content://media/2" to "video".toByteArray(),
+            )
+            val photo = sampleItem(1L, "content://media/1", "IMG_1.jpg", payloads["content://media/1"]!!.size.toLong())
+            val video = LocalMediaItem(
+                mediaStoreId = 2L,
+                contentUri = "content://media/2",
+                displayName = "VID_2.mp4",
+                albumName = "Camera",
+                relativePath = "DCIM/Camera/",
+                mimeType = "video/mp4",
+                sizeBytes = payloads["content://media/2"]!!.size.toLong(),
+                dateTakenMillis = 1_700_000_000_000L,
+                dateModifiedMillis = 1_700_000_000_000L,
+                width = 1920,
+                height = 1080,
+                durationMillis = 4000L,
+                isVideo = true,
+            )
+
+            val syncRepo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao(), clockMillis = { 5000L })
+            val prefsStore = SyncPreferencesStore(InMemoryStorage())
+            prefsStore.setBackupVideos(false)
+
+            val uploadClient = UploadClient()
+            val engine = BackupEngine(
+                mediaScanner = { includeVideos, _ -> if (includeVideos) listOf(photo, video) else listOf(photo) },
+                syncRepository = syncRepo,
+                pairingRepository = pairing,
+                preferencesStore = prefsStore,
+                uploadClient = uploadClient,
+                resumableUploader = ResumableUploader(
+                    syncRepository = syncRepo,
+                    uploadClient = uploadClient,
+                    streamOpener = { uri -> payloads[uri]?.let(::ByteArrayInputStream) },
+                ),
+            )
+
+            val first = engine.runBackup(fullScan = true)
+            assertEquals(BackupRunResult.Completed(uploadedCount = 1, failedCount = 0), first)
+            assertEquals(SyncStatus.SYNCED, syncRepo.getById(1L)?.syncStatus)
+            assertEquals(null, syncRepo.getById(2L))
+
+            prefsStore.setBackupVideos(true)
+            val second = engine.runBackup(fullScan = true)
+            assertEquals(BackupRunResult.Completed(uploadedCount = 1, failedCount = 0), second)
+            assertEquals(SyncStatus.SYNCED, syncRepo.getById(2L)?.syncStatus)
+        }
+    }
+
     private fun sampleItem(
         id: Long,
         uri: String,

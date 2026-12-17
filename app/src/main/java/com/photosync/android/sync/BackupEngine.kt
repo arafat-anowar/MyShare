@@ -77,7 +77,9 @@ class BackupEngine(
 
         val allQueued = syncRepository.getQueuedItems(limit = 500)
         val enabledAlbums = syncRepository.getEnabledAlbumNames()
-        val queue = allQueued.filter { it.albumName in enabledAlbums }
+        val queue = allQueued.filter { item ->
+            item.albumName in enabledAlbums && (prefs.backupVideos || !item.isVideo)
+        }
         if (queue.isEmpty()) {
             preferencesStore.markScanCompleted(clockMillis(), firstBackupCompleted = true)
             _progress.value = BackupProgressState()

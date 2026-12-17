@@ -190,7 +190,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    onBackupVideosChange = preferencesStore::setBackupVideos,
+                    onBackupVideosChange = { enabled ->
+                        preferencesStore.setBackupVideos(enabled)
+                        if (enabled && credentials != null && !preferencesStore.preferences.value.isPaused) {
+                            SyncScheduler.enqueueSync(
+                                this@MainActivity,
+                                prefs = preferencesStore.preferences.value,
+                                fullScan = true,
+                            )
+                        }
+                    },
                     onThemeModeChange = preferencesStore::setThemeMode,
                     onUnpairClick = {
                         pairingRepository.unpair()
