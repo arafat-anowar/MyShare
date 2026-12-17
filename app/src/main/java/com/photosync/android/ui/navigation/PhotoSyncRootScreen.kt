@@ -1,5 +1,6 @@
 package com.photosync.android.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -20,13 +21,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncSummaryCounts
 import com.photosync.android.sync.BackupProgressState
+import com.photosync.android.ui.albums.AlbumDetailScreen
 import com.photosync.android.ui.albums.AlbumSummaryItem
 import com.photosync.android.ui.albums.AlbumsScreen
 import com.photosync.android.ui.home.HomeScreen
@@ -42,6 +46,7 @@ import com.photosync.shared.protocol.PairingQrPayload
 import kotlinx.coroutines.launch
 
 private const val ROUTE_PAIRING = "pairing"
+private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 
 /**
  * Root scaffold hosting the docked Material 3 navigation bar and top-level destinations.
@@ -75,7 +80,7 @@ fun PhotoSyncRootScreen(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val showBottomBar = currentRoute != ROUTE_PAIRING
+    val showBottomBar = currentRoute in PhotoSyncDestination.entries.map { it.route }
     val coroutineScope = rememberCoroutineScope()
 
     var isPairing by remember { mutableStateOf(false) }
@@ -131,7 +136,29 @@ fun PhotoSyncRootScreen(
             composable(PhotoSyncDestination.Albums.route) {
                 AlbumsScreen(
                     albums = albums,
+                    onAlbumClick = { albumName ->
+                        navController.navigate("album/${Uri.encode(albumName)}") {
+                            launchSingleTop = true
+                        }
+                    },
                     onToggleAlbumBackup = onToggleAlbumBackup,
+                )
+            }
+            composable(
+                route = ROUTE_ALBUM_DETAIL,
+                arguments = listOf(navArgument("albumName") { type = NavType.StringType }),
+            ) { entry ->
+                val encoded = entry.arguments?.getString("albumName").orEmpty()
+                val albumName = Uri.decode(encoded)
+                val albumSummary = albums.firstOrNull { it.albumName == albumName }
+                val albumItems = homeState.mediaItems.filter { it.albumName == albumName }
+                AlbumDetailScreen(
+                    albumName = albumName,
+                    items = albumItems,
+                    backupEnabled = albumSummary?.backupEnabled ?: true,
+                    onBackClick = { navController.popBackStack() },
+                    onToggleBackup = { enabled -> onToggleAlbumBackup(albumName, enabled) },
+                    onPhotoClick = {},
                 )
             }
             composable(PhotoSyncDestination.Sync.route) {

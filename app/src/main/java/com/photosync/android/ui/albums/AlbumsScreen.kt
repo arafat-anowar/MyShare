@@ -1,6 +1,7 @@
 package com.photosync.android.ui.albums
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ fun buildAlbumSummaries(
 @Composable
 fun AlbumsScreen(
     albums: List<AlbumSummaryItem>,
+    onAlbumClick: (String) -> Unit = {},
     onToggleAlbumBackup: (albumName: String, enabled: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -106,6 +108,7 @@ fun AlbumsScreen(
                 items(albums, key = { it.albumName }) { album ->
                     AlbumGridCard(
                         album = album,
+                        onOpenAlbum = { onAlbumClick(album.albumName) },
                         onToggleBackup = { enabled ->
                             onToggleAlbumBackup(album.albumName, enabled)
                         },
@@ -119,10 +122,13 @@ fun AlbumsScreen(
 @Composable
 private fun AlbumGridCard(
     album: AlbumSummaryItem,
+    onOpenAlbum: () -> Unit,
     onToggleBackup: (Boolean) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenAlbum),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
