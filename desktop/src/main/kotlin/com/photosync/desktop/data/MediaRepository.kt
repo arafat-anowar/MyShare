@@ -16,6 +16,13 @@ data class LibraryMediaItem(
 
     val effectiveTimestampMillis: Long
         get() = record.takenAtMillis ?: record.modifiedAtMillis
+
+    fun resolvedAlbumName(fallback: String = DEFAULT_ALBUM_NAME): String =
+        albumName?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
+
+    companion object {
+        const val DEFAULT_ALBUM_NAME = "Other"
+    }
 }
 
 /**

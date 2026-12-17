@@ -50,12 +50,12 @@ data class AlbumSummary(
 )
 
 object AlbumGrouping {
-    const val DEFAULT_ALBUM_NAME = "Other"
+    const val DEFAULT_ALBUM_NAME = LibraryMediaItem.DEFAULT_ALBUM_NAME
 
     fun groupByAlbum(items: List<LibraryMediaItem>): List<AlbumSummary> {
         if (items.isEmpty()) return emptyList()
         return items
-            .groupBy { item -> item.albumName?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_ALBUM_NAME }
+            .groupBy { item -> item.resolvedAlbumName(DEFAULT_ALBUM_NAME) }
             .entries
             .map { (name, groupItems) ->
                 val sorted = groupItems.sortedByDescending { it.effectiveTimestampMillis }
