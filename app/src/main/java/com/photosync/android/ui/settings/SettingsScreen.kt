@@ -22,6 +22,9 @@ import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -30,7 +33,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +65,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val syncColors = LocalSyncStatusColors.current
+    var showUnpairConfirm by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -95,7 +104,7 @@ fun SettingsScreen(
                 },
                 titleColor = if (state.isPaired) syncColors.failed else MaterialTheme.colorScheme.onSurfaceVariant,
                 enabled = state.isPaired,
-                onClick = onUnpairClick,
+                onClick = { showUnpairConfirm = true },
             )
         }
 
@@ -181,6 +190,52 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    if (showUnpairConfirm) {
+        AlertDialog(
+            onDismissRequest = { showUnpairConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Unpair ${state.pairedPcName ?: "PC"}?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes the stored device key from your phone. Photos already backed up on your PC will not be deleted.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnpairConfirm = false
+                        onUnpairClick()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = syncColors.failed,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Unpair")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showUnpairConfirm = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 

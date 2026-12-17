@@ -32,6 +32,7 @@ data class EncryptedPayload(
 interface CredentialCipher {
     fun encrypt(plaintext: ByteArray): EncryptedPayload
     fun decrypt(payload: EncryptedPayload): ByteArray
+    fun deleteKey() = Unit
 }
 
 interface KeyValueStorage {
@@ -76,6 +77,15 @@ class AndroidKeystoreCipher(
         val spec = GCMParameterSpec(GCM_TAG_LENGTH_BITS, payload.iv)
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), spec)
         return cipher.doFinal(payload.ciphertext)
+    }
+
+    override fun deleteKey() {
+        runCatching {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (keyStore.containsAlias(keyAlias)) {
+                keyStore.deleteEntry(keyAlias)
+            }
+        }
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -161,6 +171,7 @@ class DeviceCredentialStore(
 
     fun clear() {
         storage.remove(KEY_CREDENTIALS_BLOB)
+        cipher.deleteKey()
     }
 
     companion object {

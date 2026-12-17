@@ -21,8 +21,11 @@ class InMemoryStorage : KeyValueStorage {
 class JvmAesGcmCipher : CredentialCipher {
     private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val random = SecureRandom()
+    var keyDeleted: Boolean = false
+        private set
 
     override fun encrypt(plaintext: ByteArray): EncryptedPayload {
+        keyDeleted = false
         val iv = ByteArray(12).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
@@ -33,6 +36,10 @@ class JvmAesGcmCipher : CredentialCipher {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, payload.iv))
         return cipher.doFinal(payload.ciphertext)
+    }
+
+    override fun deleteKey() {
+        keyDeleted = true
     }
 }
 

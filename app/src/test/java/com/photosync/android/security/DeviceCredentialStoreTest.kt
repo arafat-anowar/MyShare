@@ -9,7 +9,13 @@ class DeviceCredentialStoreTest {
     @Test
     fun `encrypts device key at rest and round-trips credentials`() {
         val storage = InMemoryStorage()
-        val store = createTestCredentialStore(storage)
+        val cipher = JvmAesGcmCipher()
+        val store = DeviceCredentialStore(
+            storage = storage,
+            cipher = cipher,
+            encodeBase64 = { java.util.Base64.getEncoder().encodeToString(it) },
+            decodeBase64 = { java.util.Base64.getDecoder().decode(it) },
+        )
         val creds = PairedPcCredentials(
             deviceId = "android-123",
             deviceKey = "super-secret-device-key",
@@ -30,5 +36,6 @@ class DeviceCredentialStoreTest {
 
         store.clear()
         assertNull(store.load())
+        org.junit.Assert.assertTrue(cipher.keyDeleted)
     }
 }
