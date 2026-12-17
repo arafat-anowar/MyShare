@@ -2,6 +2,16 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [0.3] - 2026-12-17
+
+### Added
+- Desktop domain models (`PairedDevice`, `MediaItemRecord`, `SyncSessionRecord`) and JSON-persisted `PairedDeviceStore` under `%LOCALAPPDATA%\PhotoSync\paired-devices.json`.
+- Embedded Ktor Netty HTTPS server (`PhotoSyncServer`) on port `8443` with persistent self-signed X.509 certificate (`TlsCertificateManager` in `%LOCALAPPDATA%\PhotoSync\security\`) and SHA-256 fingerprint pinning compatibility.
+- Pairing QR flow (`PairingManager`, `QrCodeGenerator`, `DevicesScreen`) generating single-use 2-minute tokens (`{ip, port, certFingerprint, pairingToken}`), live expiry countdown, and manual IP/fingerprint fallback display.
+- `POST /pair` endpoint with `"Allow this phone?"` confirmation dialog on PC, issuing `dk_*` device keys and persisting paired phones.
+- `GET /ping` endpoint and constant-time `X-Device-Key` authentication (`requireAuthorizedDevice`) across protected endpoints, updating live phone connection status in the toolbar.
+- JmDNS mDNS advertising (`MdnsAdvertiser`) registering `_photosync._tcp.local.` with the PC server name for automatic IP rediscovery by Android.
+
 ## [0.2] - 2026-12-17
 
 ### Added
