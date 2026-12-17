@@ -25,10 +25,21 @@
 ## 3. Open Bugs
 | ID | Found in | Severity | Problem | Status |
 |---|---|---|---|---|
-| MOB-002 | v0.9 | Medium | Android Lint reports MissingPermission on NotificationManagerCompat.notify because POST_NOTIFICATIONS check is wrapped in a helper method | In Progress |
 
 ## 4. Fixed Bugs
 Newest first. Copy this template for each fix.
+
+### MOB-002: Android Lint MissingPermission on notification post
+- Found in version: v0.9
+- Fixed in version: v0.10
+- Date fixed: 2026-12-17
+- Severity: Medium
+- Steps to reproduce: Run `.\gradlew.bat :app:lintDebug`.
+- Root cause: `SyncNotificationManager.notifyResult` checked `POST_NOTIFICATIONS` inside a separate private helper method (`hasPostNotificationPermission()`), which Android Lint's permission flow analyzer did not inline.
+- What was fixed: Inlined `ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)` guard directly in `SyncNotificationManager.notifyResult`.
+- Files changed: `SyncNotificationManager.kt`, `fix-mobile.md`
+- Commit: fix: MOB-002 satisfy explicit POST_NOTIFICATIONS lint check
+- Verified on: `:app:lintDebug`, `:app:assembleRelease`, and `:app:testDebugUnitTest` (0 lint errors, 62 tests passed)
 
 ### MOB-001: BackupEngine capped first sync at 500 items
 - Found in version: v0.9

@@ -71,7 +71,14 @@ class SyncNotificationManager(
 
     fun notifyResult(uploadedCount: Int, failedCount: Int) {
         if (uploadedCount <= 0 && failedCount <= 0) return
-        if (!hasPostNotificationPermission()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         ensureChannel()
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -86,16 +93,6 @@ class SyncNotificationManager(
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_SUMMARY, notification)
         }
     }
-
-    private fun hasPostNotificationPermission(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
 
     private fun openAppPendingIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
