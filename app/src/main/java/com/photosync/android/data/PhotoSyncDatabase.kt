@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomAlbumEntity::class,
         CustomAlbumMediaCrossRef::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -87,6 +87,19 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN latitude REAL")
+                db.execSQL("ALTER TABLE sync_media ADD COLUMN longitude REAL")
+                db.execSQL(
+                    "ALTER TABLE sync_media ADD COLUMN locationIndexed INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_sync_media_latitude_longitude ON sync_media(latitude, longitude)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -101,6 +114,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     MIGRATION_2_3,
                     MIGRATION_3_4,
                     MIGRATION_4_5,
+                    MIGRATION_5_6,
                 ).build().also { db ->
                     instance = db
                 }

@@ -28,6 +28,9 @@ interface SyncMediaDao {
     @Query("SELECT * FROM sync_media WHERE isHidden = 1 AND trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
     fun observeHidden(): Flow<List<SyncMediaEntity>>
 
+    @Query("SELECT * FROM sync_media WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND trashedAtMillis IS NULL AND isHidden = 0 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    fun observeLocatedMedia(): Flow<List<SyncMediaEntity>>
+
     @Query("SELECT * FROM sync_media WHERE trashedAtMillis IS NOT NULL ORDER BY trashedAtMillis DESC, mediaStoreId DESC")
     fun observeTrash(): Flow<List<SyncMediaEntity>>
 
@@ -201,6 +204,34 @@ interface SyncMediaDao {
     suspend fun setHidden(
         mediaStoreIds: List<Long>,
         isHidden: Boolean,
+        updatedAtMillis: Long,
+    )
+
+    @Query(
+        """
+        SELECT * FROM sync_media
+        WHERE locationIndexed = 0 AND trashedAtMillis IS NULL
+        ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getUnindexedLocationItems(limit: Int = 150): List<SyncMediaEntity>
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET latitude = :latitude,
+            longitude = :longitude,
+            locationIndexed = :locationIndexed,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun updateLocation(
+        mediaStoreId: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationIndexed: Boolean,
         updatedAtMillis: Long,
     )
 

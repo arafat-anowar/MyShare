@@ -28,6 +28,13 @@ internal class FakeSyncMediaDao : SyncMediaDao {
     override fun observeHidden(): Flow<List<SyncMediaEntity>> =
         flow.map { list -> list.filter { it.isHidden && it.trashedAtMillis == null } }
 
+    override fun observeLocatedMedia(): Flow<List<SyncMediaEntity>> =
+        flow.map { list ->
+            list.filter {
+                it.latitude != null && it.longitude != null && it.trashedAtMillis == null && !it.isHidden
+            }
+        }
+
     override fun observeTrash(): Flow<List<SyncMediaEntity>> =
         flow.map { list ->
             list.filter { it.trashedAtMillis != null }
@@ -204,6 +211,29 @@ internal class FakeSyncMediaDao : SyncMediaDao {
             }
         }
         publish()
+    }
+
+    override suspend fun getUnindexedLocationItems(limit: Int): List<SyncMediaEntity> =
+        flow.value
+            .filter { !it.locationIndexed && it.trashedAtMillis == null }
+            .take(limit)
+
+    override suspend fun updateLocation(
+        mediaStoreId: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationIndexed: Boolean,
+        updatedAtMillis: Long,
+    ) {
+        rows[mediaStoreId]?.let { current ->
+            rows[mediaStoreId] = current.copy(
+                latitude = latitude,
+                longitude = longitude,
+                locationIndexed = locationIndexed,
+                updatedAtMillis = updatedAtMillis,
+            )
+            publish()
+        }
     }
 
     override suspend fun deleteByIds(mediaStoreIds: List<Long>) {

@@ -17,6 +17,8 @@ class SyncRepository(
 
     fun observeHidden(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeHidden()
 
+    fun observeLocatedMedia(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeLocatedMedia()
+
     fun observeTrash(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeTrash()
 
     fun observeSummaryCounts(): Flow<SyncSummaryCounts> = syncMediaDao.observeSummaryCounts()
@@ -145,6 +147,24 @@ class SyncRepository(
     suspend fun deleteLocallyForever(mediaIds: Set<Long>) {
         if (mediaIds.isEmpty()) return
         syncMediaDao.deleteByIds(mediaIds.toList())
+    }
+
+    suspend fun getUnindexedLocationItems(limit: Int = 150): List<SyncMediaEntity> =
+        syncMediaDao.getUnindexedLocationItems(limit)
+
+    suspend fun saveLocationResult(
+        mediaStoreId: Long,
+        latitude: Double?,
+        longitude: Double?,
+        locationIndexed: Boolean,
+    ) {
+        syncMediaDao.updateLocation(
+            mediaStoreId = mediaStoreId,
+            latitude = latitude,
+            longitude = longitude,
+            locationIndexed = locationIndexed,
+            updatedAtMillis = clockMillis(),
+        )
     }
 
     suspend fun purgeExpiredTrash(): Int =

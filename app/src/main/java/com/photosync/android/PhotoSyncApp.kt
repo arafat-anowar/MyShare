@@ -4,6 +4,7 @@ import android.app.Application
 import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
+import com.photosync.android.media.GpsCoordinateExtractor
 import com.photosync.android.media.MediaRestoreManager
 import com.photosync.android.media.MediaStoreScanner
 import com.photosync.android.network.MdnsDiscoveryManager
@@ -96,6 +97,9 @@ class PhotoSyncApp : Application() {
             preferencesStore = preferencesStore,
             uploadClient = uploadClient,
             resumableUploader = resumableUploader,
+            locationExtractor = { entity ->
+                GpsCoordinateExtractor.extractFromMedia(this, mediaStoreScanner, entity)
+            },
         )
     }
 

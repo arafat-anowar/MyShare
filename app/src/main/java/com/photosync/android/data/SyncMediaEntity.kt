@@ -14,6 +14,7 @@ import com.photosync.android.media.LocalMediaItem
         Index(value = ["syncStatus"]),
         Index(value = ["albumName"]),
         Index(value = ["sha256"]),
+        Index(value = ["latitude", "longitude"]),
     ],
 )
 data class SyncMediaEntity(
@@ -39,6 +40,9 @@ data class SyncMediaEntity(
     val isFavorite: Boolean = false,
     val trashedAtMillis: Long? = null,
     val isHidden: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationIndexed: Boolean = false,
     val updatedAtMillis: Long = System.currentTimeMillis(),
 ) {
     companion object {

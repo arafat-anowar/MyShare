@@ -101,7 +101,7 @@ open class MediaStoreScanner(
             .getOrNull()
     }
 
-    private fun hasMediaLocationPermission(): Boolean =
+    open fun hasMediaLocationPermission(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContextCompat.checkSelfPermission(
                 context,

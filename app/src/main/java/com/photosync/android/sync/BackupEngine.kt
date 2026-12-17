@@ -2,6 +2,7 @@ package com.photosync.android.sync
 
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncRepository
+import com.photosync.android.media.GpsExtractionOutcome
 import com.photosync.android.media.LocalMediaItem
 import com.photosync.android.network.UploadClient
 import com.photosync.android.pairing.PairingRepository
@@ -42,6 +43,7 @@ class BackupEngine(
     private val preferencesStore: SyncPreferencesStore,
     private val uploadClient: UploadClient,
     private val resumableUploader: ResumableUploader,
+    private val locationExtractor: ((SyncMediaEntity) -> GpsExtractionOutcome)? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val syncMutex = Mutex()
@@ -52,8 +54,31 @@ class BackupEngine(
         val prefs = preferencesStore.preferences.value
         val items = mediaScanner(prefs.backupVideos, sinceModifiedSeconds)
         val inserted = syncRepository.ingestDiscoveredMedia(items)
+        indexPendingLocations()
         preferencesStore.markScanCompleted(clockMillis())
         return inserted
+    }
+
+    suspend fun indexPendingLocations(batchLimit: Int = LOCATION_BATCH_SIZE): Int {
+        val extractor = locationExtractor ?: return 0
+        val unindexed = syncRepository.getUnindexedLocationItems(limit = batchLimit)
+        var indexedCount = 0
+        for (entity in unindexed) {
+            coroutineContext.ensureActive()
+            when (val outcome = extractor(entity)) {
+                is GpsExtractionOutcome.Indexed -> {
+                    syncRepository.saveLocationResult(
+                        mediaStoreId = entity.mediaStoreId,
+                        latitude = outcome.latitude,
+                        longitude = outcome.longitude,
+                        locationIndexed = true,
+                    )
+                    indexedCount++
+                }
+                GpsExtractionOutcome.DeferredPermissionRequired -> Unit
+            }
+        }
+        return indexedCount
     }
 
     suspend fun runBackup(
@@ -171,5 +196,6 @@ class BackupEngine(
 
     private companion object {
         const val BATCH_SIZE = 500
+        const val LOCATION_BATCH_SIZE = 150
     }
 }
