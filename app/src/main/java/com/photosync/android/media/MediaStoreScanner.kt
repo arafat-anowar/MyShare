@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
 import java.io.InputStream
 
 /**
- * Reads local media items from Android's MediaStore and opens original-quality streams
+ * Reads local photos and videos from Android's MediaStore and opens original-quality streams
  * preserving EXIF and location metadata when permitted.
  */
 open class MediaStoreScanner(
@@ -22,35 +22,65 @@ open class MediaStoreScanner(
     private val contentResolver: ContentResolver
         get() = context.contentResolver
 
-    open fun queryPhotos(sinceModifiedSeconds: Long? = null): List<LocalMediaItem> {
+    open fun scanMedia(
+        includeVideos: Boolean = true,
+        sinceModifiedSeconds: Long? = null,
+    ): List<LocalMediaItem> {
+        val photos = queryPhotos(sinceModifiedSeconds)
+        val videos = if (includeVideos) queryVideos(sinceModifiedSeconds) else emptyList()
+        return mergeAndSortMedia(photos, videos)
+    }
+
+    open fun queryPhotos(sinceModifiedSeconds: Long? = null): List<LocalMediaItem> =
+        queryMediaTable(
+            tableUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            isVideo = false,
+            sinceModifiedSeconds = sinceModifiedSeconds,
+        )
+
+    open fun queryVideos(sinceModifiedSeconds: Long? = null): List<LocalMediaItem> =
+        queryMediaTable(
+            tableUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            isVideo = true,
+            sinceModifiedSeconds = sinceModifiedSeconds,
+        )
+
+    private fun queryMediaTable(
+        tableUri: Uri,
+        isVideo: Boolean,
+        sinceModifiedSeconds: Long?,
+    ): List<LocalMediaItem> {
         val projection = buildList {
-            add(MediaStore.Images.Media._ID)
-            add(MediaStore.Images.Media.DISPLAY_NAME)
-            add(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
-            add(MediaStore.Images.Media.MIME_TYPE)
-            add(MediaStore.Images.Media.SIZE)
-            add(MediaStore.Images.Media.DATE_TAKEN)
-            add(MediaStore.Images.Media.DATE_MODIFIED)
-            add(MediaStore.Images.Media.WIDTH)
-            add(MediaStore.Images.Media.HEIGHT)
+            add(MediaStore.MediaColumns._ID)
+            add(MediaStore.MediaColumns.DISPLAY_NAME)
+            add(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+            add(MediaStore.MediaColumns.MIME_TYPE)
+            add(MediaStore.MediaColumns.SIZE)
+            add(MediaStore.MediaColumns.DATE_TAKEN)
+            add(MediaStore.MediaColumns.DATE_MODIFIED)
+            add(MediaStore.MediaColumns.WIDTH)
+            add(MediaStore.MediaColumns.HEIGHT)
+            if (isVideo) {
+                add(MediaStore.Video.VideoColumns.DURATION)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                add(MediaStore.Images.Media.RELATIVE_PATH)
+                add(MediaStore.MediaColumns.RELATIVE_PATH)
             }
         }.toTypedArray()
 
         val (selection, selectionArgs) = buildSelection(sinceModifiedSeconds)
-        val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} DESC"
+        val sortOrder = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
         val results = mutableListOf<LocalMediaItem>()
 
         contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            tableUri,
             projection,
             selection,
             selectionArgs,
             sortOrder,
         )?.use { cursor ->
             while (cursor.moveToNext()) {
-                readPhotoRow(cursor)?.let(results::add)
+                readRow(cursor, tableUri, isVideo)?.let(results::add)
             }
         }
         return results
@@ -97,24 +127,32 @@ open class MediaStoreScanner(
         return clauses.joinToString(" AND ") to args.toTypedArray().takeIf { it.isNotEmpty() }
     }
 
-    private fun readPhotoRow(cursor: Cursor): LocalMediaItem? {
-        val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
-        val name = cursor.getStringOrNull(MediaStore.Images.Media.DISPLAY_NAME) ?: "photo_$id.jpg"
-        val bucket = cursor.getStringOrNull(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+    private fun readRow(cursor: Cursor, tableUri: Uri, isVideo: Boolean): LocalMediaItem? {
+        val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
+        val defaultName = if (isVideo) "video_$id.mp4" else "photo_$id.jpg"
+        val defaultMime = if (isVideo) "video/mp4" else "image/jpeg"
+
+        val name = cursor.getStringOrNull(MediaStore.MediaColumns.DISPLAY_NAME) ?: defaultName
+        val bucket = cursor.getStringOrNull(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
         val relativePath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            cursor.getStringOrNull(MediaStore.Images.Media.RELATIVE_PATH)
+            cursor.getStringOrNull(MediaStore.MediaColumns.RELATIVE_PATH)
         } else {
             null
         }
-        val mime = cursor.getStringOrNull(MediaStore.Images.Media.MIME_TYPE) ?: "image/jpeg"
-        val size = cursor.getLongOrZero(MediaStore.Images.Media.SIZE)
+        val mime = cursor.getStringOrNull(MediaStore.MediaColumns.MIME_TYPE) ?: defaultMime
+        val size = cursor.getLongOrZero(MediaStore.MediaColumns.SIZE)
         if (size <= 0L) return null
 
-        val dateTaken = cursor.getLongOrZero(MediaStore.Images.Media.DATE_TAKEN).takeIf { it > 0L }
-        val dateModifiedSeconds = cursor.getLongOrZero(MediaStore.Images.Media.DATE_MODIFIED)
-        val width = cursor.getIntOrZero(MediaStore.Images.Media.WIDTH)
-        val height = cursor.getIntOrZero(MediaStore.Images.Media.HEIGHT)
-        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+        val dateTaken = cursor.getLongOrZero(MediaStore.MediaColumns.DATE_TAKEN).takeIf { it > 0L }
+        val dateModifiedSeconds = cursor.getLongOrZero(MediaStore.MediaColumns.DATE_MODIFIED)
+        val width = cursor.getIntOrZero(MediaStore.MediaColumns.WIDTH)
+        val height = cursor.getIntOrZero(MediaStore.MediaColumns.HEIGHT)
+        val duration = if (isVideo) {
+            cursor.getLongOrZero(MediaStore.Video.VideoColumns.DURATION).takeIf { it > 0L }
+        } else {
+            null
+        }
+        val uri = ContentUris.withAppendedId(tableUri, id)
 
         return LocalMediaItem(
             mediaStoreId = id,
@@ -128,7 +166,8 @@ open class MediaStoreScanner(
             dateModifiedMillis = secondsToMillis(dateModifiedSeconds),
             width = width,
             height = height,
-            isVideo = false,
+            durationMillis = duration,
+            isVideo = isVideo,
         )
     }
 
@@ -160,5 +199,14 @@ open class MediaStoreScanner(
                 ?.takeIf { it.isNotEmpty() }
             return fromPath ?: "Camera"
         }
+
+        fun mergeAndSortMedia(
+            photos: List<LocalMediaItem>,
+            videos: List<LocalMediaItem>,
+        ): List<LocalMediaItem> =
+            (photos + videos).sortedWith(
+                compareByDescending<LocalMediaItem> { it.effectiveTimestampMillis }
+                    .thenByDescending { it.mediaStoreId },
+            )
     }
 }
