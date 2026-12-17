@@ -29,7 +29,7 @@ class MediaObserverWorker(
             }
             val inserted = app.backupEngine.scanLibrary(sinceModifiedSeconds = sinceSeconds)
             if (!prefs.isPaused && (inserted > 0 || app.syncRepository.getQueuedItems(limit = 1).isNotEmpty())) {
-                SyncScheduler.enqueueSync(applicationContext, fullScan = false)
+                SyncScheduler.enqueueSync(applicationContext, prefs = prefs, fullScan = false)
             }
         }
 

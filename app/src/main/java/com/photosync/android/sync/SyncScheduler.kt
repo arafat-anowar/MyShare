@@ -27,14 +27,17 @@ object SyncScheduler {
     const val TAG_MEDIA_OBSERVER = "photosync_media_observer"
     const val TAG_PERIODIC_SCAN = "photosync_periodic_scan"
 
-    fun buildSyncConstraints(): Constraints =
+    fun buildSyncConstraints(prefs: SyncPreferences = SyncPreferences()): Constraints =
         Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiredNetworkType(
+                if (prefs.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
+            )
             .build()
 
     fun buildSyncRequest(
         fullScan: Boolean = false,
-        constraints: Constraints = buildSyncConstraints(),
+        prefs: SyncPreferences = SyncPreferences(),
+        constraints: Constraints = buildSyncConstraints(prefs),
     ): OneTimeWorkRequest =
         OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
@@ -69,14 +72,16 @@ object SyncScheduler {
 
     fun enqueueSync(
         context: Context,
+        prefs: SyncPreferences = SyncPreferences(),
         fullScan: Boolean = false,
         replaceExisting: Boolean = false,
     ) {
+        if (prefs.isPaused) return
         val policy = if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_WORK_SYNC,
             policy,
-            buildSyncRequest(fullScan = fullScan),
+            buildSyncRequest(fullScan = fullScan, prefs = prefs),
         )
     }
 

@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
                         SyncScheduler.scheduleMediaContentObserver(this@MainActivity)
                         SyncScheduler.schedulePeriodicScan(this@MainActivity)
                         if (!storedPrefs.isPaused && !storedPrefs.firstBackupCompleted) {
-                            SyncScheduler.enqueueSync(this@MainActivity, fullScan = true)
+                            SyncScheduler.enqueueSync(this@MainActivity, prefs = storedPrefs, fullScan = true)
                         }
                     }
                 } else {
@@ -145,7 +145,16 @@ class MainActivity : ComponentActivity() {
                     onOpenAppSettingsClick = {
                         MediaPermissions.openAppSettings(this@MainActivity)
                     },
-                    onWifiOnlyChange = preferencesStore::setWifiOnly,
+                    onWifiOnlyChange = { enabled ->
+                        preferencesStore.setWifiOnly(enabled)
+                        if (credentials != null && !preferencesStore.preferences.value.isPaused) {
+                            SyncScheduler.enqueueSync(
+                                this@MainActivity,
+                                prefs = preferencesStore.preferences.value,
+                                replaceExisting = true,
+                            )
+                        }
+                    },
                     onChargingOnlyChange = preferencesStore::setChargingOnly,
                     onBackupVideosChange = preferencesStore::setBackupVideos,
                     onThemeModeChange = preferencesStore::setThemeMode,

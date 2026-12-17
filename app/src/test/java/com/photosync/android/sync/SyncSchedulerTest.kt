@@ -11,13 +11,22 @@ import org.junit.Test
 class SyncSchedulerTest {
 
     @Test
-    fun `buildSyncRequest sets network constraint, exponential backoff, input data, and tag`() {
-        val request = SyncScheduler.buildSyncRequest(fullScan = true)
-        assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
-        assertEquals(BackoffPolicy.EXPONENTIAL, request.workSpec.backoffPolicy)
-        assertEquals(30_000L, request.workSpec.backoffDelayDuration)
-        assertTrue(request.workSpec.input.getBoolean(SyncWorker.KEY_FULL_SCAN, false))
-        assertTrue(SyncScheduler.TAG_SYNC in request.tags)
+    fun `buildSyncRequest enforces unmetered network when wifiOnly is true`() {
+        val wifiRequest = SyncScheduler.buildSyncRequest(
+            fullScan = true,
+            prefs = SyncPreferences(wifiOnly = true),
+        )
+        assertEquals(NetworkType.UNMETERED, wifiRequest.workSpec.constraints.requiredNetworkType)
+        assertEquals(BackoffPolicy.EXPONENTIAL, wifiRequest.workSpec.backoffPolicy)
+        assertEquals(30_000L, wifiRequest.workSpec.backoffDelayDuration)
+        assertTrue(wifiRequest.workSpec.input.getBoolean(SyncWorker.KEY_FULL_SCAN, false))
+        assertTrue(SyncScheduler.TAG_SYNC in wifiRequest.tags)
+
+        val anyNetRequest = SyncScheduler.buildSyncRequest(
+            fullScan = false,
+            prefs = SyncPreferences(wifiOnly = false),
+        )
+        assertEquals(NetworkType.CONNECTED, anyNetRequest.workSpec.constraints.requiredNetworkType)
     }
 
     @Test

@@ -30,7 +30,7 @@ class PeriodicScanWorker(
         SyncScheduler.scheduleMediaContentObserver(applicationContext, replaceExisting = false)
 
         if (!prefs.isPaused && app.syncRepository.getQueuedItems(limit = 1).isNotEmpty()) {
-            SyncScheduler.enqueueSync(applicationContext, fullScan = false)
+            SyncScheduler.enqueueSync(applicationContext, prefs = prefs, fullScan = false)
         }
         return Result.success()
     }
