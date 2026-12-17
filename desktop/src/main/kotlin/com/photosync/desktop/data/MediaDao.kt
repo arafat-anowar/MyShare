@@ -26,14 +26,23 @@ interface MediaDao {
     @Query("SELECT * FROM media_items WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<MediaEntity>
 
-    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL AND isPrivate = 0 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
     suspend fun listAll(): List<MediaEntity>
 
-    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL AND isPrivate = 0 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
     fun observeAll(): Flow<List<MediaEntity>>
+
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL AND isPrivate = 1 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
+    fun observePrivate(): Flow<List<MediaEntity>>
+
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL AND isPrivate = 1 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
+    suspend fun listPrivate(): List<MediaEntity>
 
     @Query("SELECT COUNT(*) FROM media_items WHERE trashedAtMillis IS NULL")
     suspend fun count(): Int
+
+    @Query("UPDATE media_items SET isPrivate = :isPrivate WHERE id IN (:ids)")
+    suspend fun setPrivateBatch(ids: List<String>, isPrivate: Boolean)
 
     @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NOT NULL ORDER BY trashedAtMillis DESC")
     fun observeTrashed(): Flow<List<MediaEntity>>

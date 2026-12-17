@@ -13,6 +13,7 @@ data class LibraryMediaItem(
     val record: MediaItemRecord,
     val albumName: String? = null,
     val isFavorite: Boolean = false,
+    val isPrivate: Boolean = false,
 ) {
     val isVideo: Boolean
         get() = record.mimeType.startsWith("video/", ignoreCase = true)
@@ -152,8 +153,27 @@ class MediaRepository(
     }
 
     suspend fun saveMedia(record: MediaItemRecord, albumName: String? = null) {
-        val existingFavorite = mediaDao.findById(record.id)?.isFavorite == true
-        mediaDao.upsert(record.toEntity(albumName = albumName, isFavorite = existingFavorite))
+        val existing = mediaDao.findById(record.id)
+        mediaDao.upsert(
+            record.toEntity(
+                albumName = albumName,
+                isFavorite = existing?.isFavorite == true,
+                isPrivate = existing?.isPrivate == true,
+            ),
+        )
+    }
+
+    fun observePrivateMedia(): Flow<List<LibraryMediaItem>> =
+        mediaDao.observePrivate().map { entities -> entities.map { it.toLibraryItem() } }
+
+    suspend fun listPrivateMedia(): List<LibraryMediaItem> =
+        mediaDao.listPrivate().map { it.toLibraryItem() }
+
+    suspend fun setPrivateBatch(ids: List<String>, isPrivate: Boolean) {
+        if (ids.isEmpty()) return
+        for (chunk in ids.distinct().chunked(500)) {
+            mediaDao.setPrivateBatch(chunk, isPrivate)
+        }
     }
 
     fun observeTrashedMedia(): Flow<List<TrashedMediaItem>> =
@@ -209,6 +229,7 @@ class MediaRepository(
         record = toRecord(),
         albumName = albumName,
         isFavorite = isFavorite,
+        isPrivate = isPrivate,
     )
 
     suspend fun findExistingBySha256(sha256: String): MediaItemRecord? {
