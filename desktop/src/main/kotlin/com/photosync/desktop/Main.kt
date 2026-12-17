@@ -55,6 +55,7 @@ import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreenShell
 import com.photosync.desktop.ui.screens.PhoneConnectionStatus
 import com.photosync.desktop.ui.screens.PhotoGridSelection
+import com.photosync.desktop.ui.screens.PhotoInfoPanel
 import com.photosync.desktop.ui.screens.PhotosHomeScreen
 import com.photosync.desktop.ui.screens.PhotosScreenState
 import com.photosync.desktop.ui.screens.SelectionState
@@ -319,6 +320,13 @@ fun PhotoSyncDesktopShell(
                         DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
                     },
                     onClose = { onViewerStateChange(null) },
+                    infoPanelContent = { item ->
+                        PhotoInfoPanel(
+                            item = item,
+                            onShowInFolder = { DesktopMediaLauncher.showInExplorer(it.record.storedFilePath) },
+                            onClosePanel = { onViewerStateChange(activeViewer.toggleInfo()) },
+                        )
+                    },
                 )
             }
 

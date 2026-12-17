@@ -54,7 +54,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "PhotoSync"
-            packageVersion = "0.4.0"
+            packageVersion = "0.7.0"
             description = "PhotoSync Windows Desktop Backup Server and Gallery"
 
             windows {
