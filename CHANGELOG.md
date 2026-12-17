@@ -2,6 +2,17 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [0.3] - 2026-12-17
+
+### Added
+- CameraX + ML Kit QR scanner pairing screen with 3-step guide and QR payload validation (`feat: add QR scanner`).
+- SHA-256 certificate pinning (`PinnedX509TrustManager`, `PinnedHttpClientFactory`) and `MockPhotoSyncServer` + CLI runner (`:shared:runMockServer`) implementing the V1 API table (`feat: add certificate pinning`).
+- Android Keystore AES-256-GCM encrypted `deviceKey` storage (`DeviceCredentialStore`) and `POST /pair` repository (`feat: store device key securely`).
+- `NsdManager` mDNS discovery for `_photosync._tcp.` and Android 17 `ACCESS_LOCAL_NETWORK` permission handling (`feat: add mDNS discovery`).
+- Manual IP connection fallback dialog (`ManualConnectDialog`, `ManualConnectionValidator`) for pairing and endpoint reconnection (`feat: add manual IP connection`).
+- Unpair confirmation dialog and Keystore key cleanup (`feat: add unpair`).
+- Live `ConnectionMonitor` (`GET /ping` + mDNS fallback) wired into `HomeScreen`, `PcStatusChip`, and `Sync` tab (`ui: show connection status`).
+
 ## [0.2] - 2026-12-17
 
 ### Added
