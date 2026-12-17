@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
 import com.photosync.desktop.storage.DesktopMediaLauncher
 import com.photosync.desktop.storage.DesktopSettingsStore
+import com.photosync.desktop.storage.DesktopSharingManager
 import com.photosync.desktop.storage.StorageUsageMonitor
 import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadOutcomeEvent
@@ -188,6 +190,7 @@ fun PhotoSyncDesktopShell(
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
     var selectionState by remember { mutableStateOf(SelectionState()) }
     var autoStartMessage by remember { mutableStateOf<String?>(null) }
+    var sharingMessage by remember { mutableStateOf<String?>(null) }
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
@@ -218,6 +221,21 @@ fun PhotoSyncDesktopShell(
     val emptyTrashAction: () -> Unit = {
         appScope.launch(Dispatchers.IO) {
             safeTrashManager.emptyTrash()
+        }
+    }
+    val copyMediaItems: (List<LibraryMediaItem>) -> Unit = { items ->
+        appScope.launch(Dispatchers.IO) {
+            val outcome = DesktopSharingManager.copyToClipboard(items)
+            sharingMessage = outcome.message
+        }
+    }
+    val exportMediaItems: (List<LibraryMediaItem>) -> Unit = { items ->
+        appScope.launch(Dispatchers.IO) {
+            val dest = DesktopSettingsStore.pickFolderDialog(desktopSettings.backupFolder)
+            if (dest != null) {
+                val outcome = DesktopSharingManager.exportToFolder(items, dest)
+                sharingMessage = outcome.message
+            }
         }
     }
     val toggleFavorite: (LibraryMediaItem) -> Unit = { item ->
@@ -410,6 +428,8 @@ fun PhotoSyncDesktopShell(
                                     customAlbums = customAlbums,
                                     onAddSelectionToAlbum = addSelectionToAlbum,
                                     onCreateAlbumWithSelection = createAlbumWithSelection,
+                                    onCopySelection = copyMediaItems,
+                                    onExportSelection = exportMediaItems,
                                     onMoveSelectionToTrash = moveToTrash,
                                     onSearchFilterChange = { photosState = photosState.copy(searchFilter = it) },
                                     onToggleFiltersExpanded = {
@@ -453,6 +473,8 @@ fun PhotoSyncDesktopShell(
                                 onAddSelectionToAlbum = addSelectionToAlbum,
                                 onCreateAlbumWithSelection = createAlbumWithSelection,
                                 onRemoveSelectionFromAlbum = removeSelectionFromAlbum,
+                                onCopySelection = copyMediaItems,
+                                onExportSelection = exportMediaItems,
                                 onMoveSelectionToTrash = moveToTrash,
                             )
                             DesktopDestination.TRASH -> TrashScreen(
@@ -529,6 +551,8 @@ fun PhotoSyncDesktopShell(
                         onNext = { onViewerStateChange(liveViewer.next()) },
                         onToggleInfo = { onViewerStateChange(liveViewer.toggleInfo()) },
                         onToggleFavorite = toggleFavorite,
+                        onCopyItem = { item -> copyMediaItems(listOf(item)) },
+                        onExportItem = { item -> exportMediaItems(listOf(item)) },
                         onMoveToTrash = { item -> moveToTrash(setOf(item.record.id)) },
                         onOpenExternally = { item ->
                             DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
@@ -545,6 +569,30 @@ fun PhotoSyncDesktopShell(
                             )
                         },
                     )
+                }
+            }
+
+            sharingMessage?.let { statusText ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        modifier = Modifier
+                            .align(androidx.compose.ui.Alignment.BottomEnd)
+                            .padding(24.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        tonalElevation = 4.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(text = statusText, style = MaterialTheme.typography.bodySmall)
+                            androidx.compose.material3.TextButton(onClick = { sharingMessage = null }) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
                 }
             }
 

@@ -87,6 +87,8 @@ fun DesktopPhotoViewer(
     onNext: () -> Unit,
     onToggleInfo: () -> Unit,
     onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
+    onCopyItem: ((LibraryMediaItem) -> Unit)? = null,
+    onExportItem: ((LibraryMediaItem) -> Unit)? = null,
     onMoveToTrash: ((LibraryMediaItem) -> Unit)? = null,
     onOpenExternally: (LibraryMediaItem) -> Unit,
     onShowInFolder: (LibraryMediaItem) -> Unit,
@@ -166,6 +168,16 @@ fun DesktopPhotoViewer(
                                     text = if (item.isFavorite) "Favorited" else "Favorite",
                                     color = Color(0xFFE8EDF4),
                                 )
+                            }
+                        }
+                        if (onCopyItem != null) {
+                            TextButton(onClick = { onCopyItem(item) }) {
+                                Text("Copy", color = Color(0xFFE8EDF4))
+                            }
+                        }
+                        if (onExportItem != null) {
+                            TextButton(onClick = { onExportItem(item) }) {
+                                Text("Export", color = Color(0xFFE8EDF4))
                             }
                         }
                         if (onMoveToTrash != null) {

@@ -94,6 +94,8 @@ fun PhotosHomeScreen(
     customAlbums: List<CustomAlbumRecord> = emptyList(),
     onAddSelectionToAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
     onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
+    onCopySelection: ((List<LibraryMediaItem>) -> Unit)? = null,
+    onExportSelection: ((List<LibraryMediaItem>) -> Unit)? = null,
     onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     onSearchFilterChange: (MediaSearchFilter) -> Unit,
     onToggleFiltersExpanded: () -> Unit = {},
@@ -180,6 +182,8 @@ fun PhotosHomeScreen(
                 customAlbums = customAlbums,
                 onAddSelectionToAlbum = onAddSelectionToAlbum,
                 onCreateAlbumWithSelection = onCreateAlbumWithSelection,
+                onCopySelection = onCopySelection,
+                onExportSelection = onExportSelection,
                 onMoveSelectionToTrash = onMoveSelectionToTrash,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )

@@ -129,6 +129,8 @@ fun DesktopPhotoGrid(
     onAddSelectionToAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
     onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
     onRemoveSelectionFromAlbum: ((Set<String>) -> Unit)? = null,
+    onCopySelection: ((List<LibraryMediaItem>) -> Unit)? = null,
+    onExportSelection: ((List<LibraryMediaItem>) -> Unit)? = null,
     onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -218,6 +220,12 @@ fun DesktopPhotoGrid(
                     onRemoveFromAlbum = onRemoveSelectionFromAlbum?.let { callback ->
                         { callback(selectionState.selectedIds) }
                     },
+                    onCopy = onCopySelection?.let { callback ->
+                        { callback(selectedItems) }
+                    },
+                    onExport = onExportSelection?.let { callback ->
+                        { callback(selectedItems) }
+                    },
                     onMoveToTrash = onMoveSelectionToTrash?.let { callback ->
                         { callback(selectionState.selectedIds) }
                     },
@@ -288,6 +296,12 @@ fun DesktopPhotoGrid(
                             onRemoveFromAlbum = onRemoveSelectionFromAlbum?.let { callback ->
                                 { callback(setOf(item.record.id)) }
                             },
+                            onCopy = onCopySelection?.let { callback ->
+                                { callback(listOf(item)) }
+                            },
+                            onExport = onExportSelection?.let { callback ->
+                                { callback(listOf(item)) }
+                            },
                             onMoveToTrash = onMoveSelectionToTrash?.let { callback ->
                                 { callback(setOf(item.record.id)) }
                             },
@@ -308,6 +322,8 @@ private fun SelectionActionBar(
     onAddToAlbum: ((String) -> Unit)? = null,
     onCreateAlbum: ((String) -> Unit)? = null,
     onRemoveFromAlbum: (() -> Unit)? = null,
+    onCopy: (() -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
     onMoveToTrash: (() -> Unit)? = null,
     onClear: () -> Unit,
 ) {
@@ -373,6 +389,16 @@ private fun SelectionActionBar(
                         Text("Remove from album")
                     }
                 }
+                if (onCopy != null) {
+                    TextButton(onClick = onCopy) {
+                        Text("Copy")
+                    }
+                }
+                if (onExport != null) {
+                    TextButton(onClick = onExport) {
+                        Text("Export...")
+                    }
+                }
                 if (onMoveToTrash != null) {
                     TextButton(onClick = onMoveToTrash) {
                         Text("Move to Trash", color = MaterialTheme.colorScheme.error)
@@ -431,6 +457,8 @@ fun PhotoGridThumbnailTile(
     customAlbums: List<CustomAlbumRecord> = emptyList(),
     onAddToAlbum: ((String) -> Unit)? = null,
     onRemoveFromAlbum: (() -> Unit)? = null,
+    onCopy: (() -> Unit)? = null,
+    onExport: (() -> Unit)? = null,
     onMoveToTrash: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -592,6 +620,24 @@ fun PhotoGridThumbnailTile(
                     onClick = {
                         menuExpanded = false
                         onRemoveFromAlbum()
+                    },
+                )
+            }
+            if (onCopy != null) {
+                DropdownMenuItem(
+                    text = { Text("Copy") },
+                    onClick = {
+                        menuExpanded = false
+                        onCopy()
+                    },
+                )
+            }
+            if (onExport != null) {
+                DropdownMenuItem(
+                    text = { Text("Export...") },
+                    onClick = {
+                        menuExpanded = false
+                        onExport()
                     },
                 )
             }

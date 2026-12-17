@@ -161,6 +161,8 @@ fun AlbumsScreen(
     onAddSelectionToAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
     onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
     onRemoveSelectionFromAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
+    onCopySelection: ((List<LibraryMediaItem>) -> Unit)? = null,
+    onExportSelection: ((List<LibraryMediaItem>) -> Unit)? = null,
     onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -273,6 +275,8 @@ fun AlbumsScreen(
                     } else {
                         null
                     },
+                    onCopySelection = onCopySelection,
+                    onExportSelection = onExportSelection,
                     onMoveSelectionToTrash = onMoveSelectionToTrash?.let { callback ->
                         { ids ->
                             callback(ids)
