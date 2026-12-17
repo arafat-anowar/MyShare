@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.photosync.desktop.server.PhotoSyncServer
 import com.photosync.desktop.ui.components.DesktopDestination
 import com.photosync.desktop.ui.components.DesktopSidebar
 import com.photosync.desktop.ui.components.SidebarLayoutMetrics
@@ -57,10 +59,16 @@ fun main() = application {
 @Composable
 fun PhotoSyncDesktopShell() {
     val preferencesStore = remember { ThemePreferencesStore() }
+    val server = remember { PhotoSyncServer() }
     var themeMode by remember { mutableStateOf(preferencesStore.loadThemeMode()) }
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
+
+    DisposableEffect(server) {
+        runCatching { server.start() }
+        onDispose { server.close() }
+    }
 
     PhotoSyncTheme(darkTheme = isDark) {
         Surface(
