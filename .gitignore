@@ -1,0 +1,39 @@
+# Gradle & build outputs
+.gradle/
+build/
+**/build/
+out/
+release/
+bin/
+gen/
+local.properties
+
+# Java / Kotlin
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Logs
+*.log
+
+# IDE & OS
+*.iml
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Keystores, certificates, secrets, local DBs, and test media (never commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+secrets.properties
+.env
+*.db
+*.sqlite
+*.sqlite3
