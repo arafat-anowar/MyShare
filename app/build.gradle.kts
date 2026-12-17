@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)
+    implementation(libs.coil.video)
 
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)

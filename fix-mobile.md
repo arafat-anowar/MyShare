@@ -25,10 +25,21 @@
 ## 3. Open Bugs
 | ID | Found in | Severity | Problem | Status |
 |---|---|---|---|---|
-| MOB-004 | v1.1 | Medium | Video thumbnails in grids lack `coil-video` decoder and render blank | In Progress |
 
 ## 4. Fixed Bugs
 Newest first. Copy this template for each fix.
+
+### MOB-004: Missing coil-video decoder for video thumbnails
+- Found in version: v1.1
+- Fixed in version: v1.1 (hotfix)
+- Date fixed: 2026-12-17
+- Severity: Medium
+- Steps to reproduce: Open Pictures or Albums grid containing `.mp4` videos; Coil had no video frame decoder configured.
+- Root cause: `io.coil-kt.coil3:coil-video` was missing from Gradle dependencies.
+- What was fixed: Added `coil-video` (`3.4.0`) to `gradle/libs.versions.toml` and `app/build.gradle.kts`.
+- Files changed: `gradle/libs.versions.toml`, `app/build.gradle.kts`, `fix-mobile.md`
+- Commit: fix: MOB-004 add coil-video decoder for video thumbnails
+- Verified on: `:app:testDebugUnitTest`, `:app:assembleDebug`, and physical device `SM_A166P` (`R94XB0CQTQF`)
 
 ### MOB-003: Gallery photos did not scan or display before PC pairing
 - Found in version: v1.1
