@@ -12,8 +12,8 @@ android {
         applicationId = "com.photosync.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.2"
+        versionCode = 5
+        versionName = "0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -65,6 +65,12 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)
+
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.barcode.scanning)
 
     implementation(libs.kotlinx.serialization.json)
 

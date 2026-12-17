@@ -13,6 +13,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -25,10 +28,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
+import com.photosync.android.ui.pairing.PairingScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import com.photosync.shared.protocol.PairingQrPayload
+
+private const val ROUTE_PAIRING = "pairing"
 
 /**
  * Root scaffold hosting the docked Material 3 navigation bar and top-level destinations.
@@ -44,9 +51,12 @@ fun PhotoSyncRootScreen(
     onBackupVideosChange: (Boolean) -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onUnpairClick: () -> Unit = {},
+    onQrScanned: (PairingQrPayload) -> Unit = {},
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val showBottomBar = currentRoute != ROUTE_PAIRING
+    var pairingError by remember { mutableStateOf<String?>(null) }
 
     val navigateToTab: (PhotoSyncDestination) -> Unit = { destination ->
         navController.navigate(destination.route) {
@@ -58,14 +68,23 @@ fun PhotoSyncRootScreen(
         }
     }
 
+    val openPairing: () -> Unit = {
+        pairingError = null
+        navController.navigate(ROUTE_PAIRING) {
+            launchSingleTop = true
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            PhotoSyncBottomBar(
-                currentRoute = currentRoute,
-                onSelectDestination = navigateToTab,
-            )
+            if (showBottomBar) {
+                PhotoSyncBottomBar(
+                    currentRoute = currentRoute,
+                    onSelectDestination = navigateToTab,
+                )
+            }
         },
     ) { innerPadding ->
         NavHost(
@@ -79,7 +98,7 @@ fun PhotoSyncRootScreen(
                 HomeScreen(
                     state = homeState,
                     onStatusClick = { navigateToTab(PhotoSyncDestination.Sync) },
-                    onScanQrClick = { navigateToTab(PhotoSyncDestination.Settings) },
+                    onScanQrClick = openPairing,
                     onRetryClick = {},
                     onOpenSettingsClick = { navigateToTab(PhotoSyncDestination.Settings) },
                 )
@@ -99,12 +118,30 @@ fun PhotoSyncRootScreen(
             composable(PhotoSyncDestination.Settings.route) {
                 SettingsScreen(
                     state = settingsState,
-                    onPairClick = {},
+                    onPairClick = openPairing,
                     onWifiOnlyChange = onWifiOnlyChange,
                     onChargingOnlyChange = onChargingOnlyChange,
                     onBackupVideosChange = onBackupVideosChange,
                     onThemeModeChange = onThemeModeChange,
                     onUnpairClick = onUnpairClick,
+                )
+            }
+            composable(ROUTE_PAIRING) {
+                PairingScreen(
+                    isPairing = false,
+                    errorMessage = pairingError,
+                    onBackClick = { navController.popBackStack() },
+                    onQrScanned = { payload ->
+                        pairingError = null
+                        onQrScanned(payload)
+                        navController.popBackStack()
+                    },
+                    onManualIpClick = {
+                        pairingError = "Manual IP entry will be enabled in the next step."
+                    },
+                    onInvalidQr = { message ->
+                        pairingError = message
+                    },
                 )
             }
         }
