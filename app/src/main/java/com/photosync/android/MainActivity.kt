@@ -20,7 +20,9 @@ import com.photosync.android.network.LocalNetworkPermission
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.permissions.MediaPermissions
 import com.photosync.android.sync.SyncScheduler
+import com.photosync.android.ui.albums.buildAlbumSummaries
 import com.photosync.android.ui.components.PcConnectionStatus
+import kotlinx.coroutines.Dispatchers
 import com.photosync.android.ui.home.HomeBodyState
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.navigation.PhotoSyncRootScreen
@@ -40,12 +42,16 @@ class MainActivity : ComponentActivity() {
         val pairingRepository = app.pairingRepository
         val connectionMonitor = app.connectionMonitor
         val preferencesStore = app.preferencesStore
+        val syncRepository = app.syncRepository
+        val backupEngine = app.backupEngine
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
             val connectionStatus by connectionMonitor.status.collectAsStateWithLifecycle()
             val isCheckingConnection by connectionMonitor.isChecking.collectAsStateWithLifecycle()
             val storedPrefs by preferencesStore.preferences.collectAsStateWithLifecycle()
+            val allMedia by syncRepository.observeAllMedia().collectAsStateWithLifecycle(initialValue = emptyList())
+            val albumSelections by syncRepository.observeAlbumSelections().collectAsStateWithLifecycle(initialValue = emptyList())
             val coroutineScope = rememberCoroutineScope()
             var mediaAccessLevel by remember {
                 mutableStateOf(MediaPermissions.currentAccessLevel(this@MainActivity))
@@ -81,6 +87,9 @@ class MainActivity : ComponentActivity() {
                         connectionMonitor.refreshStatus()
                     }
                     if (mediaAccessLevel != MediaAccessLevel.Denied) {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                        }
                         SyncScheduler.scheduleMediaContentObserver(this@MainActivity)
                         SyncScheduler.schedulePeriodicScan(this@MainActivity)
                         if (!storedPrefs.isPaused && !storedPrefs.firstBackupCompleted) {
@@ -122,13 +131,29 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Dark -> true
             }
 
+            val albums = remember(allMedia, albumSelections) {
+                buildAlbumSummaries(allMedia, albumSelections)
+            }
+
             PhotoSyncTheme(darkTheme = useDarkTheme) {
                 PhotoSyncRootScreen(
                     homeState = homeState,
                     settingsState = mergedSettings,
+                    albums = albums,
                     isCheckingConnection = isCheckingConnection,
                     onRetryConnectionClick = {
                         coroutineScope.launch { connectionMonitor.refreshStatus() }
+                    },
+                    onToggleAlbumBackup = { albumName, enabled ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncRepository.setAlbumEnabled(albumName, enabled)
+                            if (enabled && credentials != null && !preferencesStore.preferences.value.isPaused) {
+                                SyncScheduler.enqueueSync(
+                                    this@MainActivity,
+                                    prefs = preferencesStore.preferences.value,
+                                )
+                            }
+                        }
                     },
                     onRequestMediaPermissionClick = {
                         val perms = MediaPermissions.requiredPermissions()

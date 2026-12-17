@@ -75,7 +75,9 @@ class BackupEngine(
             return@withLock BackupRunResult.PcOffline
         }
 
-        val queue = syncRepository.getQueuedItems(limit = 500)
+        val allQueued = syncRepository.getQueuedItems(limit = 500)
+        val enabledAlbums = syncRepository.getEnabledAlbumNames()
+        val queue = allQueued.filter { it.albumName in enabledAlbums }
         if (queue.isEmpty()) {
             preferencesStore.markScanCompleted(clockMillis(), firstBackupCompleted = true)
             _progress.value = BackupProgressState()

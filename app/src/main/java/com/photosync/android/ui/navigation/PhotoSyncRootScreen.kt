@@ -27,6 +27,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.photosync.android.ui.albums.AlbumSummaryItem
+import com.photosync.android.ui.albums.AlbumsScreen
 import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.pairing.ManualConnectDialog
@@ -50,10 +52,12 @@ fun PhotoSyncRootScreen(
     navController: NavHostController = rememberNavController(),
     homeState: HomeUiState = HomeUiState(),
     settingsState: SettingsUiState = SettingsUiState(),
+    albums: List<AlbumSummaryItem> = emptyList(),
     isCheckingConnection: Boolean = false,
     onRetryConnectionClick: () -> Unit = {},
     onRequestMediaPermissionClick: () -> Unit = {},
     onOpenAppSettingsClick: () -> Unit = {},
+    onToggleAlbumBackup: (String, Boolean) -> Unit = { _, _ -> },
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onChargingOnlyChange: (Boolean) -> Unit = {},
     onBackupVideosChange: (Boolean) -> Unit = {},
@@ -118,9 +122,9 @@ fun PhotoSyncRootScreen(
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
-                DestinationPlaceholder(
-                    title = "Albums",
-                    subtitle = "Choose device folders to back up.",
+                AlbumsScreen(
+                    albums = albums,
+                    onToggleAlbumBackup = onToggleAlbumBackup,
                 )
             }
             composable(PhotoSyncDestination.Sync.route) {

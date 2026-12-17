@@ -37,6 +37,9 @@ class SyncRepository(
     suspend fun getQueuedItems(limit: Int = 100): List<SyncMediaEntity> =
         syncMediaDao.getQueuedItems(limit)
 
+    suspend fun getEnabledAlbumNames(): Set<String> =
+        albumSelectionDao.getEnabledAlbumNames().toSet()
+
     suspend fun getById(mediaStoreId: Long): SyncMediaEntity? =
         syncMediaDao.getById(mediaStoreId)
 

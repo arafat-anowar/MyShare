@@ -64,12 +64,61 @@ class BackupEngineTest {
         }
     }
 
-    private fun sampleItem(id: Long, uri: String, name: String, size: Long) = LocalMediaItem(
+    @Test
+    fun `disabled albums are excluded from backup queue`() = runTest {
+        MockPhotoSyncServer(serverName = "Album-PC").use { server ->
+            server.start()
+            val qr = server.issuePairingPayload(advertiseIp = "127.0.0.1")
+            val pairing = PairingRepository(createTestCredentialStore(), deviceNameProvider = { "Test" })
+            pairing.pairWithQr(qr).getOrThrow()
+
+            val payloads = mapOf(
+                "content://media/1" to "cam".toByteArray(),
+                "content://media/2" to "shot".toByteArray(),
+            )
+            val discovered = listOf(
+                sampleItem(1L, "content://media/1", "IMG_1.jpg", payloads["content://media/1"]!!.size.toLong(), album = "Camera"),
+                sampleItem(2L, "content://media/2", "SCR_2.png", payloads["content://media/2"]!!.size.toLong(), album = "Screenshots"),
+            )
+
+            val syncRepo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao(), clockMillis = { 5000L })
+            syncRepo.ingestDiscoveredMedia(discovered)
+            syncRepo.setAlbumEnabled("Screenshots", false)
+
+            val prefsStore = SyncPreferencesStore(InMemoryStorage())
+            val uploadClient = UploadClient()
+            val engine = BackupEngine(
+                mediaScanner = { _, _ -> discovered },
+                syncRepository = syncRepo,
+                pairingRepository = pairing,
+                preferencesStore = prefsStore,
+                uploadClient = uploadClient,
+                resumableUploader = ResumableUploader(
+                    syncRepository = syncRepo,
+                    uploadClient = uploadClient,
+                    streamOpener = { uri -> payloads[uri]?.let(::ByteArrayInputStream) },
+                ),
+            )
+
+            val result = engine.runBackup(fullScan = true)
+            assertEquals(BackupRunResult.Completed(uploadedCount = 1, failedCount = 0), result)
+            assertEquals(SyncStatus.SYNCED, syncRepo.getById(1L)?.syncStatus)
+            assertEquals(SyncStatus.PENDING, syncRepo.getById(2L)?.syncStatus)
+        }
+    }
+
+    private fun sampleItem(
+        id: Long,
+        uri: String,
+        name: String,
+        size: Long,
+        album: String = "Camera",
+    ) = LocalMediaItem(
         mediaStoreId = id,
         contentUri = uri,
         displayName = name,
-        albumName = "Camera",
-        relativePath = "DCIM/Camera/",
+        albumName = album,
+        relativePath = "DCIM/$album/",
         mimeType = "image/jpeg",
         sizeBytes = size,
         dateTakenMillis = 1_700_000_000_000L,
