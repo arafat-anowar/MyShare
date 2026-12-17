@@ -4,8 +4,8 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.applicationEnvironment
-import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.engine.sslConnector
 import io.ktor.server.netty.Netty
 import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
@@ -21,22 +21,28 @@ import java.net.InetAddress
 data class ServerStatus(
     val running: Boolean = false,
     val port: Int = 0,
+    val certFingerprintFormatted: String = "",
     val errorMessage: String? = null,
 )
 
 /**
- * Embedded Ktor Netty server hosting the PhotoSync local-network API.
+ * Embedded Ktor Netty HTTPS server hosting the PhotoSync local-network API.
  */
 class PhotoSyncServer(
     private val host: String = "0.0.0.0",
     private val requestedPort: Int = DEFAULT_PORT,
     val serverName: String = resolveHostName(),
+    private val tlsCertificateManager: TlsCertificateManager = TlsCertificateManager(),
     private val extraRoutes: Routing.() -> Unit = {},
 ) : AutoCloseable {
 
     private var engine: EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>? = null
     private val _status = MutableStateFlow(ServerStatus())
     val status: StateFlow<ServerStatus> = _status.asStateFlow()
+
+    val tlsMaterial: ServerTlsMaterial by lazy {
+        tlsCertificateManager.loadOrCreate(extraDomains = listOf(host))
+    }
 
     val actualPort: Int
         get() = _status.value.port
@@ -47,12 +53,18 @@ class PhotoSyncServer(
             return _status.value.port
         }
 
+        val tls = tlsMaterial
         val env = applicationEnvironment()
         val created = embeddedServer(
             factory = Netty,
             environment = env,
             configure = {
-                connector {
+                sslConnector(
+                    keyStore = tls.keyStore,
+                    keyAlias = tls.keyAlias,
+                    keyStorePassword = { tls.keyPassword },
+                    privateKeyPassword = { tls.keyPassword },
+                ) {
                     this.host = this@PhotoSyncServer.host
                     this.port = requestedPort
                 }
@@ -70,7 +82,11 @@ class PhotoSyncServer(
             created.engine.resolvedConnectors().first().port
         }
         engine = created
-        _status.value = ServerStatus(running = true, port = resolvedPort)
+        _status.value = ServerStatus(
+            running = true,
+            port = resolvedPort,
+            certFingerprintFormatted = tls.certFingerprintFormatted,
+        )
         return resolvedPort
     }
 
