@@ -17,6 +17,8 @@ data class SyncPreferences(
     val backupVideos: Boolean = true,
     val isPaused: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.System,
+    val appLockEnabled: Boolean = false,
+    val lockOnBackground: Boolean = true,
     val firstBackupCompleted: Boolean = false,
     val lastScanMillis: Long = 0L,
 )
@@ -51,6 +53,10 @@ class SyncPreferencesStore(
     fun setPaused(paused: Boolean) = update { it.copy(isPaused = paused) }
 
     fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
+
+    fun setAppLockEnabled(enabled: Boolean) = update { it.copy(appLockEnabled = enabled) }
+
+    fun setLockOnBackground(enabled: Boolean) = update { it.copy(lockOnBackground = enabled) }
 
     fun markScanCompleted(timestampMillis: Long, firstBackupCompleted: Boolean? = null) =
         update { current ->

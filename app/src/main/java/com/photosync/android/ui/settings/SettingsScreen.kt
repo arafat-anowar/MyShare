@@ -24,7 +24,9 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhonelinkLock
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -70,6 +72,9 @@ fun SettingsScreen(
     onUnpairClick: () -> Unit,
     onRestoreFromPcClick: (() -> Unit)? = null,
     onFreeUpSpaceClick: (() -> Unit)? = null,
+    onAppLockChange: (Boolean) -> Unit = {},
+    onLockOnBackgroundChange: (Boolean) -> Unit = {},
+    privacyError: String? = null,
     onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -176,6 +181,33 @@ fun SettingsScreen(
                 subtitle = "Include videos in automatic backup",
                 checked = state.backupVideos,
                 onCheckedChange = onBackupVideosChange,
+            )
+        }
+
+        SettingsGroup(title = "Privacy") {
+            SettingsSwitchRow(
+                icon = Icons.Rounded.Lock,
+                title = "App lock",
+                subtitle = "Require fingerprint, face unlock, or device PIN",
+                checked = state.appLockEnabled,
+                onCheckedChange = onAppLockChange,
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                icon = Icons.Rounded.PhonelinkLock,
+                title = "Lock when backgrounded",
+                subtitle = "Re-lock immediately when leaving PhotoSync",
+                checked = state.lockOnBackground,
+                enabled = state.appLockEnabled,
+                onCheckedChange = onLockOnBackgroundChange,
+            )
+        }
+        privacyError?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.bodySmall,
+                color = syncColors.failed,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
 
@@ -364,12 +396,14 @@ private fun SettingsSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
+    val contentAlpha = if (enabled) 1f else 0.45f
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -377,7 +411,7 @@ private fun SettingsSwitchRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
             modifier = Modifier.size(24.dp),
         )
         Column(
@@ -387,16 +421,17 @@ private fun SettingsSwitchRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
             )
         }
         Switch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = onCheckedChange,
         )
     }

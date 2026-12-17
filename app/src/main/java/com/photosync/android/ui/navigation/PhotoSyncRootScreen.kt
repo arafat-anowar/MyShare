@@ -111,6 +111,9 @@ fun PhotoSyncRootScreen(
     onRestoreRemoteItem: suspend (RemoteMediaItem) -> Result<Unit> = { Result.success(Unit) },
     onVerifySyncedForFreeUpSpace: suspend () -> Result<List<SyncMediaEntity>> = { Result.success(emptyList()) },
     onFreeUpSpaceItems: (List<SyncMediaEntity>) -> Unit = {},
+    onAppLockChange: (Boolean) -> Unit = {},
+    onLockOnBackgroundChange: (Boolean) -> Unit = {},
+    privacyError: String? = null,
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -478,6 +481,9 @@ fun PhotoSyncRootScreen(
                     onFreeUpSpaceClick = {
                         navController.navigate(ROUTE_FREE_SPACE) { launchSingleTop = true }
                     },
+                    onAppLockChange = onAppLockChange,
+                    onLockOnBackgroundChange = onLockOnBackgroundChange,
+                    privacyError = privacyError,
                     onBackClick = { navController.popBackStack() },
                 )
             }

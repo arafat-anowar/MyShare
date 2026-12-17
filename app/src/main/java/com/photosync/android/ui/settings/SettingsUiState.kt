@@ -1,8 +1,5 @@
 package com.photosync.android.ui.settings
 
-/**
- * Theme preference options supported by the app.
- */
 enum class ThemeMode(val label: String) {
     System("System"),
     Light("Light"),
@@ -19,6 +16,8 @@ data class SettingsUiState(
     val chargingOnly: Boolean = false,
     val backupVideos: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.System,
+    val appLockEnabled: Boolean = false,
+    val lockOnBackground: Boolean = true,
 ) {
     val isPaired: Boolean
         get() = !pairedPcName.isNullOrBlank()

@@ -2,19 +2,24 @@ package com.photosync.android
 
 import android.app.Activity
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,12 +32,17 @@ import com.photosync.android.media.PermanentDeleteDispatch
 import com.photosync.android.network.LocalNetworkPermission
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.permissions.MediaPermissions
+import com.photosync.android.security.AppLockPolicy
+import com.photosync.android.security.BiometricAuthOutcome
+import com.photosync.android.security.BiometricAuthenticator
+import com.photosync.android.security.BiometricAvailability
 import com.photosync.android.sync.SyncScheduler
 import com.photosync.android.ui.albums.buildAlbumSummaries
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.home.HomeBodyState
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.navigation.PhotoSyncRootScreen
+import com.photosync.android.ui.privacy.AppLockScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
@@ -43,7 +53,7 @@ import kotlinx.coroutines.withContext
 /**
  * Main activity hosting the PhotoSync Compose UI.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -80,10 +90,57 @@ class MainActivity : ComponentActivity() {
             }
             var requestedOnce by remember { mutableStateOf(false) }
             var pendingLocalDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+            var isAppLocked by rememberSaveable {
+                mutableStateOf(AppLockPolicy.initialLockState(preferencesStore.preferences.value.appLockEnabled))
+            }
+            var lockError by remember { mutableStateOf<String?>(null) }
+            var privacyError by remember { mutableStateOf<String?>(null) }
+            var isAuthenticating by remember { mutableStateOf(false) }
+            var suppressNextBackgroundLock by remember { mutableStateOf(false) }
+
+            fun promptUnlock() {
+                if (isAuthenticating) return
+                when (BiometricAuthenticator.checkAvailability(this@MainActivity)) {
+                    is BiometricAvailability.Unavailable -> {
+                        preferencesStore.setAppLockEnabled(false)
+                        isAppLocked = false
+                        lockError = null
+                    }
+                    BiometricAvailability.Available -> {
+                        isAuthenticating = true
+                        lockError = null
+                        BiometricAuthenticator.authenticate(
+                            activity = this@MainActivity,
+                            title = "Unlock PhotoSync",
+                            subtitle = "Confirm your identity to access your gallery",
+                        ) { outcome ->
+                            isAuthenticating = false
+                            when (outcome) {
+                                BiometricAuthOutcome.Succeeded -> {
+                                    isAppLocked = false
+                                    lockError = null
+                                }
+                                is BiometricAuthOutcome.FailedOrCancelled -> {
+                                    lockError = outcome.message
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            LaunchedEffect(storedPrefs.appLockEnabled, isAppLocked) {
+                if (storedPrefs.appLockEnabled || isAppLocked) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
 
             val deletePermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartIntentSenderForResult(),
             ) { result ->
+                suppressNextBackgroundLock = false
                 if (result.resultCode == Activity.RESULT_OK && pendingLocalDeleteIds.isNotEmpty()) {
                     val toDelete = pendingLocalDeleteIds
                     coroutineScope.launch(Dispatchers.IO) {
@@ -107,6 +164,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     is PermanentDeleteDispatch.NeedsUserConfirmation -> {
+                        suppressNextBackgroundLock = true
                         pendingLocalDeleteIds = items.map { it.mediaStoreId }.toSet()
                         deletePermissionLauncher.launch(
                             IntentSenderRequest.Builder(dispatch.intentSender).build(),
@@ -118,6 +176,7 @@ class MainActivity : ComponentActivity() {
             val permissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions(),
             ) { _ ->
+                suppressNextBackgroundLock = false
                 mediaAccessLevel = MediaPermissions.currentAccessLevel(this@MainActivity)
                 if (credentials != null && LocalNetworkPermission.isGranted(this@MainActivity)) {
                     coroutineScope.launch { connectionMonitor.refreshStatus() }
@@ -125,12 +184,27 @@ class MainActivity : ComponentActivity() {
             }
 
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                suppressNextBackgroundLock = false
                 val updatedAccess = MediaPermissions.currentAccessLevel(this@MainActivity)
                 mediaAccessLevel = updatedAccess
                 if (updatedAccess != MediaAccessLevel.Denied) {
                     coroutineScope.launch(Dispatchers.IO) {
                         backupEngine.scanLibrary(sinceModifiedSeconds = null)
                     }
+                }
+            }
+
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+                if (AppLockPolicy.shouldLockOnBackground(
+                        appLockEnabled = storedPrefs.appLockEnabled,
+                        lockOnBackground = storedPrefs.lockOnBackground,
+                        isAlreadyLocked = isAppLocked,
+                        isAuthenticating = isAuthenticating,
+                        suppressBackgroundLock = suppressNextBackgroundLock,
+                    )
+                ) {
+                    isAppLocked = true
+                    lockError = null
                 }
             }
 
@@ -182,6 +256,8 @@ class MainActivity : ComponentActivity() {
                 chargingOnly = storedPrefs.chargingOnly,
                 backupVideos = storedPrefs.backupVideos,
                 themeMode = storedPrefs.themeMode,
+                appLockEnabled = storedPrefs.appLockEnabled,
+                lockOnBackground = storedPrefs.lockOnBackground,
             )
             val bodyState = when {
                 mediaAccessLevel == MediaAccessLevel.Denied -> HomeBodyState.NoPermission
@@ -222,7 +298,8 @@ class MainActivity : ComponentActivity() {
             }
 
             PhotoSyncTheme(darkTheme = useDarkTheme) {
-                PhotoSyncRootScreen(
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PhotoSyncRootScreen(
                     homeState = homeState,
                     settingsState = mergedSettings,
                     albums = albums,
@@ -403,7 +480,55 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onFreeUpSpaceItems = ::launchLocalDelete,
+                    onAppLockChange = { enabled ->
+                        if (isAuthenticating) return@PhotoSyncRootScreen
+                        when (val avail = BiometricAuthenticator.checkAvailability(this@MainActivity)) {
+                            is BiometricAvailability.Unavailable -> {
+                                if (!enabled) {
+                                    preferencesStore.setAppLockEnabled(false)
+                                    isAppLocked = false
+                                    privacyError = null
+                                } else {
+                                    privacyError = avail.reason
+                                }
+                            }
+                            BiometricAvailability.Available -> {
+                                isAuthenticating = true
+                                privacyError = null
+                                BiometricAuthenticator.authenticate(
+                                    activity = this@MainActivity,
+                                    title = if (enabled) "Enable App Lock" else "Disable App Lock",
+                                    subtitle = if (enabled) {
+                                        "Confirm biometrics or PIN to lock PhotoSync"
+                                    } else {
+                                        "Verify your identity before disabling App Lock"
+                                    },
+                                ) { outcome ->
+                                    isAuthenticating = false
+                                    when (outcome) {
+                                        BiometricAuthOutcome.Succeeded -> {
+                                            preferencesStore.setAppLockEnabled(enabled)
+                                            isAppLocked = AppLockPolicy.onLockSettingChanged(isAppLocked, enabled)
+                                            privacyError = null
+                                        }
+                                        is BiometricAuthOutcome.FailedOrCancelled -> {
+                                            privacyError = outcome.message
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onLockOnBackgroundChange = preferencesStore::setLockOnBackground,
+                    privacyError = privacyError,
                 )
+                    if (isAppLocked) {
+                        AppLockScreen(
+                            errorMessage = lockError,
+                            onUnlockClick = ::promptUnlock,
+                        )
+                    }
+                }
             }
         }
     }
