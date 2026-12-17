@@ -75,7 +75,7 @@ class BackupEngine(
             return@withLock BackupRunResult.PcOffline
         }
 
-        val allQueued = syncRepository.getQueuedItems(limit = 500)
+        val allQueued = syncRepository.getQueuedItems(limit = Int.MAX_VALUE)
         val enabledAlbums = syncRepository.getEnabledAlbumNames()
         val queue = allQueued.filter { item ->
             item.albumName in enabledAlbums && (prefs.backupVideos || !item.isVideo)
@@ -86,7 +86,9 @@ class BackupEngine(
             return@withLock BackupRunResult.NothingToUpload
         }
 
-        val remainingQueue = deduplicateKnownHashes(creds, queue)
+        val remainingQueue = queue
+            .chunked(BATCH_SIZE)
+            .flatMap { batch -> deduplicateKnownHashes(creds, batch) }
         if (remainingQueue.isEmpty()) {
             preferencesStore.markScanCompleted(clockMillis(), firstBackupCompleted = true)
             _progress.value = BackupProgressState()
@@ -165,5 +167,9 @@ class BackupEngine(
             }
         }
         return queue.filterNot { it.mediaStoreId in skippedIds }
+    }
+
+    private companion object {
+        const val BATCH_SIZE = 500
     }
 }

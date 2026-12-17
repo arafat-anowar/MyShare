@@ -202,6 +202,54 @@ class BackupEngineTest {
         }
     }
 
+    @Test
+    fun `drains and syncs more than 1000 files without truncation or corruption`() = runTest {
+        MockPhotoSyncServer(serverName = "Bulk-PC").use { server ->
+            server.start()
+            val qr = server.issuePairingPayload(advertiseIp = "127.0.0.1")
+            val pairing = PairingRepository(createTestCredentialStore(), deviceNameProvider = { "Test" })
+            val creds = pairing.pairWithQr(qr).getOrThrow()
+
+            val totalFiles = 1_050
+            val payloads = (1..totalFiles).associate { index ->
+                "content://media/$index" to "payload-$index".toByteArray()
+            }
+            val discovered = (1..totalFiles).map { index ->
+                val bytes = payloads.getValue("content://media/$index")
+                sampleItem(
+                    id = index.toLong(),
+                    uri = "content://media/$index",
+                    name = "IMG_$index.jpg",
+                    size = bytes.size.toLong(),
+                )
+            }
+
+            val syncRepo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao(), clockMillis = { 1000L })
+            val prefsStore = SyncPreferencesStore(InMemoryStorage())
+            val uploadClient = UploadClient()
+            val engine = BackupEngine(
+                mediaScanner = { _, _ -> discovered },
+                syncRepository = syncRepo,
+                pairingRepository = pairing,
+                preferencesStore = prefsStore,
+                uploadClient = uploadClient,
+                resumableUploader = ResumableUploader(
+                    syncRepository = syncRepo,
+                    uploadClient = uploadClient,
+                    streamOpener = { uri -> payloads[uri]?.let(::ByteArrayInputStream) },
+                ),
+            )
+
+            val result = engine.runBackup(fullScan = true)
+            assertEquals(BackupRunResult.Completed(uploadedCount = totalFiles, failedCount = 0), result)
+            assertTrue(prefsStore.preferences.value.firstBackupCompleted)
+            assertEquals(BackupRunResult.NothingToUpload, engine.runBackup(fullScan = false))
+
+            val expectedHashes = payloads.values.map { com.photosync.shared.hashing.Sha256Hasher.hashBytes(it) }
+            assertTrue(uploadClient.checkMissingHashes(creds, expectedHashes).isEmpty())
+        }
+    }
+
     private fun sampleItem(
         id: Long,
         uri: String,
