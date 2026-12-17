@@ -1,7 +1,11 @@
 package com.photosync.android.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,11 +44,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +71,23 @@ fun FloatingGalleryBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val chrome = LocalGalleryChromeColors.current
+    val destinations = PhotoSyncDestination.entries
+    val selectedIndex = remember(currentRoute, isMenuOpen) {
+        if (isMenuOpen) {
+            destinations.indexOf(PhotoSyncDestination.Menu).coerceAtLeast(0)
+        } else {
+            destinations.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+        }
+    }
+    val pillProgress = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.86f,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "NavBarPillSlide",
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -81,56 +105,87 @@ fun FloatingGalleryBottomBar(
                 .fillMaxWidth()
                 .height(54.dp),
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 5.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                PhotoSyncDestination.entries.forEach { destination ->
-                    val selected = if (destination == PhotoSyncDestination.Menu) {
-                        isMenuOpen
-                    } else {
-                        !isMenuOpen && currentRoute == destination.route
-                    }
-                    val indicatorColor = if (selected) chrome.pillIndicator else Color.Transparent
-                    val tint = if (selected) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                // GPU draw-phase sliding capsule indicator across tabs.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(1f / destinations.size.toFloat())
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = pillProgress.value * size.width
+                        }
+                        .background(chrome.pillIndicator, RoundedCornerShape(24.dp)),
+                )
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(indicatorColor)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelectDestination(destination) },
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    destinations.forEach { destination ->
+                        val selected = if (destination == PhotoSyncDestination.Menu) {
+                            isMenuOpen
+                        } else {
+                            !isMenuOpen && currentRoute == destination.route
+                        }
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = tween(160, easing = FastOutSlowInEasing),
+                            label = "NavTabTint",
+                        )
+                        val iconScale = animateFloatAsState(
+                            targetValue = if (selected) 1.08f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.75f,
+                                stiffness = Spring.StiffnessMedium,
                             ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (selected) destination.selectedIcon else destination.icon,
-                            contentDescription = destination.label,
-                            tint = tint,
-                            modifier = Modifier.size(20.dp),
+                            label = "NavIconScale",
                         )
-                        Spacer(modifier = Modifier.height(1.dp))
-                        Text(
-                            text = destination.label,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = tint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onSelectDestination(destination) },
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (selected) destination.selectedIcon else destination.icon,
+                                contentDescription = destination.label,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        val s = iconScale.value
+                                        scaleX = s
+                                        scaleY = s
+                                    },
+                            )
+                            Spacer(modifier = Modifier.height(1.dp))
+                            Text(
+                                text = destination.label,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = tint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip,
+                            )
+                        }
                     }
                 }
             }

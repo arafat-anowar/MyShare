@@ -1,12 +1,15 @@
 package com.photosync.android.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -219,32 +222,66 @@ fun PhotoSyncRootScreen(
             navController = navController,
             startDestination = PhotoSyncDestination.Photos.route,
             enterTransition = {
-                val destRoute = targetState.destination.route
-                if (destRoute in topTabRoutes) {
-                    fadeIn(tween(140, easing = FastOutSlowInEasing))
-                } else {
-                    slideInHorizontally(
+                val fromIdx = tabIndexForRoute(initialState.destination.route)
+                val toIdx = tabIndexForRoute(targetState.destination.route)
+                when {
+                    fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
+                        val movingRight = toIdx > fromIdx
+                        slideInHorizontally(
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
+                            initialOffsetX = { if (movingRight) it / 8 else -it / 8 },
+                        ) + fadeIn(tween(220, easing = FastOutSlowInEasing))
+                    }
+                    toIdx >= 0 -> fadeIn(tween(180, easing = FastOutSlowInEasing))
+                    else -> slideInHorizontally(
                         animationSpec = tween(220, easing = FastOutSlowInEasing),
                         initialOffsetX = { it / 5 },
                     ) + fadeIn(tween(180))
                 }
             },
             exitTransition = {
-                val destRoute = targetState.destination.route
-                if (destRoute in topTabRoutes) {
-                    fadeOut(tween(120, easing = FastOutSlowInEasing))
-                } else {
-                    fadeOut(tween(160))
+                val fromIdx = tabIndexForRoute(initialState.destination.route)
+                val toIdx = tabIndexForRoute(targetState.destination.route)
+                when {
+                    fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
+                        val movingRight = toIdx > fromIdx
+                        slideOutHorizontally(
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                            targetOffsetX = { if (movingRight) -it / 10 else it / 10 },
+                        ) + fadeOut(tween(180, easing = FastOutSlowInEasing))
+                    }
+                    toIdx >= 0 -> fadeOut(tween(140, easing = FastOutSlowInEasing))
+                    else -> fadeOut(tween(160))
                 }
             },
             popEnterTransition = {
-                fadeIn(tween(180, easing = FastOutSlowInEasing))
+                val fromIdx = tabIndexForRoute(initialState.destination.route)
+                val toIdx = tabIndexForRoute(targetState.destination.route)
+                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                    val movingRight = toIdx > fromIdx
+                    slideInHorizontally(
+                        animationSpec = tween(240, easing = FastOutSlowInEasing),
+                        initialOffsetX = { if (movingRight) it / 8 else -it / 8 },
+                    ) + fadeIn(tween(220, easing = FastOutSlowInEasing))
+                } else {
+                    fadeIn(tween(180, easing = FastOutSlowInEasing))
+                }
             },
             popExitTransition = {
-                slideOutHorizontally(
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                    targetOffsetX = { it / 5 },
-                ) + fadeOut(tween(160))
+                val fromIdx = tabIndexForRoute(initialState.destination.route)
+                val toIdx = tabIndexForRoute(targetState.destination.route)
+                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                    val movingRight = toIdx > fromIdx
+                    slideOutHorizontally(
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        targetOffsetX = { if (movingRight) -it / 10 else it / 10 },
+                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing))
+                } else {
+                    slideOutHorizontally(
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        targetOffsetX = { it / 5 },
+                    ) + fadeOut(tween(160))
+                }
             },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -674,12 +711,18 @@ fun PhotoSyncRootScreen(
             }
         }
 
-        if (showBottomBar && !isMenuOpen) {
+        AnimatedVisibility(
+            visible = showBottomBar && !isMenuOpen,
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 },
+            exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
             FloatingGalleryBottomBar(
                 currentRoute = currentRoute,
                 isMenuOpen = false,
                 onSelectDestination = navigateToTab,
-                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
 
@@ -763,6 +806,13 @@ private fun filterMediaList(
     items: List<SyncMediaEntity>,
     filterType: String,
 ): Pair<String, List<SyncMediaEntity>> = MediaLibraryFilters.filter(items, filterType)
+
+private fun tabIndexForRoute(route: String?): Int = when (route) {
+    PhotoSyncDestination.Photos.route -> 0
+    PhotoSyncDestination.Albums.route -> 1
+    PhotoSyncDestination.Collections.route -> 2
+    else -> -1
+}
 
 @Preview(name = "Navigation Light")
 @Composable
