@@ -69,6 +69,7 @@ class MainActivity : FragmentActivity() {
         val uploadClient = app.uploadClient
         val mediaRestoreManager = app.mediaRestoreManager
         val editorImageExporter = app.editorImageExporter
+        val aiJobManager = app.aiJobManager
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
@@ -85,6 +86,9 @@ class MainActivity : FragmentActivity() {
             }.collectAsStateWithLifecycle(initialValue = emptyList())
             val trashedItems by remember {
                 syncRepository.observeTrash()
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val aiJobs by remember {
+                aiJobManager.observeAllJobs()
             }.collectAsStateWithLifecycle(initialValue = emptyList())
             val customAlbums by remember {
                 customAlbumRepository.observeCustomAlbumSummaries(allMediaFlow)
@@ -548,6 +552,44 @@ class MainActivity : FragmentActivity() {
                     onSaveEditedCopy = { item, editState ->
                         withContext(Dispatchers.IO) {
                             editorImageExporter.saveEditedCopy(item, editState)
+                                .onSuccess {
+                                    backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                                }
+                                .map { }
+                        }
+                    },
+                    aiJobs = aiJobs,
+                    onRunAiOperation = { item, operation, maskStrokes, intensity ->
+                        aiJobManager.submitJob(
+                            item = item,
+                            operation = operation,
+                            maskStrokes = maskStrokes,
+                            intensity = intensity,
+                            credentials = pairingRepository.credentials.value,
+                        )
+                    },
+                    onCancelAiJob = { jobId ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            aiJobManager.cancelJob(jobId, pairingRepository.credentials.value)
+                        }
+                    },
+                    onRetryAiJob = { jobId ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            val job = aiJobs.firstOrNull { it.id == jobId }
+                            val item = (allMedia + hiddenItems).firstOrNull { it.mediaStoreId == job?.mediaStoreId }
+                            if (item != null) {
+                                aiJobManager.retryJob(jobId, item, pairingRepository.credentials.value)
+                            }
+                        }
+                    },
+                    onClearFinishedAiJobs = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            aiJobManager.clearFinishedJobs()
+                        }
+                    },
+                    onSaveAiResultCopy = { jobId ->
+                        withContext(Dispatchers.IO) {
+                            aiJobManager.saveResultCopy(jobId)
                                 .onSuccess {
                                     backupEngine.scanLibrary(sinceModifiedSeconds = null)
                                 }

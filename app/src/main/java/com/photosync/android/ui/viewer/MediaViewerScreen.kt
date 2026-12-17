@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
@@ -110,6 +111,7 @@ fun MediaViewerScreen(
     isPrivateView: Boolean = false,
     onTogglePrivateClick: ((SyncMediaEntity) -> Unit)? = null,
     onEditClick: ((SyncMediaEntity) -> Unit)? = null,
+    onAiStudioClick: ((SyncMediaEntity) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) {
@@ -221,6 +223,11 @@ fun MediaViewerScreen(
             } else {
                 null
             },
+            onAiStudioClick = if (onAiStudioClick != null && !currentItem.isVideo) {
+                { onAiStudioClick(currentItem) }
+            } else {
+                null
+            },
         )
 
         if (showInfoSheet) {
@@ -273,6 +280,7 @@ private fun ViewerChromeOverlay(
     isPrivateView: Boolean = false,
     onTogglePrivateClick: (() -> Unit)? = null,
     onEditClick: (() -> Unit)? = null,
+    onAiStudioClick: (() -> Unit)? = null,
 ) {
     val currentItem = items[currentIndex]
     val content: @Composable () -> Unit = {
@@ -290,6 +298,7 @@ private fun ViewerChromeOverlay(
                 isPrivateView = isPrivateView,
                 onTogglePrivateClick = onTogglePrivateClick,
                 onEditClick = onEditClick,
+                onAiStudioClick = onAiStudioClick,
                 onSelectThumbnail = onSelectThumbnail,
                 onInfoClick = onInfoClick,
                 onShareClick = onShareClick,
@@ -391,6 +400,7 @@ private fun ViewerBottomDock(
     isPrivateView: Boolean = false,
     onTogglePrivateClick: (() -> Unit)? = null,
     onEditClick: (() -> Unit)? = null,
+    onAiStudioClick: (() -> Unit)? = null,
     onSelectThumbnail: (Int) -> Unit,
     onInfoClick: () -> Unit,
     onShareClick: () -> Unit,
@@ -502,6 +512,16 @@ private fun ViewerBottomDock(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = "Edit photo",
                             tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                if (onAiStudioClick != null && !items[currentIndex].isVideo) {
+                    IconButton(onClick = onAiStudioClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoFixHigh,
+                            contentDescription = "AI Studio",
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp),
                         )
                     }
