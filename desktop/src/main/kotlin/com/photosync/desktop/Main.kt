@@ -58,7 +58,7 @@ import com.photosync.desktop.ui.screens.AlbumsScreen
 import com.photosync.desktop.ui.screens.DateGrouping
 import com.photosync.desktop.ui.screens.DesktopPhotoViewer
 import com.photosync.desktop.ui.screens.DevicesScreen
-import com.photosync.desktop.ui.screens.HistoryScreenShell
+import com.photosync.desktop.ui.screens.HistoryScreen
 import com.photosync.desktop.ui.screens.PhoneConnectionStatus
 import com.photosync.desktop.ui.screens.PhotoGridSelection
 import com.photosync.desktop.ui.screens.PhotoInfoPanel
@@ -153,6 +153,9 @@ fun PhotoSyncDesktopShell(
             backupRootProvider = { settingsStore.settings.value.backupFolder },
             mediaRepository = mediaRepository,
             thumbnailGenerator = thumbnailGenerator,
+            deviceNameResolver = { id ->
+                deviceStore.listAll().firstOrNull { it.deviceId == id }?.deviceName ?: id
+            },
         )
     }
     val pairingManager = remember { PairingManager() }
@@ -181,6 +184,7 @@ fun PhotoSyncDesktopShell(
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
+    val syncSessions by mediaRepository.observeSessions().collectAsState(initial = emptyList())
     val storageStats = remember(desktopSettings.backupFolder, libraryItems) {
         StorageUsageMonitor.inspect(desktopSettings.backupFolder, libraryItems)
     }
@@ -355,7 +359,7 @@ fun PhotoSyncDesktopShell(
                                 onRegenerateQr = regenerateQr,
                                 onUnpairDevice = { deviceStore.remove(it) },
                             )
-                            DesktopDestination.HISTORY -> HistoryScreenShell()
+                            DesktopDestination.HISTORY -> HistoryScreen(sessions = syncSessions)
                             DesktopDestination.SETTINGS -> SettingsScreenShell(
                                 themeMode = themeMode,
                                 onThemeModeChange = { mode ->

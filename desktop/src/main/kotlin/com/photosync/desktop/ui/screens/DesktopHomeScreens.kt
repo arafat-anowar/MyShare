@@ -230,48 +230,6 @@ private fun EmptyLibraryState(
 }
 
 @Composable
-fun HistoryScreenShell(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(PhotoSyncSpacing.xl),
-        verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
-    ) {
-        Text(
-            text = "History",
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(modifier = Modifier.padding(PhotoSyncSpacing.lg)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    listOf("Date", "Device", "Files", "Size", "Status").forEach { col ->
-                        Text(
-                            text = col,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(PhotoSyncSpacing.lg))
-                Text(
-                    text = "No backup sessions recorded yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun SettingsScreenShell(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,

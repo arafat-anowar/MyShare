@@ -2,6 +2,8 @@ package com.photosync.desktop.storage
 
 import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.MediaItemRecord
+import com.photosync.desktop.model.SyncSessionRecord
+import com.photosync.desktop.model.SyncSessionStatus
 import com.photosync.shared.protocol.ProtocolConstants
 import com.photosync.shared.protocol.UploadCompleteResponse
 import com.photosync.shared.protocol.UploadInitRequest
@@ -116,10 +118,12 @@ class UploadSessionManager(
     private val thumbnailGenerator: ThumbnailGenerator = ThumbnailGenerator(),
     private val usableSpaceProvider: (Path) -> Long = { StorageUsageMonitor.usableBytesAt(it) },
     private val uploadReserveBytes: Long = StorageUsageMonitor.DEFAULT_UPLOAD_RESERVE_BYTES,
+    private val deviceNameResolver: (String) -> String = { it },
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val sessions = ConcurrentHashMap<String, ActiveUploadSession>()
+    private val deviceSyncBatches = ConcurrentHashMap<String, SyncSessionRecord>()
     private val _liveProgress = MutableStateFlow(LiveUploadProgress())
     val liveProgress: StateFlow<LiveUploadProgress> = _liveProgress.asStateFlow()
     private val _events = MutableSharedFlow<UploadOutcomeEvent>(extraBufferCapacity = 32)
@@ -171,10 +175,13 @@ class UploadSessionManager(
         val backupRoot = backupRootProvider()
         val usableBytes = usableSpaceProvider(backupRoot)
         if (!StorageUsageMonitor.hasSpaceForUpload(usableBytes, normalizedRequest.fileSize, uploadReserveBytes)) {
+            recordSyncFailure(deviceId)
             _events.tryEmit(UploadOutcomeEvent.Failed(normalizedRequest.fileName, "Backup drive is full"))
             throw InsufficientDiskSpaceException("Backup drive is almost full. Free up space or change folder.")
         }
         Files.createDirectories(stagingDir)
+
+        ensureActiveSyncBatch(deviceId)
 
         val uploadId = UUID.randomUUID().toString()
         val tempFile = stagingDir.resolve("$uploadId.part")
@@ -250,12 +257,14 @@ class UploadSessionManager(
         val expectedHex = FileHashing.normalizeHex(requestedSha256)
         if (expectedHex == null || !expectedHex.equals(session.init.sha256, ignoreCase = true)) {
             removeSession(uploadId, deleteTempFile = true)
+            recordSyncFailure(session.deviceId)
             _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "Declared SHA-256 mismatch"))
             return UploadCompleteResult.HashMismatch("Declared SHA-256 does not match upload session")
         }
 
         if (!Files.isRegularFile(session.tempFile)) {
             removeSession(uploadId, deleteTempFile = true)
+            recordSyncFailure(session.deviceId)
             _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "Staged upload file missing"))
             return UploadCompleteResult.HashMismatch("Staged upload file missing")
         }
@@ -263,6 +272,7 @@ class UploadSessionManager(
         val actualSize = Files.size(session.tempFile)
         if (actualSize != session.init.fileSize) {
             removeSession(uploadId, deleteTempFile = true)
+            recordSyncFailure(session.deviceId)
             _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "Uploaded size mismatch"))
             return UploadCompleteResult.HashMismatch(
                 "Uploaded size $actualSize does not match expected ${session.init.fileSize}",
@@ -272,6 +282,7 @@ class UploadSessionManager(
         val actualHash = FileHashing.sha256(session.tempFile)
         if (!actualHash.equals(expectedHex, ignoreCase = true)) {
             removeSession(uploadId, deleteTempFile = true)
+            recordSyncFailure(session.deviceId)
             _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "SHA-256 mismatch after upload"))
             return UploadCompleteResult.HashMismatch("SHA-256 mismatch after upload")
         }
@@ -303,6 +314,7 @@ class UploadSessionManager(
             mimeType = session.init.mimeType,
         )
         removeSession(uploadId, deleteTempFile = false)
+        recordSyncSuccess(session.deviceId, actualSize)
         _events.tryEmit(UploadOutcomeEvent.Finished(record.fileName, relativePath))
 
         return UploadCompleteResult.Success(
@@ -329,6 +341,55 @@ class UploadSessionManager(
     fun updateSessionProgress(session: ActiveUploadSession, bytesReceived: Long) {
         session.bytesReceived = bytesReceived
         publishProgress()
+    }
+
+    private suspend fun ensureActiveSyncBatch(deviceId: String): SyncSessionRecord {
+        val now = clockMillis()
+        val existing = deviceSyncBatches[deviceId]
+        val batch = if (existing != null && (now - (existing.finishedAtMillis ?: existing.startedAtMillis)) <= SYNC_BATCH_WINDOW_MILLIS) {
+            existing.copy(status = SyncSessionStatus.RUNNING, finishedAtMillis = now)
+        } else {
+            SyncSessionRecord(
+                id = UUID.randomUUID().toString(),
+                deviceId = deviceId,
+                deviceName = deviceNameResolver(deviceId),
+                startedAtMillis = now,
+                finishedAtMillis = now,
+                fileCount = 0,
+                totalBytes = 0L,
+                status = SyncSessionStatus.RUNNING,
+            )
+        }
+        deviceSyncBatches[deviceId] = batch
+        mediaRepository?.saveSyncSession(batch)
+        return batch
+    }
+
+    private suspend fun recordSyncSuccess(deviceId: String, fileBytes: Long) {
+        val now = clockMillis()
+        val current = deviceSyncBatches[deviceId] ?: ensureActiveSyncBatch(deviceId)
+        val hasMoreActive = sessions.values.any { it.deviceId == deviceId }
+        val updated = current.copy(
+            deviceName = deviceNameResolver(deviceId),
+            finishedAtMillis = now,
+            fileCount = current.fileCount + 1,
+            totalBytes = current.totalBytes + fileBytes,
+            status = if (hasMoreActive) SyncSessionStatus.RUNNING else SyncSessionStatus.COMPLETED,
+        )
+        deviceSyncBatches[deviceId] = updated
+        mediaRepository?.saveSyncSession(updated)
+    }
+
+    private suspend fun recordSyncFailure(deviceId: String) {
+        val now = clockMillis()
+        val current = deviceSyncBatches[deviceId] ?: ensureActiveSyncBatch(deviceId)
+        val updated = current.copy(
+            deviceName = deviceNameResolver(deviceId),
+            finishedAtMillis = now,
+            status = SyncSessionStatus.FAILED,
+        )
+        deviceSyncBatches[deviceId] = updated
+        mediaRepository?.saveSyncSession(updated)
     }
 
     private fun publishProgress() {
@@ -373,5 +434,6 @@ class UploadSessionManager(
 
     companion object {
         const val TEMP_DIR_NAME = ".photosync_tmp"
+        const val SYNC_BATCH_WINDOW_MILLIS = 60_000L
     }
 }
