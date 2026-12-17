@@ -18,8 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.data.SyncSummaryCounts
+import com.photosync.android.media.FreeUpSpacePlanner
 import com.photosync.android.media.LocalMediaDeleter
 import com.photosync.android.media.PermanentDeleteDispatch
 import com.photosync.android.network.LocalNetworkPermission
@@ -89,6 +91,28 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 pendingLocalDeleteIds = emptySet()
+            }
+
+            fun launchLocalDelete(items: List<SyncMediaEntity>) {
+                if (items.isEmpty()) return
+                val dispatch = LocalMediaDeleter.prepareDelete(
+                    this@MainActivity,
+                    items.map { it.contentUri },
+                )
+                when (dispatch) {
+                    is PermanentDeleteDispatch.DeletedDirectly -> {
+                        val ids = items.map { it.mediaStoreId }.toSet()
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncRepository.deleteLocallyForever(ids)
+                        }
+                    }
+                    is PermanentDeleteDispatch.NeedsUserConfirmation -> {
+                        pendingLocalDeleteIds = items.map { it.mediaStoreId }.toSet()
+                        deletePermissionLauncher.launch(
+                            IntentSenderRequest.Builder(dispatch.intentSender).build(),
+                        )
+                    }
+                }
             }
 
             val permissionLauncher = rememberLauncherForActivityResult(
@@ -255,26 +279,7 @@ class MainActivity : ComponentActivity() {
                             syncRepository.restoreFromTrash(ids)
                         }
                     },
-                    onDeleteForeverFromTrash = { items ->
-                        val dispatch = LocalMediaDeleter.prepareDelete(
-                            this@MainActivity,
-                            items.map { it.contentUri },
-                        )
-                        when (dispatch) {
-                            is PermanentDeleteDispatch.DeletedDirectly -> {
-                                val ids = items.map { it.mediaStoreId }.toSet()
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    syncRepository.deleteLocallyForever(ids)
-                                }
-                            }
-                            is PermanentDeleteDispatch.NeedsUserConfirmation -> {
-                                pendingLocalDeleteIds = items.map { it.mediaStoreId }.toSet()
-                                deletePermissionLauncher.launch(
-                                    IntentSenderRequest.Builder(dispatch.intentSender).build(),
-                                )
-                            }
-                        }
-                    },
+                    onDeleteForeverFromTrash = ::launchLocalDelete,
                     onCreateCustomAlbum = { name, initialIds ->
                         coroutineScope.launch(Dispatchers.IO) {
                             customAlbumRepository.createAlbum(name, initialIds)
@@ -382,6 +387,22 @@ class MainActivity : ComponentActivity() {
                                 .map { }
                         }
                     },
+                    onVerifySyncedForFreeUpSpace = {
+                        val creds = pairingRepository.credentials.value
+                            ?: return@PhotoSyncRootScreen Result.failure(
+                                IllegalStateException("Pair with PC first."),
+                            )
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                FreeUpSpacePlanner.verifyEligibleWithPc(
+                                    items = allMedia,
+                                    uploadClient = uploadClient,
+                                    creds = creds,
+                                )
+                            }
+                        }
+                    },
+                    onFreeUpSpaceItems = ::launchLocalDelete,
                 )
             }
         }

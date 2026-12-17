@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudOff
@@ -80,6 +81,7 @@ fun CollectionsScreen(
     onFilterClick: (String) -> Unit,
     onTrashClick: () -> Unit = {},
     onRestoreFromPcClick: () -> Unit = {},
+    onFreeUpSpaceClick: () -> Unit = {},
     onAllPhotosClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -392,6 +394,11 @@ fun CollectionsScreen(
                         icon = Icons.Outlined.CloudDownload,
                         label = "Restore",
                         onClick = onRestoreFromPcClick,
+                    )
+                    CollectionFilterPill(
+                        icon = Icons.Outlined.CleaningServices,
+                        label = "Free up space",
+                        onClick = onFreeUpSpaceClick,
                     )
                 }
             }

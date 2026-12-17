@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.LinkOff
@@ -68,6 +69,7 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onUnpairClick: () -> Unit,
     onRestoreFromPcClick: (() -> Unit)? = null,
+    onFreeUpSpaceClick: (() -> Unit)? = null,
     onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -137,6 +139,16 @@ fun SettingsScreen(
                     title = "Restore from PC",
                     subtitle = "Browse and download PC backups to phone",
                     onClick = onRestoreFromPcClick,
+                )
+            }
+            if (onFreeUpSpaceClick != null) {
+                SettingsDivider()
+                SettingsActionRow(
+                    icon = Icons.Rounded.CleaningServices,
+                    iconTint = syncColors.synced,
+                    title = "Free up space",
+                    subtitle = "Remove local copies verified on your PC",
+                    onClick = onFreeUpSpaceClick,
                 )
             }
         }

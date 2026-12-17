@@ -45,6 +45,7 @@ import com.photosync.android.ui.search.SearchScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
+import com.photosync.android.ui.space.FreeUpSpaceScreen
 import com.photosync.android.ui.sync.SyncScreen
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.android.ui.trash.TrashScreen
@@ -59,6 +60,7 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
 private const val ROUTE_TRASH = "trash"
 private const val ROUTE_RESTORE = "restore"
+private const val ROUTE_FREE_SPACE = "free_space"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
@@ -107,6 +109,8 @@ fun PhotoSyncRootScreen(
     onReconnectManual: suspend (String, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     onLoadRemoteMedia: suspend () -> Result<List<RemoteMediaItem>> = { Result.success(emptyList()) },
     onRestoreRemoteItem: suspend (RemoteMediaItem) -> Result<Unit> = { Result.success(Unit) },
+    onVerifySyncedForFreeUpSpace: suspend () -> Result<List<SyncMediaEntity>> = { Result.success(emptyList()) },
+    onFreeUpSpaceItems: (List<SyncMediaEntity>) -> Unit = {},
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -262,6 +266,9 @@ fun PhotoSyncRootScreen(
                     },
                     onRestoreFromPcClick = {
                         navController.navigate(ROUTE_RESTORE) { launchSingleTop = true }
+                    },
+                    onFreeUpSpaceClick = {
+                        navController.navigate(ROUTE_FREE_SPACE) { launchSingleTop = true }
                     },
                     onAllPhotosClick = {
                         navigateToTab(PhotoSyncDestination.Photos)
@@ -428,6 +435,16 @@ fun PhotoSyncRootScreen(
                     onBackClick = { navController.popBackStack() },
                 )
             }
+            composable(ROUTE_FREE_SPACE) {
+                FreeUpSpaceScreen(
+                    isPaired = settingsState.isPaired,
+                    allLibraryItems = homeState.mediaItems,
+                    onVerifyWithPc = onVerifySyncedForFreeUpSpace,
+                    onFreeUpItems = onFreeUpSpaceItems,
+                    onPairClick = openPairing,
+                    onBackClick = { navController.popBackStack() },
+                )
+            }
             composable(ROUTE_SYNC) {
                 SyncScreen(
                     status = homeState.pcStatus,
@@ -457,6 +474,9 @@ fun PhotoSyncRootScreen(
                     onUnpairClick = onUnpairClick,
                     onRestoreFromPcClick = {
                         navController.navigate(ROUTE_RESTORE) { launchSingleTop = true }
+                    },
+                    onFreeUpSpaceClick = {
+                        navController.navigate(ROUTE_FREE_SPACE) { launchSingleTop = true }
                     },
                     onBackClick = { navController.popBackStack() },
                 )
