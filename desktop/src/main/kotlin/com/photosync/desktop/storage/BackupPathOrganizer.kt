@@ -59,11 +59,17 @@ object BackupPathOrganizer {
         month: String,
         sanitizedFileName: String,
     ): Path {
+        require(year.length == 4 && year.all { it.isDigit() }) { "Invalid year segment: $year" }
+        require(month.length == 2 && month.all { it.isDigit() }) { "Invalid month segment: $month" }
         val normalizedRoot = backupRoot.toAbsolutePath().normalize()
         val targetDir = normalizedRoot.resolve(year).resolve(month).normalize()
-        require(targetDir.startsWith(normalizedRoot)) { "Path traversal rejected for directory: $targetDir" }
+        require(targetDir != normalizedRoot && targetDir.startsWith(normalizedRoot)) {
+            "Path traversal rejected for directory: $targetDir"
+        }
         val targetFile = targetDir.resolve(sanitizedFileName).normalize()
-        require(targetFile.startsWith(targetDir)) { "Path traversal rejected for file: $targetFile" }
+        require(targetFile.parent == targetDir && targetFile.startsWith(targetDir)) {
+            "Path traversal rejected for file: $targetFile"
+        }
         return targetFile
     }
 
