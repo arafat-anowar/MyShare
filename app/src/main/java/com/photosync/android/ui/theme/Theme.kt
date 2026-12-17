@@ -16,11 +16,32 @@ data class SyncStatusColors(
     val failed: Color,
 )
 
+@Immutable
+data class GalleryChromeColors(
+    val pillBackground: Color,
+    val pillIndicator: Color,
+    val pillBorder: Color,
+    val menuBackground: Color,
+    val collectionsTintStart: Color,
+    val collectionsTintEnd: Color,
+)
+
 val LocalSyncStatusColors = staticCompositionLocalOf {
     SyncStatusColors(
         synced = LightSynced,
         pending = LightPending,
         failed = LightFailed,
+    )
+}
+
+val LocalGalleryChromeColors = staticCompositionLocalOf {
+    GalleryChromeColors(
+        pillBackground = LightPillSurface,
+        pillIndicator = LightPillIndicator,
+        pillBorder = LightPillBorder,
+        menuBackground = LightMenuSurface,
+        collectionsTintStart = Color(0xFFE0F3FC),
+        collectionsTintEnd = Color(0xFFF6FAFD),
     )
 }
 
@@ -59,9 +80,29 @@ fun PhotoSyncTheme(
     } else {
         SyncStatusColors(synced = LightSynced, pending = LightPending, failed = LightFailed)
     }
+    val chromeColors = if (darkTheme) {
+        GalleryChromeColors(
+            pillBackground = DarkPillSurface,
+            pillIndicator = DarkPillIndicator,
+            pillBorder = DarkPillBorder,
+            menuBackground = DarkMenuSurface,
+            collectionsTintStart = Color(0xFF142433),
+            collectionsTintEnd = DarkBackground,
+        )
+    } else {
+        GalleryChromeColors(
+            pillBackground = LightPillSurface,
+            pillIndicator = LightPillIndicator,
+            pillBorder = LightPillBorder,
+            menuBackground = LightMenuSurface,
+            collectionsTintStart = Color(0xFFDEF1FC),
+            collectionsTintEnd = LightBackground,
+        )
+    }
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalSyncStatusColors provides statusColors,
+        LocalGalleryChromeColors provides chromeColors,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

@@ -7,36 +7,50 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,20 +60,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.ui.components.PcConnectionStatus
-import com.photosync.android.ui.components.PcStatusChip
 import com.photosync.android.ui.components.SyncThreadBar
 import com.photosync.android.ui.theme.LocalSyncStatusColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import java.time.LocalDate
 
 /**
- * Photos home screen featuring the top bar, signature sync thread, status banners,
- * and 2-5 column pinchable photo grid with long-press multi-select.
+ * Pictures timeline modeled after the One UI 4-column edge-to-edge photo grid.
  */
 @Composable
 fun HomeScreen(
@@ -71,28 +87,78 @@ fun HomeScreen(
     onOpenSettingsClick: () -> Unit,
     onPhotoClick: (SyncMediaEntity) -> Unit = {},
     onSyncSelectedClick: (Set<Long>) -> Unit = {},
+    onSyncNowClick: () -> Unit = {},
+    onOpenSettingsDestination: () -> Unit = {},
+    openSearchSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var columnCount by rememberSaveable { mutableIntStateOf(PhotoGridConfig.DEFAULT_COLUMNS) }
     var selectedIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
-    val isSelectionMode = selectedIds.isNotEmpty()
+    var isSelectionRequested by rememberSaveable { mutableStateOf(false) }
+    var isSearchVisible by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    val isSelectionMode = selectedIds.isNotEmpty() || isSelectionRequested
+
+    LaunchedEffect(openSearchSignal) {
+        if (openSearchSignal > 0) {
+            isSearchVisible = true
+        }
+    }
+
+    val filteredItems = remember(state.mediaItems, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            state.mediaItems
+        } else {
+            state.mediaItems.filter {
+                it.displayName.contains(q, ignoreCase = true) ||
+                    it.albumName.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
 
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
     ) {
-        if (isSelectionMode) {
-            SelectionTopBar(
+        when {
+            isSelectionMode -> SelectionTopBar(
                 selectedCount = selectedIds.size,
-                onClearSelection = { selectedIds = emptySet() },
-                onSyncSelected = {
-                    onSyncSelectedClick(selectedIds)
+                onClearSelection = {
                     selectedIds = emptySet()
+                    isSelectionRequested = false
+                },
+                onSyncSelected = {
+                    if (selectedIds.isNotEmpty()) {
+                        onSyncSelectedClick(selectedIds)
+                    }
+                    selectedIds = emptySet()
+                    isSelectionRequested = false
                 },
             )
-        } else {
-            HomeTopBar(
+            isSearchVisible -> SearchTopBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onClose = {
+                    searchQuery = ""
+                    isSearchVisible = false
+                },
+            )
+            else -> PicturesTopBar(
                 pcStatus = state.pcStatus,
-                onStatusClick = onStatusClick,
+                showOverflowMenu = showOverflowMenu,
+                onToggleOverflow = { showOverflowMenu = it },
+                onCloudClick = onStatusClick,
+                onSearchClick = { isSearchVisible = true },
+                onSelectItemsClick = { isSelectionRequested = true },
+                onSyncNowClick = onSyncNowClick,
+                onPairPcClick = onScanQrClick,
+                onSettingsClick = onOpenSettingsDestination,
             )
         }
 
@@ -105,39 +171,46 @@ fun HomeScreen(
             NoticeBanner(
                 icon = Icons.Rounded.WarningAmber,
                 tint = LocalSyncStatusColors.current.pending,
-                message = "Only selected photos are accessible. Allow full access to back up all photos.",
+                message = "Only selected photos are accessible. Allow full access to back up all.",
                 actionLabel = "Allow all",
                 onAction = onOpenSettingsClick,
             )
         }
 
-        if (state.mediaItems.isEmpty()) {
+        if (filteredItems.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = bottomClearance),
                 contentAlignment = Alignment.Center,
             ) {
-                when (state.bodyState) {
-                    HomeBodyState.NoPermission -> HomeStateCard(
+                when {
+                    searchQuery.isNotBlank() -> HomeStateCard(
+                        icon = Icons.Rounded.Search,
+                        message = "No photos or albums match \"$searchQuery\".",
+                        actionLabel = "Clear search",
+                        onAction = { searchQuery = "" },
+                    )
+                    state.bodyState == HomeBodyState.NoPermission -> HomeStateCard(
                         icon = Icons.Rounded.Lock,
-                        message = "Allow photo access to back up.",
-                        actionLabel = "Open settings",
+                        message = "Allow photo access to view and back up your gallery.",
+                        actionLabel = "Grant permission",
                         onAction = onRequestMediaPermissionClick,
                     )
-                    HomeBodyState.NotPaired -> HomeStateCard(
+                    state.bodyState == HomeBodyState.NotPaired -> HomeStateCard(
                         icon = Icons.Rounded.QrCodeScanner,
-                        message = "Pair your PC to start backing up.",
+                        message = "Pair your PC to start backing up photos.",
                         actionLabel = "Scan QR",
                         onAction = onScanQrClick,
                     )
-                    HomeBodyState.PcOffline -> HomeStateCard(
+                    state.bodyState == HomeBodyState.PcOffline -> HomeStateCard(
                         icon = Icons.Rounded.CloudOff,
                         message = "Can't find your PC. Check that both are on the same Wi-Fi.",
                         actionLabel = "Retry",
                         onAction = onRetryClick,
                     )
-                    HomeBodyState.Empty, HomeBodyState.Ready -> HomeStateCard(
+                    else -> HomeStateCard(
                         icon = Icons.Rounded.PhotoLibrary,
                         message = "Photos you take will appear here.",
                         actionLabel = null,
@@ -146,31 +219,19 @@ fun HomeScreen(
                 }
             }
         } else {
-            when (state.bodyState) {
-                HomeBodyState.NotPaired -> NoticeBanner(
-                    icon = Icons.Rounded.QrCodeScanner,
-                    tint = MaterialTheme.colorScheme.primary,
-                    message = "Pair your PC to start backing up.",
-                    actionLabel = "Scan QR",
-                    onAction = onScanQrClick,
-                )
-                HomeBodyState.PcOffline -> NoticeBanner(
-                    icon = Icons.Rounded.CloudOff,
-                    tint = LocalSyncStatusColors.current.pending,
-                    message = "Can't find your PC. Check that both are on the same Wi-Fi.",
-                    actionLabel = "Retry",
-                    onAction = onRetryClick,
-                )
-                else -> Unit
-            }
-
-            val dateGroups = remember(state.mediaItems) {
-                DateGrouping.groupByDate(state.mediaItems)
+            val today = remember { LocalDate.now() }
+            val dateGroups = remember(filteredItems) {
+                DateGrouping.groupByDate(filteredItems)
             }
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columnCount),
-                contentPadding = PaddingValues(2.dp),
+                contentPadding = PaddingValues(
+                    start = 0.dp,
+                    end = 0.dp,
+                    top = 2.dp,
+                    bottom = bottomClearance,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
@@ -182,10 +243,17 @@ fun HomeScreen(
             ) {
                 dateGroups.forEach { group ->
                     stickyHeader(key = "date_${group.date}") {
+                        val headerSubtitle = remember(group) {
+                            val primaryAlbum = group.items.firstOrNull()?.albumName
+                            when {
+                                primaryAlbum != null && group.syncedCount > 0 -> "$primaryAlbum • ${group.syncedCount}/${group.totalCount} synced"
+                                primaryAlbum != null -> primaryAlbum
+                                else -> "${group.totalCount} items"
+                            }
+                        }
                         DateSectionHeader(
-                            title = group.title,
-                            syncedCount = group.syncedCount,
-                            totalCount = group.totalCount,
+                            title = DateGrouping.formatDisplayTitle(group.date, today),
+                            subtitle = headerSubtitle,
                         )
                     }
                     items(
@@ -203,6 +271,9 @@ fun HomeScreen(
                                         selectedIds - item.mediaStoreId
                                     } else {
                                         selectedIds + item.mediaStoreId
+                                    }
+                                    if (selectedIds.isEmpty()) {
+                                        isSelectionRequested = false
                                     }
                                 } else {
                                     onPhotoClick(item)
@@ -224,28 +295,162 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DateSectionHeader(
-    title: String,
-    syncedCount: Int,
-    totalCount: Int,
+private fun PicturesTopBar(
+    pcStatus: PcConnectionStatus,
+    showOverflowMenu: Boolean,
+    onToggleOverflow: (Boolean) -> Unit,
+    onCloudClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onSelectItemsClick: () -> Unit,
+    onSyncNowClick: () -> Unit,
+    onPairPcClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+) {
+    val syncColors = LocalSyncStatusColors.current
+    val (cloudIcon, cloudTint, cloudDesc) = when (pcStatus) {
+        PcConnectionStatus.Online -> Triple(Icons.Outlined.CloudDone, MaterialTheme.colorScheme.onBackground, "PC online")
+        PcConnectionStatus.Syncing -> Triple(Icons.Outlined.CloudUpload, MaterialTheme.colorScheme.primary, "Syncing")
+        PcConnectionStatus.Offline -> Triple(Icons.Outlined.CloudOff, syncColors.pending, "PC offline")
+        PcConnectionStatus.NotPaired -> Triple(Icons.Outlined.CloudQueue, MaterialTheme.colorScheme.onSurfaceVariant, "Not paired")
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+    ) {
+        IconButton(onClick = onCloudClick) {
+            Icon(
+                imageVector = cloudIcon,
+                contentDescription = cloudDesc,
+                tint = cloudTint,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        IconButton(onClick = onSearchClick) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Search photos",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Box {
+            IconButton(onClick = { onToggleOverflow(true) }) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "More options",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = showOverflowMenu,
+                onDismissRequest = { onToggleOverflow(false) },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Select photos") },
+                    onClick = {
+                        onToggleOverflow(false)
+                        onSelectItemsClick()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Sync now") },
+                    onClick = {
+                        onToggleOverflow(false)
+                        onSyncNowClick()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Pair PC") },
+                    onClick = {
+                        onToggleOverflow(false)
+                        onPairPcClick()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Settings") },
+                    onClick = {
+                        onToggleOverflow(false)
+                        onSettingsClick()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text("Search photos or albums") },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                )
+            },
+            trailingIcon = {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close search",
+                    )
+                }
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                unfocusedBorderColor = MaterialTheme.colorScheme.surface,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun DateSectionHeader(
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = if (syncedCount > 0) "$syncedCount synced" else "$totalCount items",
-            style = MaterialTheme.typography.bodySmall,
+            text = subtitle,
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -259,7 +464,7 @@ private fun SelectionTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -302,16 +507,16 @@ private fun NoticeBanner(
     onAction: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -319,7 +524,7 @@ private fun NoticeBanner(
                 imageVector = icon,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = message,
@@ -329,35 +534,11 @@ private fun NoticeBanner(
             )
             TextButton(
                 onClick = onAction,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
             ) {
                 Text(actionLabel)
             }
         }
-    }
-}
-
-@Composable
-private fun HomeTopBar(
-    pcStatus: PcConnectionStatus,
-    onStatusClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = "PhotoSync",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        PcStatusChip(
-            status = pcStatus,
-            onClick = onStatusClick,
-        )
     }
 }
 
@@ -369,7 +550,7 @@ private fun HomeStateCard(
     onAction: (() -> Unit)?,
 ) {
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface,
         ),
@@ -398,7 +579,7 @@ private fun HomeStateCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -415,10 +596,10 @@ private fun HomeStateCard(
     }
 }
 
-@Preview(name = "Home Not Paired Dark")
+@Preview(name = "Pictures Light")
 @Composable
-private fun HomeScreenNotPairedDarkPreview() {
-    PhotoSyncTheme(darkTheme = true) {
+private fun HomeScreenLightPreview() {
+    PhotoSyncTheme(darkTheme = false) {
         HomeScreen(
             state = HomeUiState(
                 pcStatus = PcConnectionStatus.NotPaired,

@@ -1,24 +1,20 @@
 package com.photosync.android.ui.navigation
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -28,11 +24,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.data.SyncStatus
 import com.photosync.android.data.SyncSummaryCounts
 import com.photosync.android.sync.BackupProgressState
 import com.photosync.android.ui.albums.AlbumDetailScreen
 import com.photosync.android.ui.albums.AlbumSummaryItem
 import com.photosync.android.ui.albums.AlbumsScreen
+import com.photosync.android.ui.collections.CollectionsScreen
+import com.photosync.android.ui.components.FloatingGalleryBottomBar
+import com.photosync.android.ui.components.GalleryMenuOverlay
 import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.pairing.ManualConnectDialog
@@ -47,11 +47,15 @@ import com.photosync.shared.protocol.PairingQrPayload
 import kotlinx.coroutines.launch
 
 private const val ROUTE_PAIRING = "pairing"
+private const val ROUTE_SYNC = "sync"
+private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
-private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}"
+private const val ROUTE_FILTER = "filter/{filterType}"
+private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}"
 
 /**
- * Root scaffold hosting the docked Material 3 navigation bar and top-level destinations.
+ * Root container hosting the One UI floating pill navigation bar, translucent Menu sheet,
+ * and full-screen gallery & sync flows.
  */
 @Composable
 fun PhotoSyncRootScreen(
@@ -82,53 +86,79 @@ fun PhotoSyncRootScreen(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val showBottomBar = currentRoute in PhotoSyncDestination.entries.map { it.route }
+    val topTabRoutes = remember {
+        setOf(
+            PhotoSyncDestination.Photos.route,
+            PhotoSyncDestination.Albums.route,
+            PhotoSyncDestination.Collections.route,
+        )
+    }
+    val showBottomBar = currentRoute in topTabRoutes
     val coroutineScope = rememberCoroutineScope()
 
+    var isMenuOpen by remember { mutableStateOf(false) }
+    var openSearchSignal by remember { mutableIntStateOf(0) }
     var isPairing by remember { mutableStateOf(false) }
     var pairingError by remember { mutableStateOf<String?>(null) }
     var showManualDialog by remember { mutableStateOf(false) }
 
     val navigateToTab: (PhotoSyncDestination) -> Unit = { destination ->
-        navController.navigate(destination.route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        if (destination == PhotoSyncDestination.Menu) {
+            isMenuOpen = !isMenuOpen
+        } else {
+            isMenuOpen = false
+            navController.navigate(destination.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
 
     val openPairing: () -> Unit = {
+        isMenuOpen = false
         pairingError = null
         navController.navigate(ROUTE_PAIRING) {
             launchSingleTop = true
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (showBottomBar) {
-                PhotoSyncBottomBar(
-                    currentRoute = currentRoute,
-                    onSelectDestination = navigateToTab,
-                )
-            }
-        },
-    ) { innerPadding ->
+    val openSyncHub: () -> Unit = {
+        isMenuOpen = false
+        navController.navigate(ROUTE_SYNC) {
+            launchSingleTop = true
+        }
+    }
+
+    val openSettingsScreen: () -> Unit = {
+        isMenuOpen = false
+        navController.navigate(ROUTE_SETTINGS) {
+            launchSingleTop = true
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         NavHost(
             navController = navController,
             startDestination = PhotoSyncDestination.Photos.route,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             composable(PhotoSyncDestination.Photos.route) {
                 HomeScreen(
                     state = homeState,
-                    onStatusClick = { navigateToTab(PhotoSyncDestination.Sync) },
+                    onStatusClick = {
+                        if (homeState.pcStatus == com.photosync.android.ui.components.PcConnectionStatus.NotPaired) {
+                            openPairing()
+                        } else {
+                            openSyncHub()
+                        }
+                    },
                     onScanQrClick = openPairing,
                     onRetryClick = onRetryConnectionClick,
                     onRequestMediaPermissionClick = onRequestMediaPermissionClick,
@@ -138,7 +168,10 @@ fun PhotoSyncRootScreen(
                             launchSingleTop = true
                         }
                     },
-                    onSyncSelectedClick = { onSyncNowClick() },
+                    onSyncSelectedClick = { _ -> onSyncNowClick() },
+                    onSyncNowClick = onSyncNowClick,
+                    onOpenSettingsDestination = openSettingsScreen,
+                    openSearchSignal = openSearchSignal,
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
@@ -150,6 +183,32 @@ fun PhotoSyncRootScreen(
                         }
                     },
                     onToggleAlbumBackup = onToggleAlbumBackup,
+                    onPairPcClick = openPairing,
+                    onSyncNowClick = onSyncNowClick,
+                )
+            }
+            composable(PhotoSyncDestination.Collections.route) {
+                CollectionsScreen(
+                    mediaItems = homeState.mediaItems,
+                    summaryCounts = summaryCounts,
+                    pcStatus = homeState.pcStatus,
+                    pairedPcName = settingsState.pairedPcName,
+                    progressState = backupProgress,
+                    onOpenSyncHub = openSyncHub,
+                    onSyncNowClick = onSyncNowClick,
+                    onPairClick = openPairing,
+                    onSearchClick = {
+                        openSearchSignal += 1
+                        navigateToTab(PhotoSyncDestination.Photos)
+                    },
+                    onFilterClick = { filterType ->
+                        navController.navigate("filter/${Uri.encode(filterType)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onAllPhotosClick = {
+                        navigateToTab(PhotoSyncDestination.Photos)
+                    },
                 )
             }
             composable(
@@ -164,10 +223,31 @@ fun PhotoSyncRootScreen(
                     albumName = albumName,
                     items = albumItems,
                     backupEnabled = albumSummary?.backupEnabled ?: true,
+                    showBackupToggle = true,
                     onBackClick = { navController.popBackStack() },
                     onToggleBackup = { enabled -> onToggleAlbumBackup(albumName, enabled) },
                     onPhotoClick = { item ->
                         navController.navigate("viewer/${item.mediaStoreId}?album=${Uri.encode(albumName)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(
+                route = ROUTE_FILTER,
+                arguments = listOf(navArgument("filterType") { type = NavType.StringType }),
+            ) { entry ->
+                val filterType = Uri.decode(entry.arguments?.getString("filterType").orEmpty())
+                val (title, filtered) = filterMediaList(homeState.mediaItems, filterType)
+                AlbumDetailScreen(
+                    albumName = title,
+                    items = filtered,
+                    backupEnabled = true,
+                    showBackupToggle = false,
+                    onBackClick = { navController.popBackStack() },
+                    onToggleBackup = {},
+                    onPhotoClick = { item ->
+                        navController.navigate("viewer/${item.mediaStoreId}?filter=${Uri.encode(filterType)}") {
                             launchSingleTop = true
                         }
                     },
@@ -182,15 +262,25 @@ fun PhotoSyncRootScreen(
                         nullable = true
                         defaultValue = null
                     },
+                    navArgument("filterType") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) { entry ->
                 val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
                 val encodedAlbum = entry.arguments?.getString("albumName")
-                val viewerItems = if (!encodedAlbum.isNullOrBlank()) {
-                    val decoded = Uri.decode(encodedAlbum)
-                    homeState.mediaItems.filter { it.albumName == decoded }
-                } else {
-                    homeState.mediaItems
+                val encodedFilter = entry.arguments?.getString("filterType")
+                val viewerItems = when {
+                    !encodedAlbum.isNullOrBlank() -> {
+                        val decoded = Uri.decode(encodedAlbum)
+                        homeState.mediaItems.filter { it.albumName == decoded }
+                    }
+                    !encodedFilter.isNullOrBlank() -> {
+                        filterMediaList(homeState.mediaItems, Uri.decode(encodedFilter)).second
+                    }
+                    else -> homeState.mediaItems
                 }
                 val startIndex = viewerItems.indexOfFirst { it.mediaStoreId == mediaId }.coerceAtLeast(0)
                 MediaViewerScreen(
@@ -200,7 +290,7 @@ fun PhotoSyncRootScreen(
                     onSyncNowClick = { onSyncNowClick() },
                 )
             }
-            composable(PhotoSyncDestination.Sync.route) {
+            composable(ROUTE_SYNC) {
                 SyncScreen(
                     status = homeState.pcStatus,
                     pairedPcName = settingsState.pairedPcName,
@@ -215,9 +305,10 @@ fun PhotoSyncRootScreen(
                     onCheckConnectionClick = onRetryConnectionClick,
                     onPairOrUpdateIpClick = openPairing,
                     onRetryFailedClick = onRetryFailedClick,
+                    onBackClick = { navController.popBackStack() },
                 )
             }
-            composable(PhotoSyncDestination.Settings.route) {
+            composable(ROUTE_SETTINGS) {
                 SettingsScreen(
                     state = settingsState,
                     onPairClick = openPairing,
@@ -226,6 +317,7 @@ fun PhotoSyncRootScreen(
                     onBackupVideosChange = onBackupVideosChange,
                     onThemeModeChange = onThemeModeChange,
                     onUnpairClick = onUnpairClick,
+                    onBackClick = { navController.popBackStack() },
                 )
             }
             composable(ROUTE_PAIRING) {
@@ -254,6 +346,33 @@ fun PhotoSyncRootScreen(
                 )
             }
         }
+
+        if (showBottomBar && !isMenuOpen) {
+            FloatingGalleryBottomBar(
+                currentRoute = currentRoute,
+                isMenuOpen = false,
+                onSelectDestination = navigateToTab,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        GalleryMenuOverlay(
+            visible = isMenuOpen,
+            pendingCount = summaryCounts.activeOrPendingCount,
+            onDismiss = { isMenuOpen = false },
+            onVideosClick = {
+                navController.navigate("filter/videos") { launchSingleTop = true }
+            },
+            onRecentClick = { navigateToTab(PhotoSyncDestination.Photos) },
+            onPendingClick = {
+                navController.navigate("filter/pending") { launchSingleTop = true }
+            },
+            onAlbumsClick = { navigateToTab(PhotoSyncDestination.Albums) },
+            onPairClick = openPairing,
+            onSyncNowClick = onSyncNowClick,
+            onSyncHubClick = openSyncHub,
+            onSettingsClick = openSettingsScreen,
+        )
     }
 
     if (showManualDialog) {
@@ -303,56 +422,22 @@ fun PhotoSyncRootScreen(
     }
 }
 
-@Composable
-private fun PhotoSyncBottomBar(
-    currentRoute: String?,
-    onSelectDestination: (PhotoSyncDestination) -> Unit,
-) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    ) {
-        PhotoSyncDestination.entries.forEach { destination ->
-            val selected = currentRoute == destination.route
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onSelectDestination(destination) },
-                icon = {
-                    Icon(
-                        imageVector = destination.icon,
-                        contentDescription = destination.label,
-                    )
-                },
-                label = {
-                    Text(
-                        text = destination.label,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            )
-        }
+private fun filterMediaList(
+    items: List<SyncMediaEntity>,
+    filterType: String,
+): Pair<String, List<SyncMediaEntity>> = when (filterType.lowercase()) {
+    "videos" -> "Videos" to items.filter { it.isVideo }
+    "pending" -> "Pending Backup" to items.filter {
+        it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.UPLOADING
     }
+    "failed" -> "Failed Items" to items.filter { it.syncStatus == SyncStatus.FAILED }
+    else -> "All Media" to items
 }
 
 @Preview(name = "Navigation Light")
 @Composable
 private fun PhotoSyncRootLightPreview() {
     PhotoSyncTheme(darkTheme = false) {
-        PhotoSyncRootScreen()
-    }
-}
-
-@Preview(name = "Navigation Dark")
-@Composable
-private fun PhotoSyncRootDarkPreview() {
-    PhotoSyncTheme(darkTheme = true) {
         PhotoSyncRootScreen()
     }
 }

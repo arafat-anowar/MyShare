@@ -36,6 +36,16 @@ class DateGroupingTest {
         assertEquals(1, groups[1].syncedCount)
     }
 
+    @Test
+    fun `formatDisplayTitle formats Today Yesterday and compact dates`() {
+        val today = LocalDate.of(2026, 12, 17)
+        assertEquals("Today", DateGrouping.formatDisplayTitle(today, today))
+        assertEquals("Yesterday", DateGrouping.formatDisplayTitle(today.minusDays(1), today))
+        val mayDate = DateGrouping.formatDisplayTitle(LocalDate.of(2026, 5, 12), today)
+        assertEquals(true, mayDate.contains("12"))
+        assertEquals("15 December 2025", DateGrouping.formatDisplayTitle(LocalDate.of(2025, 12, 15), today))
+    }
+
     private fun sample(id: Long, millis: Long, status: SyncStatus) = SyncMediaEntity(
         mediaStoreId = id,
         contentUri = "content://media/$id",

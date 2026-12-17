@@ -1,38 +1,46 @@
 package com.photosync.android.ui.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
+import androidx.compose.material.icons.outlined.Photo
+import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Photo
+import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * Top-level destinations in the docked Material 3 navigation bar (design-mobile.md).
+ * Top-level destinations and overlay action in the floating One UI-style pill bar.
  */
 enum class PhotoSyncDestination(
     val route: String,
     val label: String,
     val icon: ImageVector,
+    val selectedIcon: ImageVector,
 ) {
     Photos(
         route = "photos",
-        label = "Photos",
-        icon = Icons.Rounded.PhotoLibrary,
+        label = "Pictures",
+        icon = Icons.Outlined.Photo,
+        selectedIcon = Icons.Rounded.Photo,
     ),
     Albums(
         route = "albums",
         label = "Albums",
-        icon = Icons.Rounded.Folder,
+        icon = Icons.Outlined.PhotoAlbum,
+        selectedIcon = Icons.Rounded.PhotoAlbum,
     ),
-    Sync(
-        route = "sync",
-        label = "Sync",
-        icon = Icons.Rounded.Sync,
+    Collections(
+        route = "collections",
+        label = "Collections",
+        icon = Icons.Outlined.AutoAwesomeMosaic,
+        selectedIcon = Icons.Rounded.AutoAwesomeMosaic,
     ),
-    Settings(
-        route = "settings",
-        label = "Settings",
-        icon = Icons.Rounded.Settings,
+    Menu(
+        route = "menu",
+        label = "Menu",
+        icon = Icons.Rounded.Menu,
+        selectedIcon = Icons.Rounded.Menu,
     ),
 }

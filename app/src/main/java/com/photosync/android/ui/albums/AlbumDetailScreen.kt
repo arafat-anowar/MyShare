@@ -43,6 +43,7 @@ fun AlbumDetailScreen(
     albumName: String,
     items: List<SyncMediaEntity>,
     backupEnabled: Boolean,
+    showBackupToggle: Boolean = true,
     onBackClick: () -> Unit,
     onToggleBackup: (Boolean) -> Unit,
     onPhotoClick: (SyncMediaEntity) -> Unit,
@@ -77,14 +78,16 @@ fun AlbumDetailScreen(
                     }
                 },
                 actions = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
-                        Switch(
-                            checked = backupEnabled,
-                            onCheckedChange = onToggleBackup,
-                        )
+                    if (showBackupToggle) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 12.dp),
+                        ) {
+                            Switch(
+                                checked = backupEnabled,
+                                onCheckedChange = onToggleBackup,
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

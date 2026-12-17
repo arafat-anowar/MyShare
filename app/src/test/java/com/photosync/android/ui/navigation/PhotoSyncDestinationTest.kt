@@ -5,9 +5,9 @@ import org.junit.Test
 
 class PhotoSyncDestinationTest {
     @Test
-    fun `navigation destinations match design-mobile order and labels`() {
+    fun `navigation destinations match gallery floating bar order and labels`() {
         val labels = PhotoSyncDestination.entries.map { it.label }
-        assertEquals(listOf("Photos", "Albums", "Sync", "Settings"), labels)
+        assertEquals(listOf("Pictures", "Albums", "Collections", "Menu"), labels)
     }
 
     @Test

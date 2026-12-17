@@ -39,7 +39,7 @@ import com.photosync.android.ui.theme.LocalSyncStatusColors
 
 object PhotoGridConfig {
     const val MIN_COLUMNS = 2
-    const val DEFAULT_COLUMNS = 3
+    const val DEFAULT_COLUMNS = 4
     const val MAX_COLUMNS = 5
 
     fun adjustColumnsForPinch(currentColumns: Int, cumulativeZoom: Float): Int {
@@ -93,8 +93,7 @@ fun Modifier.pinchToResizeColumns(
 }
 
 /**
- * Square media thumbnail cell with 4dp radius, video duration pill,
- * pending/failed sync badge, and multi-select state.
+ * Crisp edge-to-edge square media thumbnail cell matching the One UI 4-column Pictures grid.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -110,7 +109,7 @@ fun PhotoGridItemCell(
         Modifier.border(
             width = 2.dp,
             color = MaterialTheme.colorScheme.primary,
-            shape = RoundedCornerShape(4.dp),
+            shape = RoundedCornerShape(0.dp),
         )
     } else {
         Modifier
@@ -119,7 +118,7 @@ fun PhotoGridItemCell(
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(0.dp))
             .then(borderModifier)
             .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(

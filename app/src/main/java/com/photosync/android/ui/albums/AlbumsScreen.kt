@@ -1,35 +1,64 @@
 package com.photosync.android.ui.albums
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.photosync.android.data.AlbumSelectionEntity
 import com.photosync.android.data.SyncMediaEntity
@@ -64,53 +93,194 @@ fun buildAlbumSummaries(
 }
 
 /**
- * Albums tab matching design-mobile.md Section 4.3:
- * two-column square covers, name and count below each cover, backup switch on each.
+ * Albums tab matching the One UI 3-column rounded album card grid.
  */
 @Composable
 fun AlbumsScreen(
     albums: List<AlbumSummaryItem>,
     onAlbumClick: (String) -> Unit = {},
     onToggleAlbumBackup: (albumName: String, enabled: Boolean) -> Unit,
+    onPairPcClick: () -> Unit = {},
+    onSyncNowClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var isSearchVisible by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var isBackupSelectMode by rememberSaveable { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+
+    val filteredAlbums = remember(albums, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) albums else albums.filter { it.albumName.contains(q, ignoreCase = true) }
+    }
+    val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
     ) {
+        when {
+            isSearchVisible -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search albums") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(24.dp),
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    isSearchVisible = false
+                                },
+                            ) {
+                                Icon(imageVector = Icons.Rounded.Close, contentDescription = "Close")
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.surface,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            isBackupSelectMode -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Tap albums to toggle backup",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    TextButton(onClick = { isBackupSelectMode = false }) {
+                        Text("Done")
+                    }
+                }
+            }
+            else -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onPairPcClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Pair PC",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    IconButton(onClick = { isSearchVisible = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search albums",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Choose backup albums") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    isBackupSelectMode = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Sync now") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onSyncNowClick()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Text(
-            text = "Albums",
-            style = MaterialTheme.typography.headlineSmall,
+            text = "All albums",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
 
-        if (albums.isEmpty()) {
+        if (filteredAlbums.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(24.dp)
+                    .padding(bottom = bottomClearance),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Device albums will appear here after scanning.",
+                    text = if (searchQuery.isNotBlank()) {
+                        "No albums match \"$searchQuery\"."
+                    } else {
+                        "Device albums will appear here after scanning."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = 4.dp,
+                    bottom = bottomClearance,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(albums, key = { it.albumName }) { album ->
+                items(filteredAlbums, key = { it.albumName }) { album ->
                     AlbumGridCard(
                         album = album,
-                        onOpenAlbum = { onAlbumClick(album.albumName) },
-                        onToggleBackup = { enabled ->
-                            onToggleAlbumBackup(album.albumName, enabled)
+                        isBackupSelectMode = isBackupSelectMode,
+                        onClick = {
+                            if (isBackupSelectMode) {
+                                onToggleAlbumBackup(album.albumName, !album.backupEnabled)
+                            } else {
+                                onAlbumClick(album.albumName)
+                            }
                         },
                     )
                 }
@@ -122,75 +292,151 @@ fun AlbumsScreen(
 @Composable
 private fun AlbumGridCard(
     album: AlbumSummaryItem,
-    onOpenAlbum: () -> Unit,
-    onToggleBackup: (Boolean) -> Unit,
+    isBackupSelectMode: Boolean,
+    onClick: () -> Unit,
 ) {
-    Column(
+    val cardBorder = if (isBackupSelectMode && album.backupEnabled) {
+        Modifier.border(
+            width = 2.dp,
+            color = MaterialTheme.colorScheme.primary,
+            shape = RoundedCornerShape(16.dp),
+        )
+    } else {
+        Modifier
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenAlbum),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .aspectRatio(0.84f)
+            .clip(RoundedCornerShape(16.dp))
+            .then(cardBorder)
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick),
     ) {
+        if (album.coverUri != null) {
+            AsyncImage(
+                model = album.coverUri,
+                contentDescription = album.albumName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = album.albumName,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(36.dp)
+                    .align(Alignment.Center),
+            )
+        }
+
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (album.coverUri != null) {
-                AsyncImage(
-                    model = album.coverUri,
-                    contentDescription = album.albumName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = album.albumName,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(36.dp),
-                )
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.08f),
+                            Color.Black.copy(alpha = 0.65f),
+                        ),
+                    ),
+                ),
+        )
+
+        if (album.albumName.equals("Camera", ignoreCase = true)) {
+            Icon(
+                imageVector = Icons.Outlined.PhotoCamera,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(16.dp),
+            )
+        }
+
+        if (isBackupSelectMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(7.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (album.backupEnabled) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (album.backupEnabled) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = "Backup enabled",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        } else if (!album.backupEnabled) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.48f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(7.dp)
+                    .size(22.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudOff,
+                        contentDescription = "Backup paused for album",
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = album.albumName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${album.totalCount} items",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = album.backupEnabled,
-                onCheckedChange = onToggleBackup,
+            Text(
+                text = album.albumName,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "${album.totalCount}",
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                textAlign = TextAlign.Center,
             )
         }
     }
 }
 
-@Preview(name = "Albums Dark")
+@Preview(name = "Albums Light")
 @Composable
-private fun AlbumsScreenDarkPreview() {
-    PhotoSyncTheme(darkTheme = true) {
+private fun AlbumsScreenLightPreview() {
+    PhotoSyncTheme(darkTheme = false) {
         AlbumsScreen(
             albums = listOf(
                 AlbumSummaryItem("Camera", null, 128, 120, true),
-                AlbumSummaryItem("Screenshots", null, 42, 0, false),
+                AlbumSummaryItem("Downloads", null, 23, 0, false),
+                AlbumSummaryItem("Travel", null, 100, 92, true),
             ),
             onToggleAlbumBackup = { _, _ -> },
         )

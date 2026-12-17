@@ -19,6 +19,7 @@ data class DateGroup(
 object DateGrouping {
     private val sameYearFormatter = DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
     private val otherYearFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
+    private val compactSameYearFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
 
     fun groupByDate(
         items: List<SyncMediaEntity>,
@@ -46,5 +47,15 @@ object DateGrouping {
                     items = dayItems,
                 )
             }
+    }
+
+    fun formatDisplayTitle(
+        date: LocalDate,
+        today: LocalDate = LocalDate.now(),
+    ): String = when {
+        date == today -> "Today"
+        date == today.minusDays(1) -> "Yesterday"
+        date.year == today.year -> date.format(compactSameYearFormatter)
+        else -> date.format(otherYearFormatter)
     }
 }

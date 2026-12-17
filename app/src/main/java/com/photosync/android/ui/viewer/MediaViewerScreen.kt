@@ -1,46 +1,74 @@
 package com.photosync.android.ui.viewer
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.data.SyncStatus
 import com.photosync.android.ui.components.rememberReducedMotion
+import com.photosync.android.ui.theme.LocalGalleryChromeColors
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -58,9 +86,9 @@ object ViewerFormatter {
 }
 
 /**
- * Full-screen media viewer matching design-mobile.md Section 4.4:
- * black background, swipe between items, zoom/pan, tap to hide controls,
- * top bar (back, date, more), and bottom bar (Info, Sync now).
+ * Full-screen media viewer matching Image 5:
+ * floating circular back & top action pill, bottom thumbnail filmstrip scrubber,
+ * and floating bottom pill bar with Info, Sync, Share, and quick controls.
  */
 @Composable
 fun MediaViewerScreen(
@@ -74,13 +102,13 @@ fun MediaViewerScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color.Black),
+                .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "Media unavailable",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
         return
@@ -91,6 +119,12 @@ fun MediaViewerScreen(
         initialPage = safeInitialIndex,
         pageCount = { items.size },
     )
+    val filmstripState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (safeInitialIndex - 3).coerceAtLeast(0),
+    )
+    val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+
     var showControls by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showInfoSheet by remember { mutableStateOf(false) }
@@ -99,14 +133,21 @@ fun MediaViewerScreen(
 
     LaunchedEffect(pagerState.currentPage) {
         isCurrentPageZoomed = false
+        val targetIndex = (pagerState.currentPage - 3).coerceAtLeast(0)
+        filmstripState.animateScrollToItem(targetIndex)
     }
 
     val currentItem = items[pagerState.currentPage]
+    val backdropColor = if (currentItem.isVideo || !showControls) {
+        Color.Black
+    } else {
+        MaterialTheme.colorScheme.background
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(backdropColor),
     ) {
         HorizontalPager(
             state = pagerState,
@@ -137,11 +178,19 @@ fun MediaViewerScreen(
         ViewerChromeOverlay(
             visible = showControls,
             reducedMotion = reducedMotion,
-            item = currentItem,
+            items = items,
+            currentIndex = pagerState.currentPage,
+            filmstripState = filmstripState,
             showMoreMenu = showMoreMenu,
             onToggleMoreMenu = { showMoreMenu = it },
             onBackClick = onBackClick,
+            onSelectThumbnail = { targetIndex ->
+                coroutineScope.launch {
+                    pagerState.animateScrollToPage(targetIndex)
+                }
+            },
             onInfoClick = { showInfoSheet = true },
+            onShareClick = { shareMediaItem(context, currentItem) },
             onSyncNowClick = { onSyncNowClick(currentItem) },
         )
 
@@ -158,25 +207,37 @@ fun MediaViewerScreen(
 private fun ViewerChromeOverlay(
     visible: Boolean,
     reducedMotion: Boolean,
-    item: SyncMediaEntity,
+    items: List<SyncMediaEntity>,
+    currentIndex: Int,
+    filmstripState: LazyListState,
     showMoreMenu: Boolean,
     onToggleMoreMenu: (Boolean) -> Unit,
     onBackClick: () -> Unit,
+    onSelectThumbnail: (Int) -> Unit,
     onInfoClick: () -> Unit,
+    onShareClick: () -> Unit,
     onSyncNowClick: () -> Unit,
 ) {
+    val currentItem = items[currentIndex]
     val content: @Composable () -> Unit = {
         Box(modifier = Modifier.fillMaxSize()) {
-            ViewerTopBar(
-                item = item,
+            ViewerFloatingTopBar(
+                item = currentItem,
                 showMoreMenu = showMoreMenu,
                 onToggleMoreMenu = onToggleMoreMenu,
                 onBackClick = onBackClick,
                 onInfoClick = onInfoClick,
+                onShareClick = onShareClick,
+                onSyncNowClick = onSyncNowClick,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            ViewerBottomBar(
+            ViewerBottomDock(
+                items = items,
+                currentIndex = currentIndex,
+                filmstripState = filmstripState,
+                onSelectThumbnail = onSelectThumbnail,
                 onInfoClick = onInfoClick,
+                onShareClick = onShareClick,
                 onSyncNowClick = onSyncNowClick,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -197,122 +258,249 @@ private fun ViewerChromeOverlay(
 }
 
 @Composable
-private fun ViewerTopBar(
+private fun ViewerFloatingTopBar(
     item: SyncMediaEntity,
     showMoreMenu: Boolean,
     onToggleMoreMenu: (Boolean) -> Unit,
     onBackClick: () -> Unit,
     onInfoClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onSyncNowClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val timestamp = item.takenAtMillis?.takeIf { it > 0L } ?: item.modifiedAtMillis
+    val chrome = LocalGalleryChromeColors.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
-                ),
-            )
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            shape = CircleShape,
+            color = chrome.pillBackground,
+            border = BorderStroke(1.dp, chrome.pillBorder),
+            shadowElevation = 6.dp,
+            modifier = Modifier.size(44.dp),
+        ) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                     contentDescription = "Back",
-                    tint = Color.White,
-                )
-            }
-            Column {
-                Text(
-                    text = ViewerFormatter.formatDate(timestamp),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                )
-                Text(
-                    text = ViewerFormatter.formatTime(timestamp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.75f),
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
         }
 
-        Box {
-            IconButton(onClick = { onToggleMoreMenu(true) }) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "More options",
-                    tint = Color.White,
-                )
-            }
-            DropdownMenu(
-                expanded = showMoreMenu,
-                onDismissRequest = { onToggleMoreMenu(false) },
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = chrome.pillBackground,
+            border = BorderStroke(1.dp, chrome.pillBorder),
+            shadowElevation = 6.dp,
+            modifier = Modifier.height(44.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 4.dp),
             ) {
-                DropdownMenuItem(
-                    text = { Text("Details") },
-                    onClick = {
-                        onToggleMoreMenu(false)
-                        onInfoClick()
-                    },
-                )
+                IconButton(
+                    onClick = onSyncNowClick,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = if (item.syncStatus == SyncStatus.SYNCED) {
+                            Icons.Outlined.CloudDone
+                        } else {
+                            Icons.Outlined.CloudSync
+                        },
+                        contentDescription = "Sync now",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onInfoClick,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Visibility,
+                        contentDescription = "Photo details",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box {
+                    IconButton(
+                        onClick = { onToggleMoreMenu(true) },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More options",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { onToggleMoreMenu(false) },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Details") },
+                            onClick = {
+                                onToggleMoreMenu(false)
+                                onInfoClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Sync now") },
+                            onClick = {
+                                onToggleMoreMenu(false)
+                                onSyncNowClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share") },
+                            onClick = {
+                                onToggleMoreMenu(false)
+                                onShareClick()
+                            },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ViewerBottomBar(
+private fun ViewerBottomDock(
+    items: List<SyncMediaEntity>,
+    currentIndex: Int,
+    filmstripState: LazyListState,
+    onSelectThumbnail: (Int) -> Unit,
     onInfoClick: () -> Unit,
+    onShareClick: () -> Unit,
     onSyncNowClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    val chrome = LocalGalleryChromeColors.current
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)),
-                ),
-            )
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TextButton(
-            onClick = onInfoClick,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Info,
-                contentDescription = null,
-                tint = Color.White,
-            )
-            Text(
-                text = "Info",
-                color = Color.White,
-                modifier = Modifier.padding(start = 6.dp),
-            )
+        if (items.size > 1) {
+            LazyRow(
+                state = filmstripState,
+                contentPadding = PaddingValues(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+            ) {
+                itemsIndexed(
+                    items = items,
+                    key = { _, item -> item.mediaStoreId },
+                ) { index, thumb ->
+                    val isCurrent = index == currentIndex
+                    Box(
+                        modifier = Modifier
+                            .width(if (isCurrent) 42.dp else 32.dp)
+                            .height(if (isCurrent) 48.dp else 40.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .then(
+                                if (isCurrent) {
+                                    Modifier.border(
+                                        width = 2.dp,
+                                        color = Color.White,
+                                        shape = RoundedCornerShape(4.dp),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clickable { onSelectThumbnail(index) },
+                    ) {
+                        AsyncImage(
+                            model = thumb.contentUri,
+                            contentDescription = thumb.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (thumb.isVideo) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(2.dp)
+                                    .size(11.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
-        TextButton(
-            onClick = onSyncNowClick,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = chrome.pillBackground,
+            border = BorderStroke(1.dp, chrome.pillBorder),
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .padding(horizontal = 28.dp)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
+                .height(54.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Sync,
-                contentDescription = null,
-                tint = Color.White,
-            )
-            Text(
-                text = "Sync now",
-                color = Color.White,
-                modifier = Modifier.padding(start = 6.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onSyncNowClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Sync,
+                        contentDescription = "Sync now",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(onClick = onInfoClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = "Info",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(onClick = onShareClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = "Share",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
+}
+
+private fun shareMediaItem(context: Context, item: SyncMediaEntity) {
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = item.mimeType.ifBlank { if (item.isVideo) "video/*" else "image/*" }
+        putExtra(Intent.EXTRA_STREAM, item.contentUri.toUri())
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(shareIntent, "Share ${item.displayName}"))
 }
