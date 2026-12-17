@@ -2,6 +2,15 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [0.9] - 2026-12-17
+
+### Added
+- Hashing edge-case test suite (`HashingEdgeCaseTest`) verifying empty SHA-256 vector, 9 MB streaming, single-bit corruption detection, non-English filenames, and concurrent hashing.
+- Resumable multi-chunk HTTPS integration test (`ChunkUploadIntegrationTest`) verifying 8.5 MB 3-chunk transfer with mid-upload server restart recovery and offset/size error handling.
+- Duplicate handling integration test (`DuplicateHandlingIntegrationTest`) verifying SHA-256 deduplication, conflict renaming for distinct same-name files, and re-sync after local PC file deletion.
+- Path sanitization security test (`PathSanitizationSecurityTest`) and hardened `BackupPathOrganizer.resolveSafeTarget` year/month validation blocking directory traversal while preserving Unicode filenames.
+- Desktop unpair confirmation dialog (`DevicesScreen`), active staged-upload cleanup (`UploadSessionManager.cancelSessionsForDevice`), immediate key revocation (`UnpairDeviceTest`), and preserved backed-up files.
+
 ## [0.8] - 2026-12-17
 
 ### Added
