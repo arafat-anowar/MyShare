@@ -44,13 +44,17 @@ import com.photosync.desktop.ui.components.SidebarLayoutMetrics
 import com.photosync.desktop.ui.components.SidebarStorageState
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.screens.AlbumsScreen
+import com.photosync.desktop.ui.screens.DateGrouping
+import com.photosync.desktop.ui.screens.DesktopPhotoViewer
 import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreenShell
 import com.photosync.desktop.ui.screens.PhoneConnectionStatus
+import com.photosync.desktop.ui.screens.PhotoGridSelection
 import com.photosync.desktop.ui.screens.PhotosHomeScreen
 import com.photosync.desktop.ui.screens.PhotosScreenState
 import com.photosync.desktop.ui.screens.SelectionState
 import com.photosync.desktop.ui.screens.SettingsScreenShell
+import com.photosync.desktop.ui.screens.ViewerState
 import com.photosync.desktop.ui.theme.PhotoSyncTheme
 import com.photosync.desktop.ui.theme.ThemePreferencesStore
 import com.photosync.desktop.ui.theme.resolveIsDarkTheme
@@ -104,6 +108,7 @@ fun PhotoSyncDesktopShell() {
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
     var selectionState by remember { mutableStateOf(SelectionState()) }
+    var viewerState by remember { mutableStateOf<ViewerState?>(null) }
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
@@ -184,27 +189,50 @@ fun PhotoSyncDesktopShell() {
                     )
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         when (selectedDestination) {
-                            DesktopDestination.PHOTOS -> PhotosHomeScreen(
-                                state = effectivePhotosState,
-                                mediaItems = libraryItems,
-                                thumbnailLoader = thumbnailLoader,
-                                selectionState = selectionState,
-                                onSelectionChange = { selectionState = it },
-                                onSearchQueryChange = { photosState = photosState.copy(searchQuery = it) },
-                                onThumbnailSizeChange = { photosState = photosState.copy(thumbnailSizeDp = it) },
-                                onShowPairingQr = {
-                                    regenerateQr()
-                                    selectedDestination = DesktopDestination.DEVICES
-                                },
-                                onChangeBackupFolder = { selectedDestination = DesktopDestination.SETTINGS },
-                            )
+                            DesktopDestination.PHOTOS -> {
+                                val filtered = PhotoGridSelection.filterByFileName(
+                                    libraryItems,
+                                    effectivePhotosState.searchQuery,
+                                )
+                                val orderedHomeItems = DateGrouping.groupByDate(filtered).flatMap { it.items }
+                                PhotosHomeScreen(
+                                    state = effectivePhotosState,
+                                    mediaItems = libraryItems,
+                                    thumbnailLoader = thumbnailLoader,
+                                    selectionState = selectionState,
+                                    onSelectionChange = { selectionState = it },
+                                    onOpenItem = { item ->
+                                        viewerState = ViewerState.openAt(orderedHomeItems, item.record.id)
+                                    },
+                                    onShowInfo = { item ->
+                                        viewerState = ViewerState.openAt(
+                                            orderedHomeItems,
+                                            item.record.id,
+                                            showInfoPanel = true,
+                                        )
+                                    },
+                                    onSearchQueryChange = { photosState = photosState.copy(searchQuery = it) },
+                                    onThumbnailSizeChange = { photosState = photosState.copy(thumbnailSizeDp = it) },
+                                    onShowPairingQr = {
+                                        regenerateQr()
+                                        selectedDestination = DesktopDestination.DEVICES
+                                    },
+                                    onChangeBackupFolder = { selectedDestination = DesktopDestination.SETTINGS },
+                                )
+                            }
                             DesktopDestination.ALBUMS -> AlbumsScreen(
                                 mediaItems = libraryItems,
                                 thumbnailLoader = thumbnailLoader,
                                 thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
-                                onOpenItem = {},
+                                onOpenItem = { item, scopeItems ->
+                                    val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
+                                    viewerState = ViewerState.openAt(ordered, item.record.id)
+                                },
                                 onShowInFolder = {},
-                                onShowInfo = {},
+                                onShowInfo = { item, scopeItems ->
+                                    val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
+                                    viewerState = ViewerState.openAt(ordered, item.record.id, showInfoPanel = true)
+                                },
                             )
                             DesktopDestination.DEVICES -> DevicesScreen(
                                 serverStatus = serverStatus,
@@ -225,6 +253,18 @@ fun PhotoSyncDesktopShell() {
                         }
                     }
                 }
+            }
+
+            viewerState?.let { activeViewer ->
+                DesktopPhotoViewer(
+                    state = activeViewer,
+                    onPrevious = { viewerState = activeViewer.previous() },
+                    onNext = { viewerState = activeViewer.next() },
+                    onToggleInfo = { viewerState = activeViewer.toggleInfo() },
+                    onOpenExternally = {},
+                    onShowInFolder = {},
+                    onClose = { viewerState = null },
+                )
             }
 
             pendingApproval?.let { pending ->

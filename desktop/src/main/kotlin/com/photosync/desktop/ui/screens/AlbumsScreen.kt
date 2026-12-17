@@ -77,9 +77,9 @@ fun AlbumsScreen(
     mediaItems: List<LibraryMediaItem>,
     thumbnailLoader: ThumbnailBitmapLoader,
     thumbnailSizeDp: Float,
-    onOpenItem: (LibraryMediaItem) -> Unit,
+    onOpenItem: (item: LibraryMediaItem, scopeItems: List<LibraryMediaItem>) -> Unit,
     onShowInFolder: (LibraryMediaItem) -> Unit,
-    onShowInfo: (LibraryMediaItem) -> Unit,
+    onShowInfo: (item: LibraryMediaItem, scopeItems: List<LibraryMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val albums = remember(mediaItems) { AlbumGrouping.groupByAlbum(mediaItems) }
@@ -123,9 +123,9 @@ fun AlbumsScreen(
                 thumbnailLoader = thumbnailLoader,
                 selectionState = albumSelection,
                 onSelectionChange = { albumSelection = it },
-                onOpenItem = onOpenItem,
+                onOpenItem = { item -> onOpenItem(item, selectedAlbum.items) },
                 onShowInFolder = onShowInFolder,
-                onShowInfo = onShowInfo,
+                onShowInfo = { item -> onShowInfo(item, selectedAlbum.items) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
