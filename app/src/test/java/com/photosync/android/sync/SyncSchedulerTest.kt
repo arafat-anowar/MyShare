@@ -1,0 +1,38 @@
+package com.photosync.android.sync
+
+import androidx.work.ListenableWorker
+import androidx.work.NetworkType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SyncSchedulerTest {
+
+    @Test
+    fun `buildSyncRequest sets network constraint, input data, and tag`() {
+        val request = SyncScheduler.buildSyncRequest(fullScan = true)
+        assertEquals(NetworkType.CONNECTED, request.workSpec.constraints.requiredNetworkType)
+        assertTrue(request.workSpec.input.getBoolean(SyncWorker.KEY_FULL_SCAN, false))
+        assertTrue(SyncScheduler.TAG_SYNC in request.tags)
+    }
+
+    @Test
+    fun `worker result mapping handles completed, offline, paused, and retry cap`() {
+        assertEquals(
+            ListenableWorker.Result.success(),
+            SyncWorker.mapBackupResultToWorkerResult(BackupRunResult.NothingToUpload, runAttemptCount = 0),
+        )
+        assertEquals(
+            ListenableWorker.Result.success(),
+            SyncWorker.mapBackupResultToWorkerResult(BackupRunResult.Paused, runAttemptCount = 0),
+        )
+        assertEquals(
+            ListenableWorker.Result.retry(),
+            SyncWorker.mapBackupResultToWorkerResult(BackupRunResult.PcOffline, runAttemptCount = 1, maxRetries = 5),
+        )
+        assertEquals(
+            ListenableWorker.Result.failure(),
+            SyncWorker.mapBackupResultToWorkerResult(BackupRunResult.PcOffline, runAttemptCount = 5, maxRetries = 5),
+        )
+    }
+}
