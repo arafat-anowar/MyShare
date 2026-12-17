@@ -2,6 +2,10 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [1.1] - 2026-12-17
+- Added full-library `MediaSearchEngine` supporting multi-token text search (filename, album, path, date keywords, photo/video type) plus date range, media type, album, and sync status filters (`versionCode` 42, `versionName` "1.1").
+- Added dedicated One UI-style `SearchScreen` with filter chips, top album suggestion pills, live results grid, and direct viewer integration; wired Search buttons from Pictures, Albums, and Collections.
+
 ## [1.0] - 2026-12-17
 - Marked PhotoSync Android V1.0 ready for release (`versionCode` 41, `versionName` "1.0") with QR pairing, pinned TLS, mDNS discovery, manual reconnect, encrypted credentials, resumable 4 MB chunked uploads, background WorkManager sync, Wi-Fi/charging constraints, album & video filtering, One UI-style Pictures/Albums/Collections/Menu gallery, filmstrip viewer, Media3 playback, photo info sheet, and thumbnail sync badges.
 - Verified with Android Lint (0 errors), shared + app unit/integration suites (including pairing, disconnect-resume, and 1,050-file bulk integrity tests), debug APK, and release APK builds.
