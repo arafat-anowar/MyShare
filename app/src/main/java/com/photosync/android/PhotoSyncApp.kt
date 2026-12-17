@@ -12,6 +12,7 @@ import coil3.video.VideoFrameDecoder
 import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
+import com.photosync.android.editor.EditorImageExporter
 import com.photosync.android.media.GpsCoordinateExtractor
 import com.photosync.android.media.MediaRestoreManager
 import com.photosync.android.media.MediaStoreScanner
@@ -102,6 +103,13 @@ class PhotoSyncApp : Application(), SingletonImageLoader.Factory {
         MediaRestoreManager(
             context = this,
             uploadClient = uploadClient,
+        )
+    }
+
+    val editorImageExporter: EditorImageExporter by lazy {
+        EditorImageExporter(
+            context = this,
+            mediaStoreScanner = mediaStoreScanner,
         )
     }
 

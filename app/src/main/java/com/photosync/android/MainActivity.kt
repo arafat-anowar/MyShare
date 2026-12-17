@@ -68,6 +68,7 @@ class MainActivity : FragmentActivity() {
         val syncController = app.syncController
         val uploadClient = app.uploadClient
         val mediaRestoreManager = app.mediaRestoreManager
+        val editorImageExporter = app.editorImageExporter
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
@@ -538,6 +539,15 @@ class MainActivity : FragmentActivity() {
                             )
                         withContext(Dispatchers.IO) {
                             mediaRestoreManager.restoreFromPc(creds, item)
+                                .onSuccess {
+                                    backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                                }
+                                .map { }
+                        }
+                    },
+                    onSaveEditedCopy = { item, editState ->
+                        withContext(Dispatchers.IO) {
+                            editorImageExporter.saveEditedCopy(item, editState)
                                 .onSuccess {
                                     backupEngine.scanLibrary(sinceModifiedSeconds = null)
                                 }
