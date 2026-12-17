@@ -163,6 +163,28 @@ Before each release, write its commit list and get the user's approval.
 15. test: add V2 search, favorites, trash, restore, and free-space integration tests
 16. docs: update CHANGELOG and release v2.0
 
+## 8c. V3 Build Plan (2.2 – 3.0) — Basic Editor
+
+### 2.2 Editor Engine, Undo & Save as Copy
+1. feat: add non-destructive image editor state, undo/redo history, and save-as-copy renderer
+2. ui: add EditorScreen shell and wire Edit action in Viewer & Studio
+
+### 2.3 Crop, Rotate & Flip
+3. feat: add crop bounds, aspect ratio presets, 90-degree rotate, and horizontal/vertical flip transforms
+4. ui: add interactive crop handles and transform controls in EditorScreen
+
+### 2.4 Adjustments & Filters
+5. feat: add ColorMatrix adjustments (brightness, contrast, saturation, warmth) and filter presets
+6. ui: add live preview sliders and filter thumbnail strip in EditorScreen
+
+### 2.5 Markup (Drawing, Text & Stickers)
+7. feat: add freehand brush strokes, draggable text labels, and sticker overlays baked into exported copy
+8. ui: add interactive markup canvas, color/brush controls, and text/sticker dialogs in EditorScreen
+
+### 2.9 Testing & 3.0 Release
+9. test: add V3 editor state, undo/redo, transforms, ColorMatrix, markup, and save-as-copy tests
+10. docs: update CHANGELOG and release v3.0
+
 ## 10. Agent Rules
 1. One task at a time: build, test, commit, push.
 2. Ask before adding anything outside `features-mobile.md`.
