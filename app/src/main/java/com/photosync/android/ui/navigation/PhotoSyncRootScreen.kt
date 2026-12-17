@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.shared.protocol.PairingQrPayload
+import kotlinx.coroutines.launch
 
 private const val ROUTE_PAIRING = "pairing"
 
@@ -51,11 +53,14 @@ fun PhotoSyncRootScreen(
     onBackupVideosChange: (Boolean) -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onUnpairClick: () -> Unit = {},
-    onQrScanned: (PairingQrPayload) -> Unit = {},
+    onPairWithQr: suspend (PairingQrPayload) -> Result<Unit> = { Result.success(Unit) },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomBar = currentRoute != ROUTE_PAIRING
+    val coroutineScope = rememberCoroutineScope()
+
+    var isPairing by remember { mutableStateOf(false) }
     var pairingError by remember { mutableStateOf<String?>(null) }
 
     val navigateToTab: (PhotoSyncDestination) -> Unit = { destination ->
@@ -128,13 +133,19 @@ fun PhotoSyncRootScreen(
             }
             composable(ROUTE_PAIRING) {
                 PairingScreen(
-                    isPairing = false,
+                    isPairing = isPairing,
                     errorMessage = pairingError,
                     onBackClick = { navController.popBackStack() },
                     onQrScanned = { payload ->
-                        pairingError = null
-                        onQrScanned(payload)
-                        navController.popBackStack()
+                        if (isPairing) return@PairingScreen
+                        coroutineScope.launch {
+                            isPairing = true
+                            pairingError = null
+                            onPairWithQr(payload)
+                                .onSuccess { navController.popBackStack() }
+                                .onFailure { err -> pairingError = err.message ?: "Pairing failed." }
+                            isPairing = false
+                        }
                     },
                     onManualIpClick = {
                         pairingError = "Manual IP entry will be enabled in the next step."

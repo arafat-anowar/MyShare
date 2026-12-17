@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.photosync.android.ui.components.PcConnectionStatus
+import com.photosync.android.ui.home.HomeBodyState
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.navigation.PhotoSyncRootScreen
 import com.photosync.android.ui.settings.SettingsUiState
@@ -22,9 +25,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val pairingRepository = (application as PhotoSyncApp).pairingRepository
+
         setContent {
+            val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
             var settingsState by remember { mutableStateOf(SettingsUiState()) }
-            val useDarkTheme = when (settingsState.themeMode) {
+
+            val mergedSettings = settingsState.copy(
+                pairedPcName = credentials?.serverName,
+                pairedPcAddress = credentials?.let { "${it.ip}:${it.port}" },
+            )
+            val homeState = HomeUiState(
+                pcStatus = if (credentials != null) PcConnectionStatus.Online else PcConnectionStatus.NotPaired,
+                bodyState = if (credentials != null) HomeBodyState.Ready else HomeBodyState.NotPaired,
+                pairedPcName = credentials?.serverName,
+            )
+
+            val useDarkTheme = when (mergedSettings.themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
@@ -32,18 +49,14 @@ class MainActivity : ComponentActivity() {
 
             PhotoSyncTheme(darkTheme = useDarkTheme) {
                 PhotoSyncRootScreen(
-                    homeState = HomeUiState(pairedPcName = settingsState.pairedPcName),
-                    settingsState = settingsState,
+                    homeState = homeState,
+                    settingsState = mergedSettings,
                     onWifiOnlyChange = { settingsState = settingsState.copy(wifiOnly = it) },
                     onChargingOnlyChange = { settingsState = settingsState.copy(chargingOnly = it) },
                     onBackupVideosChange = { settingsState = settingsState.copy(backupVideos = it) },
                     onThemeModeChange = { settingsState = settingsState.copy(themeMode = it) },
-                    onUnpairClick = {
-                        settingsState = settingsState.copy(
-                            pairedPcName = null,
-                            pairedPcAddress = null,
-                        )
-                    },
+                    onUnpairClick = { pairingRepository.unpair() },
+                    onPairWithQr = { qr -> pairingRepository.pairWithQr(qr).map { } },
                 )
             }
         }
