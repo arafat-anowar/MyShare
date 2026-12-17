@@ -1,6 +1,7 @@
 package com.photosync.android
 
 import android.app.Application
+import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
 import com.photosync.android.media.MediaStoreScanner
@@ -49,6 +50,12 @@ class PhotoSyncApp : Application() {
         SyncRepository(
             syncMediaDao = database.syncMediaDao(),
             albumSelectionDao = database.albumSelectionDao(),
+        )
+    }
+
+    val customAlbumRepository: CustomAlbumRepository by lazy {
+        CustomAlbumRepository(
+            customAlbumDao = database.customAlbumDao(),
         )
     }
 

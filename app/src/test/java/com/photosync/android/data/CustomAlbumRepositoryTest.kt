@@ -1,0 +1,120 @@
+package com.photosync.android.data
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+internal class FakeCustomAlbumDao : CustomAlbumDao {
+    private var nextId = 1L
+    private val albums = linkedMapOf<Long, CustomAlbumEntity>()
+    private val refs = mutableListOf<CustomAlbumMediaCrossRef>()
+    private val albumsFlow = MutableStateFlow<List<CustomAlbumEntity>>(emptyList())
+    private val refsFlow = MutableStateFlow<List<CustomAlbumMediaCrossRef>>(emptyList())
+
+    override fun observeAlbums(): Flow<List<CustomAlbumEntity>> = albumsFlow
+
+    override fun observeAllMemberships(): Flow<List<CustomAlbumMediaCrossRef>> = refsFlow
+
+    override suspend fun insertAlbum(album: CustomAlbumEntity): Long {
+        val id = if (album.id == 0L) nextId++ else album.id
+        albums[id] = album.copy(id = id)
+        publish()
+        return id
+    }
+
+    override suspend fun renameAlbum(albumId: Long, newName: String, updatedAtMillis: Long) {
+        albums[albumId]?.let { existing ->
+            albums[albumId] = existing.copy(name = newName, updatedAtMillis = updatedAtMillis)
+            publish()
+        }
+    }
+
+    override suspend fun deleteAlbum(albumId: Long) {
+        albums.remove(albumId)
+        refs.removeAll { it.albumId == albumId }
+        publish()
+    }
+
+    override suspend fun addMediaToAlbum(refs: List<CustomAlbumMediaCrossRef>) {
+        refs.forEach { candidate ->
+            val exists = this.refs.any { it.albumId == candidate.albumId && it.mediaStoreId == candidate.mediaStoreId }
+            if (!exists) {
+                this.refs += candidate
+            }
+        }
+        publish()
+    }
+
+    override suspend fun removeMediaFromAlbum(albumId: Long, mediaStoreId: Long) {
+        refs.removeAll { it.albumId == albumId && it.mediaStoreId == mediaStoreId }
+        publish()
+    }
+
+    private fun publish() {
+        albumsFlow.value = albums.values.sortedByDescending { it.updatedAtMillis }
+        refsFlow.value = refs.sortedByDescending { it.addedAtMillis }
+    }
+}
+
+class CustomAlbumRepositoryTest {
+
+    @Test
+    fun `creates renames adds removes and deletes custom albums without duplicating items`() = runTest {
+        val dao = FakeCustomAlbumDao()
+        var now = 1_000L
+        val repo = CustomAlbumRepository(dao, clockMillis = { now++ })
+        val media = MutableStateFlow(
+            listOf(
+                sampleMedia(1L, "content://media/1"),
+                sampleMedia(2L, "content://media/2"),
+                sampleMedia(3L, "content://media/3"),
+            ),
+        )
+
+        val albumId = repo.createAlbum("  Weekend Trip ", initialMediaIds = setOf(1L, 2L))
+        var summaries = repo.observeCustomAlbumSummaries(media).first()
+        assertEquals(1, summaries.size)
+        assertEquals("Weekend Trip", summaries.first().name)
+        assertEquals(2, summaries.first().itemCount)
+
+        // Adding duplicate 2L plus new 3L keeps unique count at 3.
+        repo.addItems(albumId, setOf(2L, 3L))
+        summaries = repo.observeCustomAlbumSummaries(media).first()
+        assertEquals(3, summaries.first().itemCount)
+
+        // Remove 1L and rename album.
+        repo.removeItem(albumId, 1L)
+        repo.renameAlbum(albumId, "Beach Memories")
+        summaries = repo.observeCustomAlbumSummaries(media).first()
+        assertEquals("Beach Memories", summaries.first().name)
+        assertEquals(setOf(2L, 3L), summaries.first().mediaIds)
+
+        // Deleting custom album cascades memberships only.
+        repo.deleteAlbum(albumId)
+        summaries = repo.observeCustomAlbumSummaries(media).first()
+        assertEquals(0, summaries.size)
+        assertEquals(3, media.value.size)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `rejects blank album names`() = runTest {
+        val repo = CustomAlbumRepository(FakeCustomAlbumDao())
+        repo.createAlbum("   ")
+        assertNull(null)
+    }
+
+    private fun sampleMedia(id: Long, uri: String) = SyncMediaEntity(
+        mediaStoreId = id,
+        contentUri = uri,
+        displayName = "IMG_$id.jpg",
+        albumName = "Camera",
+        mimeType = "image/jpeg",
+        sizeBytes = 1024L,
+        takenAtMillis = 5000L + id,
+        modifiedAtMillis = 5000L + id,
+    )
+}

@@ -16,14 +16,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         SyncMediaEntity::class,
         AlbumSelectionEntity::class,
+        CustomAlbumEntity::class,
+        CustomAlbumMediaCrossRef::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
 abstract class PhotoSyncDatabase : RoomDatabase() {
     abstract fun syncMediaDao(): SyncMediaDao
     abstract fun albumSelectionDao(): AlbumSelectionDao
+    abstract fun customAlbumDao(): CustomAlbumDao
 
     companion object {
         private const val DB_NAME = "photosync.db"
@@ -32,6 +35,38 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE sync_media ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_albums (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS custom_album_media (
+                        albumId INTEGER NOT NULL,
+                        mediaStoreId INTEGER NOT NULL,
+                        addedAtMillis INTEGER NOT NULL,
+                        PRIMARY KEY(albumId, mediaStoreId),
+                        FOREIGN KEY(albumId) REFERENCES custom_albums(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_custom_album_media_albumId ON custom_album_media(albumId)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_custom_album_media_mediaStoreId ON custom_album_media(mediaStoreId)",
                 )
             }
         }
@@ -45,7 +80,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     context.applicationContext,
                     PhotoSyncDatabase::class.java,
                     DB_NAME,
-                ).addMigrations(MIGRATION_1_2).build().also { db ->
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { db ->
                     instance = db
                 }
             }
