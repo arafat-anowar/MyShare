@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,7 +114,10 @@ fun DesktopPhotoGrid(
     onShowInfo: (LibraryMediaItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val orderedIds = remember(items) { items.map { it.record.id } }
+    val dateGroups = remember(items) { DateGrouping.groupByDate(items) }
+    val orderedIds = remember(dateGroups) {
+        dateGroups.flatMap { group -> group.items.map { it.record.id } }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         if (selectionState.selectedIds.isNotEmpty()) {
@@ -130,26 +134,52 @@ fun DesktopPhotoGrid(
             horizontalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
             verticalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
         ) {
-            items(items = items, key = { it.record.id }) { item ->
-                PhotoGridThumbnailTile(
-                    item = item,
-                    selected = item.record.id in selectionState.selectedIds,
-                    thumbnailLoader = thumbnailLoader,
-                    onClick = { ctrl, shift ->
-                        onSelectionChange(
-                            PhotoGridSelection.applyClick(
-                                state = selectionState,
-                                orderedIds = orderedIds,
-                                clickedId = item.record.id,
-                                ctrlPressed = ctrl,
-                                shiftPressed = shift,
-                            ),
+            dateGroups.forEach { group ->
+                item(
+                    key = "header_${group.date}",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = PhotoSyncSpacing.md, bottom = PhotoSyncSpacing.xs),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = group.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
-                    },
-                    onDoubleClick = { onOpenItem(item) },
-                    onShowInFolder = { onShowInFolder(item) },
-                    onShowInfo = { onShowInfo(item) },
-                )
+                        Text(
+                            text = if (group.items.size == 1) "1 item" else "${group.items.size} items",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                items(items = group.items, key = { it.record.id }) { item ->
+                    PhotoGridThumbnailTile(
+                        item = item,
+                        selected = item.record.id in selectionState.selectedIds,
+                        thumbnailLoader = thumbnailLoader,
+                        onClick = { ctrl, shift ->
+                            onSelectionChange(
+                                PhotoGridSelection.applyClick(
+                                    state = selectionState,
+                                    orderedIds = orderedIds,
+                                    clickedId = item.record.id,
+                                    ctrlPressed = ctrl,
+                                    shiftPressed = shift,
+                                ),
+                            )
+                        },
+                        onDoubleClick = { onOpenItem(item) },
+                        onShowInFolder = { onShowInFolder(item) },
+                        onShowInfo = { onShowInfo(item) },
+                    )
+                }
             }
         }
     }
