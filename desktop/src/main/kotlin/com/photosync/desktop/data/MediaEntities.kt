@@ -1,6 +1,7 @@
 package com.photosync.desktop.data
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.photosync.desktop.model.MediaItemRecord
@@ -95,4 +96,40 @@ fun SyncSessionRecord.toEntity(): SyncSessionEntity = SyncSessionEntity(
     fileCount = fileCount,
     totalBytes = totalBytes,
     status = status.name,
+)
+
+@Entity(tableName = "custom_albums")
+data class CustomAlbumEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+)
+
+@Entity(
+    tableName = "custom_album_items",
+    primaryKeys = ["albumId", "mediaId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = CustomAlbumEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["albumId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = MediaEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["mediaId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["albumId"]),
+        Index(value = ["mediaId"]),
+    ],
+)
+data class CustomAlbumItemEntity(
+    val albumId: String,
+    val mediaId: String,
+    val addedAtMillis: Long,
 )

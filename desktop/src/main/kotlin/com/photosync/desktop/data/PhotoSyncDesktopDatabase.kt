@@ -13,13 +13,19 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 @Database(
-    entities = [MediaEntity::class, SyncSessionEntity::class],
-    version = 2,
+    entities = [
+        MediaEntity::class,
+        SyncSessionEntity::class,
+        CustomAlbumEntity::class,
+        CustomAlbumItemEntity::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class PhotoSyncDesktopDatabase : RoomDatabase() {
     abstract fun mediaDao(): MediaDao
     abstract fun syncSessionDao(): SyncSessionDao
+    abstract fun customAlbumDao(): CustomAlbumDao
 }
 
 object DesktopDatabaseMigrations {
@@ -29,7 +35,41 @@ object DesktopDatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `custom_albums` (
+                    `id` TEXT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `createdAtMillis` INTEGER NOT NULL,
+                    `updatedAtMillis` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent(),
+            )
+            connection.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `custom_album_items` (
+                    `albumId` TEXT NOT NULL,
+                    `mediaId` TEXT NOT NULL,
+                    `addedAtMillis` INTEGER NOT NULL,
+                    PRIMARY KEY(`albumId`, `mediaId`),
+                    FOREIGN KEY(`albumId`) REFERENCES `custom_albums`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`mediaId`) REFERENCES `media_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent(),
+            )
+            connection.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_custom_album_items_albumId` ON `custom_album_items` (`albumId`)",
+            )
+            connection.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_custom_album_items_mediaId` ON `custom_album_items` (`mediaId`)",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 }
 
 object DesktopDatabaseFactory {

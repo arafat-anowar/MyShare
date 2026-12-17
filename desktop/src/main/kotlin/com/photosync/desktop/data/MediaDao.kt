@@ -47,3 +47,33 @@ interface SyncSessionDao {
     @Query("SELECT * FROM sync_sessions ORDER BY startedAtMillis DESC")
     fun observeAll(): Flow<List<SyncSessionEntity>>
 }
+
+@Dao
+interface CustomAlbumDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAlbum(album: CustomAlbumEntity)
+
+    @Query("UPDATE custom_albums SET name = :name, updatedAtMillis = :updatedAtMillis WHERE id = :albumId")
+    suspend fun renameAlbum(albumId: String, name: String, updatedAtMillis: Long): Int
+
+    @Query("DELETE FROM custom_albums WHERE id = :albumId")
+    suspend fun deleteAlbum(albumId: String)
+
+    @Query("SELECT * FROM custom_albums ORDER BY updatedAtMillis DESC, name ASC")
+    suspend fun listAlbums(): List<CustomAlbumEntity>
+
+    @Query("SELECT * FROM custom_albums ORDER BY updatedAtMillis DESC, name ASC")
+    fun observeAlbums(): Flow<List<CustomAlbumEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addItems(items: List<CustomAlbumItemEntity>)
+
+    @Query("DELETE FROM custom_album_items WHERE albumId = :albumId AND mediaId IN (:mediaIds)")
+    suspend fun removeItems(albumId: String, mediaIds: List<String>)
+
+    @Query("SELECT * FROM custom_album_items ORDER BY addedAtMillis DESC")
+    suspend fun listAllLinks(): List<CustomAlbumItemEntity>
+
+    @Query("SELECT * FROM custom_album_items ORDER BY addedAtMillis DESC")
+    fun observeAllLinks(): Flow<List<CustomAlbumItemEntity>>
+}

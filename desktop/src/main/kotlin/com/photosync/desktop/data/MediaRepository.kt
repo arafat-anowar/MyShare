@@ -3,9 +3,11 @@ package com.photosync.desktop.data
 import com.photosync.desktop.model.MediaItemRecord
 import com.photosync.desktop.model.SyncSessionRecord
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.nio.file.Files
 import java.nio.file.Paths
+import java.util.UUID
 
 data class LibraryMediaItem(
     val record: MediaItemRecord,
@@ -26,6 +28,14 @@ data class LibraryMediaItem(
     }
 }
 
+data class CustomAlbumRecord(
+    val id: String,
+    val name: String,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+    val mediaIds: List<String> = emptyList(),
+)
+
 /**
  * Coordinates Room persistence for backed-up media and sync history on the PC.
  */
@@ -35,6 +45,7 @@ class MediaRepository(
 
     private val mediaDao = database.mediaDao()
     private val sessionDao = database.syncSessionDao()
+    private val customAlbumDao = database.customAlbumDao()
 
     fun observeMedia(): Flow<List<MediaItemRecord>> =
         mediaDao.observeAll().map { entities -> entities.map { it.toRecord() } }
@@ -46,6 +57,93 @@ class MediaRepository(
 
     fun observeSessions(): Flow<List<SyncSessionRecord>> =
         sessionDao.observeAll().map { entities -> entities.map { it.toRecord() } }
+
+    fun observeCustomAlbums(): Flow<List<CustomAlbumRecord>> = combine(
+        customAlbumDao.observeAlbums(),
+        customAlbumDao.observeAllLinks(),
+    ) { albums, links ->
+        mapCustomAlbums(albums, links)
+    }
+
+    suspend fun listCustomAlbums(): List<CustomAlbumRecord> =
+        mapCustomAlbums(customAlbumDao.listAlbums(), customAlbumDao.listAllLinks())
+
+    suspend fun createCustomAlbum(
+        name: String,
+        initialMediaIds: List<String> = emptyList(),
+    ): CustomAlbumRecord {
+        val cleanName = name.trim()
+        require(cleanName.isNotEmpty()) { "Album name cannot be blank" }
+        val now = System.currentTimeMillis()
+        val albumId = UUID.randomUUID().toString()
+        val entity = CustomAlbumEntity(
+            id = albumId,
+            name = cleanName,
+            createdAtMillis = now,
+            updatedAtMillis = now,
+        )
+        customAlbumDao.upsertAlbum(entity)
+        val cleanIds = initialMediaIds.distinct()
+        if (cleanIds.isNotEmpty()) {
+            addItemsToCustomAlbum(albumId, cleanIds)
+        }
+        return CustomAlbumRecord(
+            id = albumId,
+            name = cleanName,
+            createdAtMillis = now,
+            updatedAtMillis = now,
+            mediaIds = cleanIds,
+        )
+    }
+
+    suspend fun renameCustomAlbum(albumId: String, newName: String): Boolean {
+        val cleanName = newName.trim()
+        if (cleanName.isEmpty()) return false
+        return customAlbumDao.renameAlbum(albumId, cleanName, System.currentTimeMillis()) > 0
+    }
+
+    suspend fun deleteCustomAlbum(albumId: String) {
+        customAlbumDao.deleteAlbum(albumId)
+    }
+
+    suspend fun addItemsToCustomAlbum(albumId: String, mediaIds: List<String>) {
+        val cleanIds = mediaIds.distinct()
+        if (cleanIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        customAlbumDao.addItems(
+            cleanIds.map { mediaId ->
+                CustomAlbumItemEntity(
+                    albumId = albumId,
+                    mediaId = mediaId,
+                    addedAtMillis = now,
+                )
+            },
+        )
+    }
+
+    suspend fun removeItemsFromCustomAlbum(albumId: String, mediaIds: List<String>) {
+        val cleanIds = mediaIds.distinct()
+        if (cleanIds.isEmpty()) return
+        for (chunk in cleanIds.chunked(500)) {
+            customAlbumDao.removeItems(albumId, chunk)
+        }
+    }
+
+    private fun mapCustomAlbums(
+        albums: List<CustomAlbumEntity>,
+        links: List<CustomAlbumItemEntity>,
+    ): List<CustomAlbumRecord> {
+        val linksByAlbum = links.groupBy { it.albumId }
+        return albums.map { album ->
+            CustomAlbumRecord(
+                id = album.id,
+                name = album.name,
+                createdAtMillis = album.createdAtMillis,
+                updatedAtMillis = album.updatedAtMillis,
+                mediaIds = linksByAlbum[album.id].orEmpty().map { it.mediaId },
+            )
+        }
+    }
 
     suspend fun saveMedia(record: MediaItemRecord, albumName: String? = null) {
         val existingFavorite = mediaDao.findById(record.id)?.isFavorite == true
