@@ -1,9 +1,13 @@
 package com.photosync.desktop.server
 
 import com.photosync.desktop.DesktopAppConfig
+import com.photosync.desktop.data.DesktopDatabaseFactory
+import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.shared.protocol.ApiEndpoints
+import com.photosync.shared.protocol.FilesCheckRequest
+import com.photosync.shared.protocol.FilesCheckResponse
 import com.photosync.shared.protocol.PairRequest
 import com.photosync.shared.protocol.PairResponse
 import com.photosync.shared.protocol.PingResponse
@@ -50,6 +54,7 @@ class PhotoSyncServer(
     private val tlsCertificateManager: TlsCertificateManager = TlsCertificateManager(),
     private val deviceStore: PairedDeviceStore = PairedDeviceStore(),
     private val pairingManager: PairingManager = PairingManager(),
+    private val mediaRepository: MediaRepository? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val extraRoutes: Routing.() -> Unit = {},
 ) : AutoCloseable {
@@ -142,6 +147,17 @@ class PhotoSyncServer(
                             protocolVersion = ProtocolConstants.PROTOCOL_VERSION,
                         ),
                     )
+                }
+
+                post(ApiEndpoints.FILES_CHECK) {
+                    requireAuthorizedDevice(call) ?: return@post
+                    val req = runCatching { call.receive<FilesCheckRequest>() }.getOrNull()
+                    if (req == null) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid files check request"))
+                        return@post
+                    }
+                    val missing = mediaRepository?.findMissingHashes(req.hashes) ?: req.hashes
+                    call.respond(FilesCheckResponse(missingHashes = missing))
                 }
                 extraRoutes()
             }

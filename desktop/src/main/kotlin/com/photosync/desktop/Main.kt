@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.photosync.desktop.data.DesktopDatabaseFactory
+import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
@@ -73,12 +75,14 @@ fun main() = application {
 fun PhotoSyncDesktopShell() {
     val preferencesStore = remember { ThemePreferencesStore() }
     val deviceStore = remember { PairedDeviceStore() }
+    val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
     val pairingManager = remember { PairingManager() }
     val mdnsAdvertiser = remember { MdnsAdvertiser() }
     val server = remember {
         PhotoSyncServer(
             deviceStore = deviceStore,
             pairingManager = pairingManager,
+            mediaRepository = mediaRepository,
         )
     }
 
@@ -123,6 +127,7 @@ fun PhotoSyncDesktopShell() {
             job.cancel()
             mdnsAdvertiser.close()
             server.close()
+            mediaRepository.close()
         }
     }
 
