@@ -167,6 +167,11 @@ class SyncRepository(
         )
     }
 
+    suspend fun saveLocationBatch(updates: List<MediaLocationUpdate>) {
+        if (updates.isEmpty()) return
+        syncMediaDao.updateLocationsBatch(updates = updates, updatedAtMillis = clockMillis())
+    }
+
     suspend fun purgeExpiredTrash(): Int =
         syncMediaDao.purgeExpiredTrash(TrashRetentionPolicy.cutoffMillis(clockMillis()))
 }

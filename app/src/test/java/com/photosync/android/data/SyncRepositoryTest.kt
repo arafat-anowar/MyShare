@@ -236,6 +236,26 @@ internal class FakeSyncMediaDao : SyncMediaDao {
         }
     }
 
+    override suspend fun updateLocationsBatch(
+        updates: List<MediaLocationUpdate>,
+        updatedAtMillis: Long,
+    ) {
+        if (updates.isEmpty()) return
+        var changed = false
+        updates.forEach { update ->
+            rows[update.mediaStoreId]?.let { current ->
+                rows[update.mediaStoreId] = current.copy(
+                    latitude = update.latitude,
+                    longitude = update.longitude,
+                    locationIndexed = update.locationIndexed,
+                    updatedAtMillis = updatedAtMillis,
+                )
+                changed = true
+            }
+        }
+        if (changed) publish()
+    }
+
     override suspend fun deleteByIds(mediaStoreIds: List<Long>) {
         mediaStoreIds.forEach { rows.remove(it) }
         publish()

@@ -24,6 +24,7 @@ import com.photosync.android.sync.BackupEngine
 import com.photosync.android.sync.ResumableUploader
 import com.photosync.android.sync.SyncController
 import com.photosync.android.sync.SyncPreferencesStore
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Application entry point holding shared repositories and a tuned Coil 3 [ImageLoader].
@@ -32,6 +33,7 @@ class PhotoSyncApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: Context): ImageLoader =
         ImageLoader.Builder(context)
+            .coroutineContext(Dispatchers.IO.limitedParallelism(4))
             .components {
                 add(VideoFrameDecoder.Factory())
             }

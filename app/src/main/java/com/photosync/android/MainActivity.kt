@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -316,11 +317,22 @@ class MainActivity : FragmentActivity() {
                 ThemeMode.Dark -> true
             }
 
-            val albums = remember(allMedia, albumSelections) {
-                buildAlbumSummaries(allMedia, albumSelections)
+            val albums by produceState(
+                initialValue = emptyList(),
+                key1 = allMedia,
+                key2 = albumSelections,
+            ) {
+                value = withContext(Dispatchers.Default) {
+                    buildAlbumSummaries(allMedia, albumSelections)
+                }
             }
-            val failedItems = remember(allMedia) {
-                allMedia.filter { it.syncStatus == SyncStatus.FAILED }
+            val failedItems by produceState(
+                initialValue = emptyList(),
+                key1 = allMedia,
+            ) {
+                value = withContext(Dispatchers.Default) {
+                    allMedia.filter { it.syncStatus == SyncStatus.FAILED }
+                }
             }
 
             PhotoSyncTheme(darkTheme = useDarkTheme) {

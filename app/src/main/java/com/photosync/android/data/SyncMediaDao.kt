@@ -4,7 +4,15 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
+
+data class MediaLocationUpdate(
+    val mediaStoreId: Long,
+    val latitude: Double?,
+    val longitude: Double?,
+    val locationIndexed: Boolean,
+)
 
 data class SyncSummaryCounts(
     val totalCount: Int = 0,
@@ -234,6 +242,22 @@ interface SyncMediaDao {
         locationIndexed: Boolean,
         updatedAtMillis: Long,
     )
+
+    @Transaction
+    suspend fun updateLocationsBatch(
+        updates: List<MediaLocationUpdate>,
+        updatedAtMillis: Long,
+    ) {
+        updates.forEach { item ->
+            updateLocation(
+                mediaStoreId = item.mediaStoreId,
+                latitude = item.latitude,
+                longitude = item.longitude,
+                locationIndexed = item.locationIndexed,
+                updatedAtMillis = updatedAtMillis,
+            )
+        }
+    }
 
     @Query("DELETE FROM sync_media WHERE mediaStoreId IN (:mediaStoreIds)")
     suspend fun deleteByIds(mediaStoreIds: List<Long>)

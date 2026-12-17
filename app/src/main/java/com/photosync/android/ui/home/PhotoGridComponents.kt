@@ -24,13 +24,11 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -158,28 +156,26 @@ fun PhotoGridItemCell(
         }
 
         if (item.isVideo) {
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = Color.Black.copy(alpha = 0.55f),
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(4.dp),
+                    .padding(4.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
-                Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-                    if (durationText != null) {
-                        Text(
-                            text = durationText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Video",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
+                if (durationText != null) {
+                    Text(
+                        text = durationText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "Video",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
         }
@@ -199,9 +195,9 @@ fun PhotoGridItemCell(
                     .align(Alignment.TopStart)
                     .padding(4.dp)
                     .size(22.dp)
-                    .clip(CircleShape)
                     .background(
-                        if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                        shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -254,18 +250,17 @@ private fun ThumbnailSyncBadge(
         SyncStatus.SYNCED -> return
     }
 
-    Surface(
-        shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.65f),
-        modifier = modifier.size(22.dp),
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .background(Color.Black.copy(alpha = 0.65f), CircleShape),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(14.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }

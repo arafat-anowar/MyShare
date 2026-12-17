@@ -1,5 +1,6 @@
 package com.photosync.android.sync
 
+import com.photosync.android.data.MediaLocationUpdate
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncRepository
 import com.photosync.android.media.GpsExtractionOutcome
@@ -62,23 +63,24 @@ class BackupEngine(
     suspend fun indexPendingLocations(batchLimit: Int = LOCATION_BATCH_SIZE): Int {
         val extractor = locationExtractor ?: return 0
         val unindexed = syncRepository.getUnindexedLocationItems(limit = batchLimit)
-        var indexedCount = 0
+        if (unindexed.isEmpty()) return 0
+        val updates = ArrayList<MediaLocationUpdate>(unindexed.size)
         for (entity in unindexed) {
             coroutineContext.ensureActive()
             when (val outcome = extractor(entity)) {
                 is GpsExtractionOutcome.Indexed -> {
-                    syncRepository.saveLocationResult(
+                    updates += MediaLocationUpdate(
                         mediaStoreId = entity.mediaStoreId,
                         latitude = outcome.latitude,
                         longitude = outcome.longitude,
                         locationIndexed = true,
                     )
-                    indexedCount++
                 }
                 GpsExtractionOutcome.DeferredPermissionRequired -> Unit
             }
         }
-        return indexedCount
+        syncRepository.saveLocationBatch(updates)
+        return updates.size
     }
 
     suspend fun runBackup(

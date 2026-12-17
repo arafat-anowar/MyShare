@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,7 +76,9 @@ import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.components.PcStatusChip
 import com.photosync.android.ui.theme.LocalSyncStatusColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
@@ -250,17 +253,30 @@ fun HomeScreen(
             }
         } else {
             val today = remember { LocalDate.now() }
-            val dateGroups = remember(filteredItems) {
-                DateGrouping.groupByDate(filteredItems)
+            val timelineState by produceState(
+                initialValue = remember(filteredItems.size.coerceAtMost(80)) {
+                    val groups = DateGrouping.groupByDate(filteredItems.take(80))
+                    Triple(groups, TimelineIndex.buildMonthAnchors(groups), groups.sumOf { 1 + it.items.size })
+                },
+                key1 = filteredItems,
+            ) {
+                value = if (filteredItems.size <= 120) {
+                    val groups = DateGrouping.groupByDate(filteredItems)
+                    Triple(groups, TimelineIndex.buildMonthAnchors(groups), groups.sumOf { 1 + it.items.size })
+                } else {
+                    withContext(Dispatchers.Default) {
+                        val groups = DateGrouping.groupByDate(filteredItems)
+                        val anchors = TimelineIndex.buildMonthAnchors(groups)
+                        val count = groups.sumOf { 1 + it.items.size }
+                        Triple(groups, anchors, count)
+                    }
+                }
             }
-            val monthAnchors = remember(dateGroups) {
-                TimelineIndex.buildMonthAnchors(dateGroups)
-            }
+            val dateGroups = timelineState.first
+            val monthAnchors = timelineState.second
+            val totalGridItems = timelineState.third
             val gridState = rememberLazyGridState()
             val coroutineScope = rememberCoroutineScope()
-            val totalGridItems = remember(dateGroups) {
-                dateGroups.sumOf { 1 + it.items.size }
-            }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
@@ -478,7 +494,7 @@ private fun DateSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
