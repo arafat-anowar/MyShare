@@ -2,6 +2,17 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [2.0] - 2026-12-17
+- Marked PhotoSync Android **V2.0** ready for release (`versionCode` 53, `versionName` "2.0"), unifying all V2 gallery, organization, protection, recovery, and discovery features:
+  - Full-library multi-token search & filters (`MediaSearchEngine`, `SearchScreen`).
+  - Favorites & custom virtual albums (`CustomAlbumRepository`, `CustomAlbumDetailScreen`).
+  - Safe local Trash with 30-day retention & Android confirmation (`TrashScreen`, `LocalMediaDeleter`) while never deleting PC backups.
+  - Multi-select sharing (`MediaShareHelper`), SHA-256-verified Restore from PC (`MediaRestoreManager`, `RestoreScreen`), and verified PC-checked **Free up space** (`FreeUpSpacePlanner`, `FreeUpSpaceScreen`).
+  - Biometric App Lock with lock-on-background & `FLAG_SECURE` (`AppLockPolicy`, `AppLockScreen`) plus biometric-gated **Private album** hidden folder (`PrivateAlbumScreen`).
+  - Offline EXIF/video GPS coordinate indexing (`GpsCoordinateExtractor`), draggable month/year timeline fast-scrubber (`TimelineFastScrubber`), and clustered **Locations** explorer (`LocationsScreen`).
+  - Clean 8-item **Menu** popup (`Videos`, `Favorites`, `Recent`, `Shot types`, `Private album`, `Trash`, `Settings`, `Studio`) with backup/sync/management utilities organized in **Settings**.
+- Verified end-to-end across `41` test suites (`91` tests, 0 failures), Android Lint, debug APK, and release APK builds (`V2EndToEndIntegrationTest`).
+
 ## [1.6] - 2026-12-17
 - Added Room v6 GPS coordinate indexing (`latitude`, `longitude`, `locationIndexed`, `MIGRATION_5_6`) and `GpsCoordinateExtractor` using `androidx.exifinterface` + video ISO-6709 parsing (`BackupEngine.indexPendingLocations`, `GpsCoordinateExtractorTest`, `versionCode` 50, `versionName` "1.6").
 - Added right-edge draggable month/year `TimelineFastScrubber` (`TimelineIndex` with exact sticky-header offsets, `TimelineIndexTest`) on the **Pictures** grid (`HomeScreen`, `versionCode` 51).
