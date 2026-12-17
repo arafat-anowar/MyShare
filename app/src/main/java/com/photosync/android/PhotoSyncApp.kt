@@ -1,6 +1,7 @@
 package com.photosync.android
 
 import android.app.Application
+import com.photosync.android.network.MdnsDiscoveryManager
 import com.photosync.android.pairing.PairingRepository
 import com.photosync.android.security.DeviceCredentialStore
 
@@ -12,7 +13,14 @@ class PhotoSyncApp : Application() {
         DeviceCredentialStore.create(this)
     }
 
+    val mdnsDiscoveryManager: MdnsDiscoveryManager by lazy {
+        MdnsDiscoveryManager(this)
+    }
+
     val pairingRepository: PairingRepository by lazy {
-        PairingRepository(credentialStore)
+        PairingRepository(
+            credentialStore = credentialStore,
+            mdnsDiscovery = mdnsDiscoveryManager,
+        )
     }
 }

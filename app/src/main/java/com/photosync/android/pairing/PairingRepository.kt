@@ -2,6 +2,7 @@ package com.photosync.android.pairing
 
 import android.os.Build
 import com.photosync.android.network.CertificateMismatchException
+import com.photosync.android.network.MdnsDiscoveryManager
 import com.photosync.android.network.PinnedHttpClientFactory
 import com.photosync.android.security.DeviceCredentialStore
 import com.photosync.android.security.PairedPcCredentials
@@ -9,7 +10,9 @@ import com.photosync.shared.protocol.ApiEndpoints
 import com.photosync.shared.protocol.PairRequest
 import com.photosync.shared.protocol.PairResponse
 import com.photosync.shared.protocol.PairingQrPayload
+import com.photosync.shared.protocol.PingResponse
 import io.ktor.client.call.body
+import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -21,10 +24,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.net.ssl.SSLHandshakeException
 
 /**
- * Coordinates QR pairing (`POST /pair`) and encrypted credential persistence.
+ * Coordinates QR pairing (`POST /pair`), mDNS rediscovery, and encrypted credential persistence.
  */
 class PairingRepository(
     private val credentialStore: DeviceCredentialStore,
+    private val mdnsDiscovery: MdnsDiscoveryManager = MdnsDiscoveryManager(),
     private val deviceNameProvider: () -> String = {
         "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }
     },
@@ -74,6 +78,32 @@ class PairingRepository(
         }
         throw IllegalStateException(message, throwable)
     }
+
+    /**
+     * Pings the currently paired PC, falling back to mDNS (`_photosync._tcp.`) if its IP changed.
+     */
+    suspend fun pingOrRediscover(): Boolean {
+        val current = _credentials.value ?: return false
+        if (pingEndpoint(current)) return true
+
+        val discovered = mdnsDiscovery.discoverFirst(preferredServiceName = current.serverName) ?: return false
+        val candidate = current.copy(ip = discovered.ip, port = discovered.port)
+        if (!pingEndpoint(candidate)) return false
+
+        val updated = credentialStore.updateEndpoint(discovered.ip, discovered.port) ?: candidate
+        _credentials.value = updated
+        return true
+    }
+
+    private suspend fun pingEndpoint(creds: PairedPcCredentials): Boolean = runCatching {
+        PinnedHttpClientFactory.create(
+            expectedFingerprint = creds.certFingerprint,
+            deviceKeyProvider = { creds.deviceKey },
+        ).use { client ->
+            val response = client.get("https://${creds.ip}:${creds.port}${ApiEndpoints.PING}")
+            response.status.isSuccess() && response.body<PingResponse>().ok
+        }
+    }.getOrDefault(false)
 
     fun updateEndpoint(ip: String, port: Int) {
         val updated = credentialStore.updateEndpoint(ip, port)
