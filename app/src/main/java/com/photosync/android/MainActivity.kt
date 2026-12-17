@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         val connectionMonitor = app.connectionMonitor
         val preferencesStore = app.preferencesStore
         val syncRepository = app.syncRepository
+        val customAlbumRepository = app.customAlbumRepository
         val backupEngine = app.backupEngine
         val syncController = app.syncController
 
@@ -53,7 +54,11 @@ class MainActivity : ComponentActivity() {
             val connectionStatus by connectionMonitor.status.collectAsStateWithLifecycle()
             val isCheckingConnection by connectionMonitor.isChecking.collectAsStateWithLifecycle()
             val storedPrefs by preferencesStore.preferences.collectAsStateWithLifecycle()
-            val allMedia by syncRepository.observeAllMedia().collectAsStateWithLifecycle(initialValue = emptyList())
+            val allMediaFlow = remember { syncRepository.observeAllMedia() }
+            val allMedia by allMediaFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+            val customAlbums by remember {
+                customAlbumRepository.observeCustomAlbumSummaries(allMediaFlow)
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
             val albumSelections by syncRepository.observeAlbumSelections().collectAsStateWithLifecycle(initialValue = emptyList())
             val summaryCounts by syncRepository.observeSummaryCounts().collectAsStateWithLifecycle(initialValue = SyncSummaryCounts())
             val backupProgress by backupEngine.progress.collectAsStateWithLifecycle()
@@ -171,6 +176,7 @@ class MainActivity : ComponentActivity() {
                     homeState = homeState,
                     settingsState = mergedSettings,
                     albums = albums,
+                    customAlbums = customAlbums,
                     summaryCounts = summaryCounts,
                     backupProgress = backupProgress,
                     failedItems = failedItems,
@@ -210,6 +216,31 @@ class MainActivity : ComponentActivity() {
                     onToggleFavorite = { item ->
                         coroutineScope.launch(Dispatchers.IO) {
                             syncRepository.toggleFavorite(item.mediaStoreId, !item.isFavorite)
+                        }
+                    },
+                    onCreateCustomAlbum = { name, initialIds ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.createAlbum(name, initialIds)
+                        }
+                    },
+                    onRenameCustomAlbum = { albumId, newName ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.renameAlbum(albumId, newName)
+                        }
+                    },
+                    onDeleteCustomAlbum = { albumId ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.deleteAlbum(albumId)
+                        }
+                    },
+                    onAddToCustomAlbum = { albumId, ids ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.addItems(albumId, ids)
+                        }
+                    },
+                    onRemoveFromCustomAlbum = { albumId, ids ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            ids.forEach { customAlbumRepository.removeItem(albumId, it) }
                         }
                     },
                     onRequestMediaPermissionClick = {

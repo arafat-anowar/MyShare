@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -59,8 +60,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.permissions.MediaAccessLevel
+import com.photosync.android.ui.albums.AddToAlbumPickerDialog
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.components.PcStatusChip
 import com.photosync.android.ui.theme.LocalSyncStatusColors
@@ -80,6 +83,9 @@ fun HomeScreen(
     onOpenSettingsClick: () -> Unit,
     onPhotoClick: (SyncMediaEntity) -> Unit = {},
     onSyncSelectedClick: (Set<Long>) -> Unit = {},
+    customAlbums: List<CustomAlbumSummary> = emptyList(),
+    onAddToCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
+    onCreateCustomAlbumWithItems: (String, Set<Long>) -> Unit = { _, _ -> },
     onOpenSearchClick: (() -> Unit)? = null,
     openSearchSignal: Int = 0,
     modifier: Modifier = Modifier,
@@ -89,6 +95,7 @@ fun HomeScreen(
     var isSelectionRequested by rememberSaveable { mutableStateOf(false) }
     var isSearchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showAlbumPicker by remember { mutableStateOf(false) }
     val isSelectionMode = selectedIds.isNotEmpty() || isSelectionRequested
 
     LaunchedEffect(openSearchSignal) {
@@ -130,6 +137,11 @@ fun HomeScreen(
                     }
                     selectedIds = emptySet()
                     isSelectionRequested = false
+                },
+                onAddToAlbum = {
+                    if (selectedIds.isNotEmpty()) {
+                        showAlbumPicker = true
+                    }
                 },
             )
             isSearchVisible -> SearchTopBar(
@@ -278,6 +290,26 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showAlbumPicker && selectedIds.isNotEmpty()) {
+        val targetIds = selectedIds
+        AddToAlbumPickerDialog(
+            customAlbums = customAlbums,
+            onDismiss = { showAlbumPicker = false },
+            onSelectExisting = { albumId ->
+                showAlbumPicker = false
+                onAddToCustomAlbum(albumId, targetIds)
+                selectedIds = emptySet()
+                isSelectionRequested = false
+            },
+            onCreateNewAlbum = { name ->
+                showAlbumPicker = false
+                onCreateCustomAlbumWithItems(name, targetIds)
+                selectedIds = emptySet()
+                isSelectionRequested = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -385,6 +417,7 @@ private fun SelectionTopBar(
     selectedCount: Int,
     onClearSelection: () -> Unit,
     onSyncSelected: () -> Unit,
+    onAddToAlbum: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -406,19 +439,35 @@ private fun SelectionTopBar(
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        TextButton(
-            onClick = onSyncSelected,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Sync,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = "Sync now",
-                modifier = Modifier.padding(start = 6.dp),
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = onAddToAlbum,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CreateNewFolder,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Album",
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+            TextButton(
+                onClick = onSyncSelected,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Sync,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Sync",
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
         }
     }
 }

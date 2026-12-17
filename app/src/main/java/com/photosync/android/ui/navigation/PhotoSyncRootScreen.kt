@@ -22,6 +22,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.data.SyncSummaryCounts
@@ -31,6 +32,7 @@ import com.photosync.android.sync.BackupProgressState
 import com.photosync.android.ui.albums.AlbumDetailScreen
 import com.photosync.android.ui.albums.AlbumSummaryItem
 import com.photosync.android.ui.albums.AlbumsScreen
+import com.photosync.android.ui.albums.CustomAlbumDetailScreen
 import com.photosync.android.ui.collections.CollectionsScreen
 import com.photosync.android.ui.components.FloatingGalleryBottomBar
 import com.photosync.android.ui.components.GalleryMenuOverlay
@@ -53,8 +55,9 @@ private const val ROUTE_SYNC = "sync"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
+private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
-private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}"
+private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}&customId={customAlbumId}"
 
 /**
  * Root container hosting the One UI floating pill navigation bar, translucent Menu sheet,
@@ -67,6 +70,7 @@ fun PhotoSyncRootScreen(
     homeState: HomeUiState = HomeUiState(),
     settingsState: SettingsUiState = SettingsUiState(),
     albums: List<AlbumSummaryItem> = emptyList(),
+    customAlbums: List<CustomAlbumSummary> = emptyList(),
     summaryCounts: SyncSummaryCounts = SyncSummaryCounts(),
     backupProgress: BackupProgressState = BackupProgressState(),
     failedItems: List<SyncMediaEntity> = emptyList(),
@@ -80,6 +84,11 @@ fun PhotoSyncRootScreen(
     onOpenAppSettingsClick: () -> Unit = {},
     onToggleAlbumBackup: (String, Boolean) -> Unit = { _, _ -> },
     onToggleFavorite: (SyncMediaEntity) -> Unit = {},
+    onCreateCustomAlbum: (String, Set<Long>) -> Unit = { _, _ -> },
+    onRenameCustomAlbum: (Long, String) -> Unit = { _, _ -> },
+    onDeleteCustomAlbum: (Long) -> Unit = {},
+    onAddToCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
+    onRemoveFromCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onChargingOnlyChange: (Boolean) -> Unit = {},
     onBackupVideosChange: (Boolean) -> Unit = {},
@@ -180,16 +189,38 @@ fun PhotoSyncRootScreen(
                         }
                     },
                     onSyncSelectedClick = { _ -> onSyncNowClick() },
+                    customAlbums = customAlbums,
+                    onAddToCustomAlbum = onAddToCustomAlbum,
+                    onCreateCustomAlbumWithItems = onCreateCustomAlbum,
                     onOpenSearchClick = openSearchScreen,
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
+                val favoriteItems = remember(homeState.mediaItems) {
+                    homeState.mediaItems.filter { it.isFavorite }
+                }
                 AlbumsScreen(
                     albums = albums,
+                    customAlbums = customAlbums,
+                    favoritesCount = favoriteItems.size,
+                    favoritesCoverUri = favoriteItems.firstOrNull()?.contentUri,
                     onAlbumClick = { albumName ->
                         navController.navigate("album/${Uri.encode(albumName)}") {
                             launchSingleTop = true
                         }
+                    },
+                    onCustomAlbumClick = { albumId ->
+                        navController.navigate("custom/$albumId") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onFavoritesClick = {
+                        navController.navigate("filter/favorites") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onCreateCustomAlbum = { name ->
+                        onCreateCustomAlbum(name, emptySet())
                     },
                     onToggleAlbumBackup = onToggleAlbumBackup,
                     onPairPcClick = openPairing,
@@ -254,6 +285,36 @@ fun PhotoSyncRootScreen(
                 )
             }
             composable(
+                route = ROUTE_CUSTOM_ALBUM,
+                arguments = listOf(navArgument("albumId") { type = NavType.LongType }),
+            ) { entry ->
+                val albumId = entry.arguments?.getLong("albumId") ?: -1L
+                val customAlbum = customAlbums.firstOrNull { it.albumId == albumId }
+                if (customAlbum == null) {
+                    Box(modifier = Modifier.fillMaxSize())
+                } else {
+                    val albumItems = homeState.mediaItems.filter { it.mediaStoreId in customAlbum.mediaIds }
+                    CustomAlbumDetailScreen(
+                        album = customAlbum,
+                        albumItems = albumItems,
+                        allLibraryItems = homeState.mediaItems,
+                        onBackClick = { navController.popBackStack() },
+                        onPhotoClick = { item ->
+                            navController.navigate("viewer/${item.mediaStoreId}?customId=$albumId") {
+                                launchSingleTop = true
+                            }
+                        },
+                        onRenameAlbum = { newName -> onRenameCustomAlbum(albumId, newName) },
+                        onDeleteAlbum = {
+                            onDeleteCustomAlbum(albumId)
+                            navController.popBackStack()
+                        },
+                        onAddItems = { ids -> onAddToCustomAlbum(albumId, ids) },
+                        onRemoveItems = { ids -> onRemoveFromCustomAlbum(albumId, ids) },
+                    )
+                }
+            }
+            composable(
                 route = ROUTE_FILTER,
                 arguments = listOf(navArgument("filterType") { type = NavType.StringType }),
             ) { entry ->
@@ -291,14 +352,23 @@ fun PhotoSyncRootScreen(
                         type = NavType.BoolType
                         defaultValue = false
                     },
+                    navArgument("customAlbumId") {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    },
                 ),
             ) { entry ->
                 val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
                 val encodedAlbum = entry.arguments?.getString("albumName")
                 val encodedFilter = entry.arguments?.getString("filterType")
                 val fromSearch = entry.arguments?.getBoolean("fromSearch") ?: false
+                val customAlbumId = entry.arguments?.getLong("customAlbumId") ?: -1L
                 val viewerItems = when {
                     fromSearch -> MediaSearchEngine.filter(homeState.mediaItems, searchQuery)
+                    customAlbumId > 0L -> {
+                        val ids = customAlbums.firstOrNull { it.albumId == customAlbumId }?.mediaIds.orEmpty()
+                        homeState.mediaItems.filter { it.mediaStoreId in ids }
+                    }
                     !encodedAlbum.isNullOrBlank() -> {
                         val decoded = Uri.decode(encodedAlbum)
                         homeState.mediaItems.filter { it.albumName == decoded }
@@ -390,7 +460,9 @@ fun PhotoSyncRootScreen(
             onVideosClick = {
                 navController.navigate("filter/videos") { launchSingleTop = true }
             },
-            onRecentClick = { navigateToTab(PhotoSyncDestination.Photos) },
+            onFavoritesClick = {
+                navController.navigate("filter/favorites") { launchSingleTop = true }
+            },
             onPendingClick = {
                 navController.navigate("filter/pending") { launchSingleTop = true }
             },
@@ -454,6 +526,7 @@ private fun filterMediaList(
     filterType: String,
 ): Pair<String, List<SyncMediaEntity>> = when (filterType.lowercase()) {
     "videos" -> "Videos" to items.filter { it.isVideo }
+    "favorites" -> "Favorites" to items.filter { it.isFavorite }
     "pending" -> "Pending Backup" to items.filter {
         it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.UPLOADING
     }

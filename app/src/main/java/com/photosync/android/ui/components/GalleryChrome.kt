@@ -25,13 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -146,7 +146,7 @@ fun GalleryMenuOverlay(
     pendingCount: Int,
     onDismiss: () -> Unit,
     onVideosClick: () -> Unit,
-    onRecentClick: () -> Unit,
+    onFavoritesClick: () -> Unit,
     onPendingClick: () -> Unit,
     onAlbumsClick: () -> Unit,
     onPairClick: () -> Unit,
@@ -212,11 +212,11 @@ fun GalleryMenuOverlay(
                                 modifier = Modifier.weight(1f),
                             )
                             MenuCircleAction(
-                                icon = Icons.Outlined.Timer,
-                                label = "Recent",
+                                icon = Icons.Outlined.FavoriteBorder,
+                                label = "Favorites",
                                 onClick = {
                                     onDismiss()
-                                    onRecentClick()
+                                    onFavoritesClick()
                                 },
                                 modifier = Modifier.weight(1f),
                             )

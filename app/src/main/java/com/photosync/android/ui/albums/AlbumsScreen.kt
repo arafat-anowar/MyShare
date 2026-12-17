@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.photosync.android.data.AlbumSelectionEntity
+import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.ui.theme.PhotoSyncTheme
@@ -98,7 +102,13 @@ fun buildAlbumSummaries(
 @Composable
 fun AlbumsScreen(
     albums: List<AlbumSummaryItem>,
+    customAlbums: List<CustomAlbumSummary> = emptyList(),
+    favoritesCount: Int = 0,
+    favoritesCoverUri: String? = null,
     onAlbumClick: (String) -> Unit = {},
+    onCustomAlbumClick: (Long) -> Unit = {},
+    onFavoritesClick: () -> Unit = {},
+    onCreateCustomAlbum: (String) -> Unit = {},
     onToggleAlbumBackup: (albumName: String, enabled: Boolean) -> Unit,
     onPairPcClick: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
@@ -109,10 +119,15 @@ fun AlbumsScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isBackupSelectMode by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showCreateAlbumDialog by remember { mutableStateOf(false) }
 
     val filteredAlbums = remember(albums, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) albums else albums.filter { it.albumName.contains(q, ignoreCase = true) }
+    }
+    val filteredCustomAlbums = remember(customAlbums, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) customAlbums else customAlbums.filter { it.name.contains(q, ignoreCase = true) }
     }
     val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
 
@@ -186,10 +201,10 @@ fun AlbumsScreen(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onPairPcClick) {
+                    IconButton(onClick = { showCreateAlbumDialog = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = "Pair PC",
+                            contentDescription = "Create album",
                             tint = MaterialTheme.colorScheme.onBackground,
                         )
                     }
@@ -221,10 +236,24 @@ fun AlbumsScreen(
                             onDismissRequest = { showMoreMenu = false },
                         ) {
                             DropdownMenuItem(
+                                text = { Text("Create album") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showCreateAlbumDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Choose backup albums") },
                                 onClick = {
                                     showMoreMenu = false
                                     isBackupSelectMode = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Pair PC") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onPairPcClick()
                                 },
                             )
                             DropdownMenuItem(
@@ -240,15 +269,7 @@ fun AlbumsScreen(
             }
         }
 
-        Text(
-            text = "All albums",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
-
-        if (filteredAlbums.isEmpty()) {
+        if (filteredAlbums.isEmpty() && filteredCustomAlbums.isEmpty() && favoritesCount == 0) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -280,20 +301,162 @@ fun AlbumsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(filteredAlbums, key = { it.albumName }) { album ->
-                    AlbumGridCard(
-                        album = album,
-                        isBackupSelectMode = isBackupSelectMode,
-                        onClick = {
-                            if (isBackupSelectMode) {
-                                onToggleAlbumBackup(album.albumName, !album.backupEnabled)
-                            } else {
-                                onAlbumClick(album.albumName)
-                            }
-                        },
-                    )
+                if (filteredCustomAlbums.isNotEmpty() || favoritesCount > 0) {
+                    item(span = { GridItemSpan(3) }) {
+                        Text(
+                            text = "My albums",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                    if (favoritesCount > 0) {
+                        item(key = "virtual_favorites") {
+                            VirtualAlbumGridCard(
+                                title = "Favorites",
+                                count = favoritesCount,
+                                coverUri = favoritesCoverUri,
+                                badgeIcon = Icons.Rounded.Favorite,
+                                badgeTint = Color(0xFFFF5252),
+                                onClick = onFavoritesClick,
+                            )
+                        }
+                    }
+                    items(filteredCustomAlbums, key = { "custom_${it.albumId}" }) { custom ->
+                        VirtualAlbumGridCard(
+                            title = custom.name,
+                            count = custom.itemCount,
+                            coverUri = custom.coverUri,
+                            badgeIcon = Icons.Rounded.CollectionsBookmark,
+                            badgeTint = Color.White.copy(alpha = 0.92f),
+                            onClick = { onCustomAlbumClick(custom.albumId) },
+                        )
+                    }
+                }
+
+                if (filteredAlbums.isNotEmpty()) {
+                    item(span = { GridItemSpan(3) }) {
+                        Text(
+                            text = "All albums",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                        )
+                    }
+                    items(filteredAlbums, key = { it.albumName }) { album ->
+                        AlbumGridCard(
+                            album = album,
+                            isBackupSelectMode = isBackupSelectMode,
+                            onClick = {
+                                if (isBackupSelectMode) {
+                                    onToggleAlbumBackup(album.albumName, !album.backupEnabled)
+                                } else {
+                                    onAlbumClick(album.albumName)
+                                }
+                            },
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    if (showCreateAlbumDialog) {
+        AlbumNameDialog(
+            title = "Create album",
+            confirmLabel = "Create",
+            onDismiss = { showCreateAlbumDialog = false },
+            onConfirm = { name ->
+                showCreateAlbumDialog = false
+                onCreateCustomAlbum(name)
+            },
+        )
+    }
+}
+
+@Composable
+private fun VirtualAlbumGridCard(
+    title: String,
+    count: Int,
+    coverUri: String?,
+    badgeIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    badgeTint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.84f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick),
+    ) {
+        if (coverUri != null) {
+            AsyncImage(
+                model = coverUri,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = badgeIcon,
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(34.dp)
+                    .align(Alignment.Center),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.08f),
+                            Color.Black.copy(alpha = 0.65f),
+                        ),
+                    ),
+                ),
+        )
+        Icon(
+            imageVector = badgeIcon,
+            contentDescription = null,
+            tint = badgeTint,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .size(16.dp),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "$count",
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

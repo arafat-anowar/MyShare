@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
@@ -79,11 +80,14 @@ fun CollectionsScreen(
 ) {
     val chrome = LocalGalleryChromeColors.current
     val videos = mediaItems.filter { it.isVideo }
+    val favorites = mediaItems.filter { it.isFavorite }
     val pendingItems = mediaItems.filter { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.UPLOADING }
     val failedItems = mediaItems.filter { it.syncStatus == SyncStatus.FAILED }
     val heroCover = mediaItems.firstOrNull()?.contentUri
     val videoCover = videos.firstOrNull()?.contentUri ?: heroCover
-    val pendingCover = pendingItems.firstOrNull()?.contentUri ?: mediaItems.getOrNull(1)?.contentUri
+    val secondCardCover = favorites.firstOrNull()?.contentUri
+        ?: pendingItems.firstOrNull()?.contentUri
+        ?: mediaItems.getOrNull(1)?.contentUri
 
     val heroTitle = when {
         progressState.isSyncing -> "Backing up now"
@@ -286,17 +290,37 @@ fun CollectionsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 SmallHighlightCard(
-                    title = if (failedItems.isNotEmpty()) "Needs retry" else "Pending",
-                    subtitle = if (failedItems.isNotEmpty()) {
+                    title = if (favorites.isNotEmpty()) {
+                        "Favorites"
+                    } else if (failedItems.isNotEmpty()) {
+                        "Needs retry"
+                    } else {
+                        "Pending"
+                    },
+                    subtitle = if (favorites.isNotEmpty()) {
+                        "${favorites.size} loved"
+                    } else if (failedItems.isNotEmpty()) {
                         "${failedItems.size} failed"
                     } else {
                         "${pendingItems.size} waiting"
                     },
-                    coverUri = pendingCover,
+                    coverUri = secondCardCover,
                     badgeLabel = null,
-                    topIcon = if (failedItems.isNotEmpty()) Icons.Rounded.ErrorOutline else Icons.Outlined.Schedule,
+                    topIcon = if (favorites.isNotEmpty()) {
+                        Icons.Outlined.FavoriteBorder
+                    } else if (failedItems.isNotEmpty()) {
+                        Icons.Rounded.ErrorOutline
+                    } else {
+                        Icons.Outlined.Schedule
+                    },
                     onClick = {
-                        onFilterClick(if (failedItems.isNotEmpty()) "failed" else "pending")
+                        onFilterClick(
+                            when {
+                                favorites.isNotEmpty() -> "favorites"
+                                failedItems.isNotEmpty() -> "failed"
+                                else -> "pending"
+                            },
+                        )
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -328,6 +352,11 @@ fun CollectionsScreen(
                         icon = Icons.Outlined.GridView,
                         label = "All (${mediaItems.size})",
                         onClick = onAllPhotosClick,
+                    )
+                    CollectionFilterPill(
+                        icon = Icons.Outlined.FavoriteBorder,
+                        label = "Favorites (${favorites.size})",
+                        onClick = { onFilterClick("favorites") },
                     )
                     CollectionFilterPill(
                         icon = Icons.Outlined.PlayCircleOutline,
