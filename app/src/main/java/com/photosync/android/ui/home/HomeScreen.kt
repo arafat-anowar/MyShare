@@ -17,13 +17,16 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,9 +34,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.components.PcStatusChip
 import com.photosync.android.ui.components.SyncThreadBar
+import com.photosync.android.ui.theme.LocalSyncStatusColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
 
 /**
@@ -45,6 +50,7 @@ fun HomeScreen(
     onStatusClick: () -> Unit,
     onScanQrClick: () -> Unit,
     onRetryClick: () -> Unit,
+    onRequestMediaPermissionClick: () -> Unit,
     onOpenSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -59,6 +65,12 @@ fun HomeScreen(
             visible = state.isSyncThreadVisible,
             progress = state.syncThreadProgress,
         )
+        if (state.mediaAccessLevel == MediaAccessLevel.PartialSelected) {
+            PartialAccessWarningBanner(
+                onAllowAllClick = onOpenSettingsClick,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -82,7 +94,7 @@ fun HomeScreen(
                     icon = Icons.Rounded.Lock,
                     message = "Allow photo access to back up.",
                     actionLabel = "Open settings",
-                    onAction = onOpenSettingsClick,
+                    onAction = onRequestMediaPermissionClick,
                 )
                 HomeBodyState.Empty -> HomeStateCard(
                     icon = Icons.Rounded.PhotoLibrary,
@@ -91,6 +103,46 @@ fun HomeScreen(
                     onAction = null,
                 )
                 HomeBodyState.Ready -> HomeGalleryShell(pairedPcName = state.pairedPcName)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartialAccessWarningBanner(
+    onAllowAllClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val syncColors = LocalSyncStatusColors.current
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = syncColors.pending.copy(alpha = 0.14f),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = syncColors.pending,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = "Only selected photos are accessible. Allow full access to back up all photos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onAllowAllClick,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text("Allow all")
             }
         }
     }
@@ -227,6 +279,7 @@ private fun HomeScreenNotPairedDarkPreview() {
             onStatusClick = {},
             onScanQrClick = {},
             onRetryClick = {},
+            onRequestMediaPermissionClick = {},
             onOpenSettingsClick = {},
         )
     }
@@ -240,6 +293,7 @@ private fun HomeScreenSyncingLightPreview() {
             state = HomeUiState(
                 pcStatus = PcConnectionStatus.Syncing,
                 bodyState = HomeBodyState.Ready,
+                mediaAccessLevel = MediaAccessLevel.PartialSelected,
                 totalPendingOrActive = 10,
                 completedInBatch = 6,
                 pairedPcName = "Desktop-PC",
@@ -247,6 +301,7 @@ private fun HomeScreenSyncingLightPreview() {
             onStatusClick = {},
             onScanQrClick = {},
             onRetryClick = {},
+            onRequestMediaPermissionClick = {},
             onOpenSettingsClick = {},
         )
     }

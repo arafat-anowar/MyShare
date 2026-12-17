@@ -13,8 +13,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.photosync.android.network.LocalNetworkPermission
+import com.photosync.android.permissions.MediaAccessLevel
+import com.photosync.android.permissions.MediaPermissions
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.home.HomeBodyState
 import com.photosync.android.ui.home.HomeUiState
@@ -41,12 +45,28 @@ class MainActivity : ComponentActivity() {
             val isCheckingConnection by connectionMonitor.isChecking.collectAsStateWithLifecycle()
             val coroutineScope = rememberCoroutineScope()
             var settingsState by remember { mutableStateOf(SettingsUiState()) }
+            var mediaAccessLevel by remember {
+                mutableStateOf(MediaPermissions.currentAccessLevel(this@MainActivity))
+            }
+            var requestedOnce by remember { mutableStateOf(false) }
 
-            val localNetLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission(),
-            ) { granted ->
-                if (granted && credentials != null) {
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions(),
+            ) { _ ->
+                mediaAccessLevel = MediaPermissions.currentAccessLevel(this@MainActivity)
+                if (credentials != null && LocalNetworkPermission.isGranted(this@MainActivity)) {
                     coroutineScope.launch { connectionMonitor.refreshStatus() }
+                }
+            }
+
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                mediaAccessLevel = MediaPermissions.currentAccessLevel(this@MainActivity)
+            }
+
+            LaunchedEffect(Unit) {
+                if (!requestedOnce && mediaAccessLevel == MediaAccessLevel.Denied) {
+                    requestedOnce = true
+                    permissionLauncher.launch(MediaPermissions.requiredPermissions().toTypedArray())
                 }
             }
 
@@ -54,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 if (credentials != null) {
                     val requiredPerm = LocalNetworkPermission.requiredRuntimePermission()
                     if (requiredPerm != null && !LocalNetworkPermission.isGranted(this@MainActivity)) {
-                        localNetLauncher.launch(requiredPerm)
+                        permissionLauncher.launch(MediaPermissions.requiredPermissions().toTypedArray())
                     } else {
                         connectionMonitor.refreshStatus()
                     }
@@ -68,6 +88,7 @@ class MainActivity : ComponentActivity() {
                 pairedPcAddress = credentials?.let { "${it.ip}:${it.port}" },
             )
             val bodyState = when {
+                mediaAccessLevel == MediaAccessLevel.Denied -> HomeBodyState.NoPermission
                 credentials == null -> HomeBodyState.NotPaired
                 connectionStatus == PcConnectionStatus.Offline -> HomeBodyState.PcOffline
                 else -> HomeBodyState.Ready
@@ -75,6 +96,7 @@ class MainActivity : ComponentActivity() {
             val homeState = HomeUiState(
                 pcStatus = connectionStatus,
                 bodyState = bodyState,
+                mediaAccessLevel = mediaAccessLevel,
                 pairedPcName = credentials?.serverName,
             )
 
@@ -91,6 +113,21 @@ class MainActivity : ComponentActivity() {
                     isCheckingConnection = isCheckingConnection,
                     onRetryConnectionClick = {
                         coroutineScope.launch { connectionMonitor.refreshStatus() }
+                    },
+                    onRequestMediaPermissionClick = {
+                        val perms = MediaPermissions.requiredPermissions()
+                        val shouldShowSettings = perms.none { perm ->
+                            shouldShowRequestPermissionRationale(perm)
+                        } && requestedOnce
+                        if (shouldShowSettings) {
+                            MediaPermissions.openAppSettings(this@MainActivity)
+                        } else {
+                            requestedOnce = true
+                            permissionLauncher.launch(perms.toTypedArray())
+                        }
+                    },
+                    onOpenAppSettingsClick = {
+                        MediaPermissions.openAppSettings(this@MainActivity)
                     },
                     onWifiOnlyChange = { settingsState = settingsState.copy(wifiOnly = it) },
                     onChargingOnlyChange = { settingsState = settingsState.copy(chargingOnly = it) },

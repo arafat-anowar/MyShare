@@ -52,6 +52,8 @@ fun PhotoSyncRootScreen(
     settingsState: SettingsUiState = SettingsUiState(),
     isCheckingConnection: Boolean = false,
     onRetryConnectionClick: () -> Unit = {},
+    onRequestMediaPermissionClick: () -> Unit = {},
+    onOpenAppSettingsClick: () -> Unit = {},
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onChargingOnlyChange: (Boolean) -> Unit = {},
     onBackupVideosChange: (Boolean) -> Unit = {},
@@ -111,7 +113,8 @@ fun PhotoSyncRootScreen(
                     onStatusClick = { navigateToTab(PhotoSyncDestination.Sync) },
                     onScanQrClick = openPairing,
                     onRetryClick = onRetryConnectionClick,
-                    onOpenSettingsClick = { navigateToTab(PhotoSyncDestination.Settings) },
+                    onRequestMediaPermissionClick = onRequestMediaPermissionClick,
+                    onOpenSettingsClick = onOpenAppSettingsClick,
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
