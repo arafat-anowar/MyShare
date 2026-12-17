@@ -2,6 +2,21 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [0.5] - 2026-12-17
+
+### Added
+- Persistent backup preferences (`SyncPreferencesStore`) and `BackupEngine` for first full backup, incremental scans, and `/files/check` deduplication (`feat: add first full backup`).
+- WorkManager `SyncWorker` and `SyncScheduler` (`feat: add sync worker`).
+- `MediaObserverWorker` watching image and video MediaStore content URI triggers (`feat: detect new media`).
+- `PeriodicScanWorker` running 6-hour reconciliation scans (`feat: add periodic scan`).
+- Exponential backoff retry policy (`30s`) and per-item retry cap (`feat: add retry with backoff`).
+- Persisted `Wi-Fi only` (`NetworkType.UNMETERED`) and `Charging only` (`setRequiresCharging`) scheduling constraints (`feat: add Wi-Fi only option`, `feat: add charging only option`).
+- Two-column `AlbumsScreen` with per-album backup switches and queue filtering (`feat: add album selection`).
+- Video sync toggle filtering and rescanning (`feat: add video sync toggle`).
+- `SyncController` pause and resume controls (`feat: add pause and resume`).
+- Full `SyncScreen` (`Sync now`, overall progress, current file thumbnail, failed list with retry, and battery optimization notice) + live `SyncThreadBar` updates on `HomeScreen` (`feat: add sync now button`).
+- Low-importance foreground `dataSync` progress notification and completion summary via `SyncNotificationManager` (`feat: add progress notification`).
+
 ## [0.4] - 2026-12-17
 
 ### Added
