@@ -1,0 +1,369 @@
+package com.photosync.desktop.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.photosync.desktop.DesktopAppConfig
+import com.photosync.desktop.ui.components.PhotoSyncIcons
+import com.photosync.desktop.ui.components.SyncThreadBar
+import com.photosync.desktop.ui.theme.LocalSyncStatusColors
+import com.photosync.desktop.ui.theme.PhotoSyncSpacing
+import com.photosync.desktop.ui.theme.ThemeMode
+import com.photosync.shared.design.PhotoSyncRadiusTokens
+
+data class PhotosScreenState(
+    val searchQuery: String = "",
+    val thumbnailSizeDp: Float = GridSizeMetrics.DEFAULT_DP,
+    val connectionStatus: PhoneConnectionStatus = PhoneConnectionStatus.NO_PHONE,
+    val syncVisible: Boolean = false,
+    val syncProgress: Float = 0f,
+    val diskAlmostFull: Boolean = false,
+    val photoCount: Int = 0,
+) {
+    fun emptyMessage(): String = when (connectionStatus) {
+        PhoneConnectionStatus.NO_PHONE -> "Pair a phone to start your library."
+        else -> "Backed up photos will appear here."
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun PhotosHomeScreen(
+    state: PhotosScreenState,
+    onSearchQueryChange: (String) -> Unit,
+    onThumbnailSizeChange: (Float) -> Unit,
+    onShowPairingQr: () -> Unit,
+    onChangeBackupFolder: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .onPointerEvent(PointerEventType.Scroll) { event ->
+                if (event.keyboardModifiers.isCtrlPressed) {
+                    val deltaY = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                    if (deltaY != 0f) {
+                        onThumbnailSizeChange(GridSizeMetrics.adjustByWheel(state.thumbnailSizeDp, deltaY))
+                    }
+                }
+            },
+    ) {
+        HomeToolbar(
+            searchQuery = state.searchQuery,
+            onSearchQueryChange = onSearchQueryChange,
+            thumbnailSizeDp = state.thumbnailSizeDp,
+            onThumbnailSizeChange = onThumbnailSizeChange,
+            connectionStatus = state.connectionStatus,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outline),
+        )
+        SyncThreadBar(
+            visible = state.syncVisible,
+            progress = state.syncProgress,
+        )
+
+        if (state.diskAlmostFull) {
+            LowDiskBanner(
+                onChangeFolder = onChangeBackupFolder,
+                modifier = Modifier.padding(
+                    horizontal = PhotoSyncSpacing.lg,
+                    vertical = PhotoSyncSpacing.md,
+                ),
+            )
+        }
+
+        if (state.photoCount == 0) {
+            EmptyLibraryState(
+                message = state.emptyMessage(),
+                showPairAction = state.connectionStatus == PhoneConnectionStatus.NO_PHONE,
+                onShowPairingQr = onShowPairingQr,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LowDiskBanner(
+    onChangeFolder: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val statusColors = LocalSyncStatusColors.current
+    val shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(statusColors.pending.copy(alpha = 0.14f))
+            .border(1.dp, statusColors.pending.copy(alpha = 0.4f), shape)
+            .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "Backup drive is almost full.",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        OutlinedButton(onClick = onChangeFolder) {
+            Text("Change folder")
+        }
+    }
+}
+
+@Composable
+private fun EmptyLibraryState(
+    message: String,
+    showPairAction: Boolean,
+    onShowPairingQr: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(PhotoSyncSpacing.xl),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (showPairAction) PhotoSyncIcons.Devices else PhotoSyncIcons.Photos,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(PhotoSyncSpacing.lg))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(modifier = Modifier.height(PhotoSyncSpacing.xs))
+        Text(
+            text = if (showPairAction) {
+                "Open Devices to scan the pairing QR code from your Android phone."
+            } else {
+                "Photos and videos from your phone will organize by Year/Month."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (showPairAction) {
+            Spacer(modifier = Modifier.height(PhotoSyncSpacing.lg))
+            Button(onClick = onShowPairingQr) {
+                Text("Show QR")
+            }
+        }
+    }
+}
+
+@Composable
+fun AlbumsScreenShell(modifier: Modifier = Modifier) {
+    ScreenPlaceholder(
+        title = "Albums",
+        subtitle = "Synced device albums will appear here.",
+        icon = PhotoSyncIcons.Albums,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun DevicesScreenShell(modifier: Modifier = Modifier) {
+    ScreenPlaceholder(
+        title = "Devices",
+        subtitle = "Pair a phone to start your library. QR pairing arrives in v0.3.",
+        icon = PhotoSyncIcons.Devices,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun HistoryScreenShell(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(PhotoSyncSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
+    ) {
+        Text(
+            text = "History",
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(modifier = Modifier.padding(PhotoSyncSpacing.lg)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    listOf("Date", "Device", "Files", "Size", "Status").forEach { col ->
+                        Text(
+                            text = col,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(PhotoSyncSpacing.lg))
+                Text(
+                    text = "No backup sessions recorded yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreenShell(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(PhotoSyncSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
+    ) {
+        Text(
+            text = "Settings",
+            style = MaterialTheme.typography.headlineSmall,
+        )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PhotoSyncSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+            ) {
+                Text(
+                    text = "Appearance",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = "Choose how PhotoSync looks on Windows.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = themeMode == mode,
+                            onClick = { onThemeModeChange(mode) },
+                            label = { Text(mode.label) },
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PhotoSyncSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            ) {
+                Text(
+                    text = "Backup folder & Windows integration",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = "Backup folder selection, system tray, and auto-start are scheduled for upcoming releases.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(PhotoSyncSpacing.xs))
+                Text(
+                    text = "${DesktopAppConfig.APP_NAME} v${DesktopAppConfig.APP_VERSION} · Protocol v${DesktopAppConfig.protocolVersion}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenPlaceholder(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(PhotoSyncSpacing.xl),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(32.dp),
+        )
+        Spacer(modifier = Modifier.height(PhotoSyncSpacing.md))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Spacer(modifier = Modifier.height(PhotoSyncSpacing.xs))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
