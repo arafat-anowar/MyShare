@@ -28,4 +28,25 @@ interface CustomAlbumDao {
 
     @Query("DELETE FROM custom_album_media WHERE albumId = :albumId AND mediaStoreId = :mediaStoreId")
     suspend fun removeMediaFromAlbum(albumId: Long, mediaStoreId: Long)
+
+    @Query("SELECT * FROM album_groups ORDER BY updatedAtMillis DESC, id DESC")
+    fun observeGroups(): Flow<List<AlbumGroupEntity>>
+
+    @Query("SELECT * FROM album_group_members ORDER BY addedAtMillis DESC")
+    fun observeAllGroupMembers(): Flow<List<AlbumGroupMemberEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGroup(group: AlbumGroupEntity): Long
+
+    @Query("UPDATE album_groups SET name = :newName, updatedAtMillis = :updatedAtMillis WHERE id = :groupId")
+    suspend fun renameGroup(groupId: Long, newName: String, updatedAtMillis: Long)
+
+    @Query("DELETE FROM album_groups WHERE id = :groupId")
+    suspend fun deleteGroup(groupId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addMembersToGroup(members: List<AlbumGroupMemberEntity>)
+
+    @Query("DELETE FROM album_group_members WHERE groupId = :groupId AND memberKey IN (:memberKeys)")
+    suspend fun removeMembersFromGroup(groupId: Long, memberKeys: List<String>)
 }

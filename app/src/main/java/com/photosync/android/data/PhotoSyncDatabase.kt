@@ -21,8 +21,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiJobEntity::class,
         FaceClusterEntity::class,
         FaceClusterMediaCrossRef::class,
+        AlbumGroupEntity::class,
+        AlbumGroupMemberEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -177,6 +179,34 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS album_groups (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS album_group_members (
+                        groupId INTEGER NOT NULL,
+                        memberKey TEXT NOT NULL,
+                        addedAtMillis INTEGER NOT NULL,
+                        PRIMARY KEY(groupId, memberKey),
+                        FOREIGN KEY(groupId) REFERENCES album_groups(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_album_group_members_groupId ON album_group_members(groupId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_album_group_members_memberKey ON album_group_members(memberKey)")
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -195,6 +225,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
                 ).build().also { db ->
                     instance = db
                 }

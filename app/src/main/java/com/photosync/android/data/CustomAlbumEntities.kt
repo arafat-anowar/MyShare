@@ -41,3 +41,40 @@ data class CustomAlbumMediaCrossRef(
     val mediaStoreId: Long,
     val addedAtMillis: Long,
 )
+
+/**
+ * User-created folder group organizing multiple device or custom albums together in AlbumsScreen.
+ */
+@Entity(tableName = "album_groups")
+data class AlbumGroupEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val name: String,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long,
+)
+
+/**
+ * Associates device albums (`device:<albumName>`) or custom albums (`custom:<albumId>`) with an [AlbumGroupEntity].
+ */
+@Entity(
+    tableName = "album_group_members",
+    primaryKeys = ["groupId", "memberKey"],
+    indices = [
+        Index(value = ["groupId"]),
+        Index(value = ["memberKey"]),
+    ],
+    foreignKeys = [
+        ForeignKey(
+            entity = AlbumGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["groupId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class AlbumGroupMemberEntity(
+    val groupId: Long,
+    val memberKey: String,
+    val addedAtMillis: Long,
+)

@@ -11,8 +11,17 @@ data class CustomAlbumSummary(
     val itemCount: Int,
 )
 
+data class AlbumGroupSummary(
+    val groupId: Long,
+    val name: String,
+    val memberKeys: Set<String>,
+) {
+    val albumCount: Int get() = memberKeys.size
+}
+
 /**
- * Coordinates user-created virtual albums stored in Room without modifying on-device folders.
+ * Coordinates user-created virtual albums and album groups stored in Room
+ * without modifying on-device MediaStore folders.
  */
 class CustomAlbumRepository(
     private val customAlbumDao: CustomAlbumDao,
@@ -36,6 +45,20 @@ class CustomAlbumRepository(
                 coverUri = validMedia.firstOrNull()?.contentUri,
                 mediaIds = validMedia.map { it.mediaStoreId }.toSet(),
                 itemCount = validMedia.size,
+            )
+        }
+    }
+
+    fun observeAlbumGroups(): Flow<List<AlbumGroupSummary>> = combine(
+        customAlbumDao.observeGroups(),
+        customAlbumDao.observeAllGroupMembers(),
+    ) { groups, members ->
+        val membersByGroup = members.groupBy { it.groupId }
+        groups.map { group ->
+            AlbumGroupSummary(
+                groupId = group.id,
+                name = group.name,
+                memberKeys = membersByGroup[group.id].orEmpty().map { it.memberKey }.toSet(),
             )
         }
     }
@@ -85,5 +108,59 @@ class CustomAlbumRepository(
 
     suspend fun removeItem(albumId: Long, mediaId: Long) {
         customAlbumDao.removeMediaFromAlbum(albumId, mediaId)
+    }
+
+    suspend fun createGroup(
+        rawName: String,
+        initialMemberKeys: Set<String> = emptySet(),
+    ): Long {
+        val cleanName = rawName.trim()
+        require(cleanName.isNotEmpty()) { "Group name cannot be blank." }
+        val now = clockMillis()
+        val groupId = customAlbumDao.insertGroup(
+            AlbumGroupEntity(
+                name = cleanName,
+                createdAtMillis = now,
+                updatedAtMillis = now,
+            ),
+        )
+        if (initialMemberKeys.isNotEmpty()) {
+            addMembersToGroup(groupId, initialMemberKeys)
+        }
+        return groupId
+    }
+
+    suspend fun renameGroup(groupId: Long, rawName: String) {
+        val cleanName = rawName.trim()
+        require(cleanName.isNotEmpty()) { "Group name cannot be blank." }
+        customAlbumDao.renameGroup(groupId, cleanName, clockMillis())
+    }
+
+    suspend fun deleteGroup(groupId: Long) {
+        customAlbumDao.deleteGroup(groupId)
+    }
+
+    suspend fun addMembersToGroup(groupId: Long, memberKeys: Set<String>) {
+        if (memberKeys.isEmpty()) return
+        val now = clockMillis()
+        customAlbumDao.addMembersToGroup(
+            memberKeys.map { key ->
+                AlbumGroupMemberEntity(
+                    groupId = groupId,
+                    memberKey = key,
+                    addedAtMillis = now,
+                )
+            },
+        )
+    }
+
+    suspend fun removeMembersFromGroup(groupId: Long, memberKeys: Set<String>) {
+        if (memberKeys.isEmpty()) return
+        customAlbumDao.removeMembersFromGroup(groupId, memberKeys.toList())
+    }
+
+    companion object {
+        fun deviceMemberKey(albumName: String): String = "device:$albumName"
+        fun customMemberKey(albumId: Long): String = "custom:$albumId"
     }
 }

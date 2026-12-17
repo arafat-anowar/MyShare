@@ -10,10 +10,15 @@ import org.junit.Test
 
 internal class FakeCustomAlbumDao : CustomAlbumDao {
     private var nextId = 1L
+    private var nextGroupId = 1L
     private val albums = linkedMapOf<Long, CustomAlbumEntity>()
     private val refs = mutableListOf<CustomAlbumMediaCrossRef>()
+    private val groups = linkedMapOf<Long, AlbumGroupEntity>()
+    private val groupMembers = mutableListOf<AlbumGroupMemberEntity>()
     private val albumsFlow = MutableStateFlow<List<CustomAlbumEntity>>(emptyList())
     private val refsFlow = MutableStateFlow<List<CustomAlbumMediaCrossRef>>(emptyList())
+    private val groupsFlow = MutableStateFlow<List<AlbumGroupEntity>>(emptyList())
+    private val groupMembersFlow = MutableStateFlow<List<AlbumGroupMemberEntity>>(emptyList())
 
     override fun observeAlbums(): Flow<List<CustomAlbumEntity>> = albumsFlow
 
@@ -54,9 +59,51 @@ internal class FakeCustomAlbumDao : CustomAlbumDao {
         publish()
     }
 
+    override fun observeGroups(): Flow<List<AlbumGroupEntity>> = groupsFlow
+
+    override fun observeAllGroupMembers(): Flow<List<AlbumGroupMemberEntity>> = groupMembersFlow
+
+    override suspend fun insertGroup(group: AlbumGroupEntity): Long {
+        val id = if (group.id == 0L) nextGroupId++ else group.id
+        groups[id] = group.copy(id = id)
+        publish()
+        return id
+    }
+
+    override suspend fun renameGroup(groupId: Long, newName: String, updatedAtMillis: Long) {
+        groups[groupId]?.let { existing ->
+            groups[groupId] = existing.copy(name = newName, updatedAtMillis = updatedAtMillis)
+            publish()
+        }
+    }
+
+    override suspend fun deleteGroup(groupId: Long) {
+        groups.remove(groupId)
+        groupMembers.removeAll { it.groupId == groupId }
+        publish()
+    }
+
+    override suspend fun addMembersToGroup(members: List<AlbumGroupMemberEntity>) {
+        members.forEach { candidate ->
+            val exists = groupMembers.any { it.groupId == candidate.groupId && it.memberKey == candidate.memberKey }
+            if (!exists) {
+                groupMembers += candidate
+            }
+        }
+        publish()
+    }
+
+    override suspend fun removeMembersFromGroup(groupId: Long, memberKeys: List<String>) {
+        val keysToRemove = memberKeys.toSet()
+        groupMembers.removeAll { it.groupId == groupId && it.memberKey in keysToRemove }
+        publish()
+    }
+
     private fun publish() {
         albumsFlow.value = albums.values.sortedByDescending { it.updatedAtMillis }
         refsFlow.value = refs.sortedByDescending { it.addedAtMillis }
+        groupsFlow.value = groups.values.sortedByDescending { it.updatedAtMillis }
+        groupMembersFlow.value = groupMembers.sortedByDescending { it.addedAtMillis }
     }
 }
 
@@ -104,6 +151,48 @@ class CustomAlbumRepositoryTest {
     fun `rejects blank album names`() = runTest {
         val repo = CustomAlbumRepository(FakeCustomAlbumDao())
         repo.createAlbum("   ")
+        assertNull(null)
+    }
+
+    @Test
+    fun `creates renames adds removes and ungroups album groups cleanly`() = runTest {
+        val dao = FakeCustomAlbumDao()
+        var now = 2_000L
+        val repo = CustomAlbumRepository(dao, clockMillis = { now++ })
+
+        val camKey = CustomAlbumRepository.deviceMemberKey("Camera")
+        val dlKey = CustomAlbumRepository.deviceMemberKey("Downloads")
+        val customKey = CustomAlbumRepository.customMemberKey(7L)
+
+        val groupId = repo.createGroup("  Travel Folders  ", setOf(camKey, dlKey))
+        var groups = repo.observeAlbumGroups().first()
+        assertEquals(1, groups.size)
+        assertEquals("Travel Folders", groups.first().name)
+        assertEquals(2, groups.first().albumCount)
+        assertEquals(setOf(camKey, dlKey), groups.first().memberKeys)
+
+        // Adding duplicate camKey plus new customKey keeps unique count at 3.
+        repo.addMembersToGroup(groupId, setOf(camKey, customKey))
+        groups = repo.observeAlbumGroups().first()
+        assertEquals(3, groups.first().albumCount)
+
+        // Remove Downloads and rename group.
+        repo.removeMembersFromGroup(groupId, setOf(dlKey))
+        repo.renameGroup(groupId, "Vacations")
+        groups = repo.observeAlbumGroups().first()
+        assertEquals("Vacations", groups.first().name)
+        assertEquals(setOf(camKey, customKey), groups.first().memberKeys)
+
+        // Deleting group removes group metadata cleanly.
+        repo.deleteGroup(groupId)
+        groups = repo.observeAlbumGroups().first()
+        assertEquals(0, groups.size)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `rejects blank album group names`() = runTest {
+        val repo = CustomAlbumRepository(FakeCustomAlbumDao())
+        repo.createGroup("   ")
         assertNull(null)
     }
 
