@@ -2,6 +2,16 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [0.4] - 2026-12-17
+
+### Added
+- Runtime media permissions manager (`MediaPermissions`) supporting Android 9–17 (including `READ_MEDIA_VISUAL_USER_SELECTED` partial-access warning banner and Android 17 `ACCESS_LOCAL_NETWORK`) (`feat: request media permissions`).
+- `MediaStoreScanner` for photos preserving original quality/EXIF via `MediaStore.setRequireOriginal` (`feat: read photos from MediaStore`).
+- Video scanning (`MediaStore.Video`) and unified newest-first library sorting (`feat: read videos from MediaStore`).
+- Room sync database (`PhotoSyncDatabase`, `SyncMediaEntity`, `AlbumSelectionEntity`, DAOs, `SyncRepository`) with KSP (`feat: add android sync database`).
+- Authenticated, certificate-pinned `UploadClient` for `/files/check`, `/upload/init`, 4 MB `/upload/{id}/chunk`, and `/upload/{id}/complete` (`feat: add upload client`).
+- Resumable upload coordinator (`ResumableUploader`) and offset-aware `MockPhotoSyncServer` resume support (`feat: add resumable upload`).
+
 ## [0.3] - 2026-12-17
 
 ### Added
