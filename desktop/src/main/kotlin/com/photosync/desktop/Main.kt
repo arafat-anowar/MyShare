@@ -37,6 +37,7 @@ import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
 import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
+import com.photosync.desktop.storage.DesktopMediaLauncher
 import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadSessionManager
 import kotlinx.coroutines.CoroutineScope
@@ -235,7 +236,14 @@ fun PhotoSyncDesktopShell(
                                     selectionState = selectionState,
                                     onSelectionChange = { selectionState = it },
                                     onOpenItem = { item ->
-                                        onViewerStateChange(ViewerState.openAt(orderedHomeItems, item.record.id))
+                                        if (item.isVideo) {
+                                            DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
+                                        } else {
+                                            onViewerStateChange(ViewerState.openAt(orderedHomeItems, item.record.id))
+                                        }
+                                    },
+                                    onShowInFolder = { item ->
+                                        DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
                                     },
                                     onShowInfo = { item ->
                                         onViewerStateChange(
@@ -260,10 +268,16 @@ fun PhotoSyncDesktopShell(
                                 thumbnailLoader = thumbnailLoader,
                                 thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
                                 onOpenItem = { item, scopeItems ->
-                                    val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
-                                    onViewerStateChange(ViewerState.openAt(ordered, item.record.id))
+                                    if (item.isVideo) {
+                                        DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
+                                    } else {
+                                        val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
+                                        onViewerStateChange(ViewerState.openAt(ordered, item.record.id))
+                                    }
                                 },
-                                onShowInFolder = {},
+                                onShowInFolder = { item ->
+                                    DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
+                                },
                                 onShowInfo = { item, scopeItems ->
                                     val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
                                     onViewerStateChange(
@@ -298,8 +312,12 @@ fun PhotoSyncDesktopShell(
                     onPrevious = { onViewerStateChange(activeViewer.previous()) },
                     onNext = { onViewerStateChange(activeViewer.next()) },
                     onToggleInfo = { onViewerStateChange(activeViewer.toggleInfo()) },
-                    onOpenExternally = {},
-                    onShowInFolder = {},
+                    onOpenExternally = { item ->
+                        DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
+                    },
+                    onShowInFolder = { item ->
+                        DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
+                    },
                     onClose = { onViewerStateChange(null) },
                 )
             }
