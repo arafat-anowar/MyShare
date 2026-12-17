@@ -1,10 +1,13 @@
 package com.photosync.android.network
 
 import com.photosync.android.security.PairedPcCredentials
+import com.photosync.shared.hashing.Sha256Hasher
 import com.photosync.shared.protocol.ApiEndpoints
 import com.photosync.shared.protocol.FilesCheckRequest
 import com.photosync.shared.protocol.FilesCheckResponse
+import com.photosync.shared.protocol.MediaListResponse
 import com.photosync.shared.protocol.ProtocolConstants
+import com.photosync.shared.protocol.RemoteMediaItem
 import com.photosync.shared.protocol.UploadChunkResponse
 import com.photosync.shared.protocol.UploadCompleteRequest
 import com.photosync.shared.protocol.UploadCompleteResponse
@@ -12,10 +15,12 @@ import com.photosync.shared.protocol.UploadInitRequest
 import com.photosync.shared.protocol.UploadInitResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -152,6 +157,33 @@ class UploadClient(
             }
         }
         return completeUpload(creds, init.uploadId, request.sha256)
+    }
+
+    suspend fun listRemoteMedia(creds: PairedPcCredentials): List<RemoteMediaItem> {
+        val response = clientFor(creds).get("${baseUrl(creds)}${ApiEndpoints.MEDIA}")
+        check(response.status.isSuccess()) {
+            "Listing remote media failed with HTTP ${response.status.value}"
+        }
+        return response.body<MediaListResponse>().items
+    }
+
+    suspend fun downloadRemoteFile(
+        creds: PairedPcCredentials,
+        mediaId: String,
+        expectedSha256: String? = null,
+    ): ByteArray {
+        val response = clientFor(creds).get("${baseUrl(creds)}${ApiEndpoints.mediaDownload(mediaId)}")
+        check(response.status.isSuccess()) {
+            "Download failed with HTTP ${response.status.value}"
+        }
+        val bytes = response.readRawBytes()
+        if (!expectedSha256.isNullOrBlank()) {
+            val actualHash = Sha256Hasher.hashBytes(bytes)
+            check(actualHash.equals(expectedSha256, ignoreCase = true)) {
+                "Downloaded file failed SHA-256 integrity check"
+            }
+        }
+        return bytes
     }
 
     override fun close() {

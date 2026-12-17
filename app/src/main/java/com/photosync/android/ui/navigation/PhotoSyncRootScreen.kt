@@ -40,6 +40,7 @@ import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.pairing.ManualConnectDialog
 import com.photosync.android.ui.pairing.PairingScreen
+import com.photosync.android.ui.restore.RestoreScreen
 import com.photosync.android.ui.search.SearchScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
@@ -49,6 +50,7 @@ import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.android.ui.trash.TrashScreen
 import com.photosync.android.ui.viewer.MediaViewerScreen
 import com.photosync.shared.protocol.PairingQrPayload
+import com.photosync.shared.protocol.RemoteMediaItem
 import kotlinx.coroutines.launch
 
 private const val ROUTE_PAIRING = "pairing"
@@ -56,6 +58,7 @@ private const val ROUTE_SYNC = "sync"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
 private const val ROUTE_TRASH = "trash"
+private const val ROUTE_RESTORE = "restore"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
@@ -102,6 +105,8 @@ fun PhotoSyncRootScreen(
     onUnpairClick: () -> Unit = {},
     onPairWithQr: suspend (PairingQrPayload) -> Result<Unit> = { Result.success(Unit) },
     onReconnectManual: suspend (String, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
+    onLoadRemoteMedia: suspend () -> Result<List<RemoteMediaItem>> = { Result.success(emptyList()) },
+    onRestoreRemoteItem: suspend (RemoteMediaItem) -> Result<Unit> = { Result.success(Unit) },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -255,6 +260,9 @@ fun PhotoSyncRootScreen(
                     onTrashClick = {
                         navController.navigate(ROUTE_TRASH) { launchSingleTop = true }
                     },
+                    onRestoreFromPcClick = {
+                        navController.navigate(ROUTE_RESTORE) { launchSingleTop = true }
+                    },
                     onAllPhotosClick = {
                         navigateToTab(PhotoSyncDestination.Photos)
                     },
@@ -407,6 +415,19 @@ fun PhotoSyncRootScreen(
                     onDeleteForeverItems = onDeleteForeverFromTrash,
                 )
             }
+            composable(ROUTE_RESTORE) {
+                val localHashes = remember(homeState.mediaItems) {
+                    homeState.mediaItems.mapNotNull { it.sha256 }.toSet()
+                }
+                RestoreScreen(
+                    isPaired = settingsState.isPaired,
+                    localHashes = localHashes,
+                    onLoadRemoteMedia = onLoadRemoteMedia,
+                    onRestoreItem = onRestoreRemoteItem,
+                    onPairClick = openPairing,
+                    onBackClick = { navController.popBackStack() },
+                )
+            }
             composable(ROUTE_SYNC) {
                 SyncScreen(
                     status = homeState.pcStatus,
@@ -434,6 +455,9 @@ fun PhotoSyncRootScreen(
                     onBackupVideosChange = onBackupVideosChange,
                     onThemeModeChange = onThemeModeChange,
                     onUnpairClick = onUnpairClick,
+                    onRestoreFromPcClick = {
+                        navController.navigate(ROUTE_RESTORE) { launchSingleTop = true }
+                    },
                     onBackClick = { navController.popBackStack() },
                 )
             }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Palette
@@ -66,6 +67,7 @@ fun SettingsScreen(
     onBackupVideosChange: (Boolean) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onUnpairClick: () -> Unit,
+    onRestoreFromPcClick: (() -> Unit)? = null,
     onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -127,6 +129,16 @@ fun SettingsScreen(
                 enabled = state.isPaired,
                 onClick = { showUnpairConfirm = true },
             )
+            if (onRestoreFromPcClick != null) {
+                SettingsDivider()
+                SettingsActionRow(
+                    icon = Icons.Rounded.CloudDownload,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = "Restore from PC",
+                    subtitle = "Browse and download PC backups to phone",
+                    onClick = onRestoreFromPcClick,
+                )
+            }
         }
 
         SettingsGroup(title = "Backup") {

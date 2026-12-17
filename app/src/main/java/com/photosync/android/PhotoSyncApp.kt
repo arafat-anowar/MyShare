@@ -4,6 +4,7 @@ import android.app.Application
 import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
+import com.photosync.android.media.MediaRestoreManager
 import com.photosync.android.media.MediaStoreScanner
 import com.photosync.android.network.MdnsDiscoveryManager
 import com.photosync.android.network.UploadClient
@@ -65,6 +66,13 @@ class PhotoSyncApp : Application() {
 
     val uploadClient: UploadClient by lazy {
         UploadClient()
+    }
+
+    val mediaRestoreManager: MediaRestoreManager by lazy {
+        MediaRestoreManager(
+            context = this,
+            uploadClient = uploadClient,
+        )
     }
 
     val resumableUploader: ResumableUploader by lazy {

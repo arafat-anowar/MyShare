@@ -36,6 +36,7 @@ import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Main activity hosting the PhotoSync Compose UI.
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity() {
         val customAlbumRepository = app.customAlbumRepository
         val backupEngine = app.backupEngine
         val syncController = app.syncController
+        val uploadClient = app.uploadClient
+        val mediaRestoreManager = app.mediaRestoreManager
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
@@ -355,6 +358,28 @@ class MainActivity : ComponentActivity() {
                     onReconnectManual = { host, port ->
                         pairingRepository.reconnectManual(host, port).map {
                             connectionMonitor.markPairedOnline()
+                        }
+                    },
+                    onLoadRemoteMedia = {
+                        val creds = pairingRepository.credentials.value
+                            ?: return@PhotoSyncRootScreen Result.failure(
+                                IllegalStateException("Pair with PC first."),
+                            )
+                        withContext(Dispatchers.IO) {
+                            runCatching { uploadClient.listRemoteMedia(creds) }
+                        }
+                    },
+                    onRestoreRemoteItem = { item ->
+                        val creds = pairingRepository.credentials.value
+                            ?: return@PhotoSyncRootScreen Result.failure(
+                                IllegalStateException("Pair with PC first."),
+                            )
+                        withContext(Dispatchers.IO) {
+                            mediaRestoreManager.restoreFromPc(creds, item)
+                                .onSuccess {
+                                    backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                                }
+                                .map { }
                         }
                     },
                 )

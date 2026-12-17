@@ -255,6 +255,13 @@ class MockPhotoSyncServer(
                     val found = storedMedia[id] ?: return@get call.respond(HttpStatusCode.NotFound)
                     call.respondBytes(found.second, ContentType.parse(found.first.mimeType))
                 }
+
+                get("/media/{id}/file") {
+                    if (!call.requireAuthorized()) return@get
+                    val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    val found = storedMedia[id] ?: return@get call.respond(HttpStatusCode.NotFound)
+                    call.respondBytes(found.second, ContentType.parse(found.first.mimeType))
+                }
             }
         }.start(wait = false)
 
@@ -281,6 +288,10 @@ class MockPhotoSyncServer(
 
     fun registerDeviceKey(deviceKey: String, deviceId: String = "test-device") {
         validDeviceKeys[deviceKey] = deviceId
+    }
+
+    fun seedRemoteMedia(item: RemoteMediaItem, bytes: ByteArray) {
+        storedMedia[item.id] = item to bytes
     }
 
     private suspend fun ApplicationCall.requireAuthorized(): Boolean {
