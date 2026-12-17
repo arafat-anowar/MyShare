@@ -40,6 +40,7 @@ import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
 import com.photosync.desktop.storage.DesktopMediaLauncher
 import com.photosync.desktop.storage.DesktopSettingsStore
+import com.photosync.desktop.storage.StorageUsageMonitor
 import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadOutcomeEvent
 import com.photosync.desktop.storage.UploadSessionManager
@@ -180,6 +181,9 @@ fun PhotoSyncDesktopShell(
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
+    val storageStats = remember(desktopSettings.backupFolder, libraryItems) {
+        StorageUsageMonitor.inspect(desktopSettings.backupFolder, libraryItems)
+    }
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
     val nowMillis = System.currentTimeMillis()
     val connectionStatus = when {
@@ -269,7 +273,7 @@ fun PhotoSyncDesktopShell(
                                 regenerateQr()
                             }
                         },
-                        storageState = SidebarStorageState(),
+                        storageState = storageStats.toSidebarState(),
                         collapsed = sidebarCollapsed,
                     )
                     Box(
@@ -358,6 +362,7 @@ fun PhotoSyncDesktopShell(
                                     preferencesStore.saveThemeMode(mode)
                                 },
                                 desktopSettings = desktopSettings,
+                                storageStats = storageStats,
                                 syncPaused = syncPaused,
                                 autoStartMessage = autoStartMessage,
                                 onToggleSyncPaused = { paused -> server.setSyncPaused(paused) },

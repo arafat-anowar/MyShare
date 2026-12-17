@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.photosync.desktop.DesktopAppConfig
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.storage.DesktopSettings
+import com.photosync.desktop.storage.StorageUsageStats
 import com.photosync.desktop.ui.components.PhotoSyncIcons
 import com.photosync.desktop.ui.components.SyncThreadBar
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
@@ -275,6 +276,7 @@ fun SettingsScreenShell(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     desktopSettings: DesktopSettings = DesktopSettings(),
+    storageStats: StorageUsageStats = StorageUsageStats(),
     syncPaused: Boolean = false,
     autoStartMessage: String? = null,
     onToggleSyncPaused: (Boolean) -> Unit = {},
@@ -321,6 +323,16 @@ fun SettingsScreenShell(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (storageStats.totalBytes > 0L) {
+                    val librarySizeText = PhotoInfoFormatter.formatByteSize(storageStats.libraryBytes)
+                    val freeText = PhotoInfoFormatter.formatByteSize(storageStats.usableBytes)
+                    val totalText = PhotoInfoFormatter.formatByteSize(storageStats.totalBytes)
+                    Text(
+                        text = "Library: ${storageStats.libraryItemCount} items ($librarySizeText) · Free: $freeText of $totalText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
