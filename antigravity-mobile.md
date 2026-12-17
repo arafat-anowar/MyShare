@@ -185,6 +185,28 @@ Before each release, write its commit list and get the user's approval.
 9. test: add V3 editor state, undo/redo, transforms, ColorMatrix, markup, and save-as-copy tests
 10. docs: update CHANGELOG and release v3.0
 
+## 8d. V4 Build Plan (3.1 – 4.0) — AI Studio (Processed on PC)
+
+### 3.1 AI Service Client, Mock Endpoints & Job Queue
+1. feat: add shared AI tool DTOs, local/PC job queue state, and mock `/ai/jobs` server endpoints
+2. feat: add `AiStudioClient` and Room-persisted AI job tracker with retry and cancel support
+
+### 3.2 Mask Brush & Object Erase / Background Tools
+3. feat: add normalized binary/alpha mask PNG exporter for freehand brush selections
+4. feat: add Erase object, Remove Background, and Blur Background job submission
+5. ui: add interactive AI mask brush overlay and Erase / Background controls in Editor & Studio
+
+### 3.3 Enhance, Upscale, Restore, Colorize & Deblur
+6. feat: add AI Enhance, 2x/4x Upscale, Face/Photo Restore, Colorize, and Deblur operations
+7. ui: add AI Studio enhancement sheet and live job progress / PC connection guard
+
+### 3.4 Before/After Preview Compare & Save Copy
+8. ui: add interactive split before/after comparison slider and non-destructive Save Copy workflow
+
+### 3.9 Testing & 4.0 Release
+9. test: add V4 AI client, mask encoding, job queue state machine, and mock PC roundtrip tests
+10. docs: update CHANGELOG and release v4.0
+
 ## 10. Agent Rules
 1. One task at a time: build, test, commit, push.
 2. Ask before adding anything outside `features-mobile.md`.
