@@ -192,73 +192,23 @@ fun PrivateAlbumScreen(
         },
     ) { innerPadding ->
         if (!isUnlocked) {
-            Box(
+            BiometricLockContent(
+                badgeLabel = "PRIVATE VAULT",
+                title = "Private album",
+                subtitle = if (biometricAvailable) {
+                    "Hidden photos and videos stay out of Pictures, Albums, Search, and Favorites."
+                } else {
+                    "Set a fingerprint, face unlock, or device PIN in Android Settings to lock this vault."
+                },
+                primaryButtonLabel = "Unlock Private Album",
+                errorMessage = authError,
+                biometricAvailable = biometricAvailable,
+                onPrimaryUnlockClick = onRequestUnlock,
+                onFallbackUnlockClick = onFallbackUnlockWithoutDeviceLock,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(28.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        modifier = Modifier.size(80.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = "Private album locked",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Text(
-                        text = authError ?: if (biometricAvailable) {
-                            "Hidden photos and videos do not appear in Pictures, Albums, Search, or Favorites."
-                        } else {
-                            "Set a fingerprint, face unlock, or screen PIN in Android Settings to require authentication."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (authError != null) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    if (biometricAvailable) {
-                        Button(onClick = onRequestUnlock) {
-                            Icon(
-                                imageVector = Icons.Rounded.Fingerprint,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text("Unlock Private album")
-                        }
-                    } else {
-                        OutlinedButton(onClick = onFallbackUnlockWithoutDeviceLock) {
-                            Icon(
-                                imageVector = Icons.Rounded.LockOpen,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text("Open without lock")
-                        }
-                    }
-                }
-            }
+                    .padding(innerPadding),
+            )
             return@Scaffold
         }
 
