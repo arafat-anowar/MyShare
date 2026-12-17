@@ -2,6 +2,14 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [0.2] - 2026-12-17
+
+### Added
+- Shared design tokens (`PhotoSyncColorTokens`, `PhotoSyncSpacingTokens`, `PhotoSyncRadiusTokens`, `PhotoSyncTypographyTokens`) in `shared` mapped to Material 3 `PhotoSyncTheme` in `desktop`.
+- Persistent `ThemeMode` (`System`, `Dark`, `Light`) stored under `%LOCALAPPDATA%\PhotoSync\ui-preferences.properties` via `ThemePreferencesStore`.
+- Collapsible `DesktopSidebar` (`220dp` expanded, `64dp` collapsed below `900dp` width) with `Photos`, `Albums`, `Devices`, `History`, `Settings`, custom rounded vector icons, and bottom `Storage` bar.
+- `PhotosHomeScreen` with `HomeToolbar` (filename search, `120–280dp` thumbnail size slider + `Ctrl` + mouse wheel adjustment, phone connection status pill), `SyncThreadBar`, empty/unpaired/low-disk states, and `Albums`, `Devices`, `History`, and `Settings` screen shells.
+
 ## [0.1] - 2026-12-17
 
 ### Added
