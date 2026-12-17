@@ -1,10 +1,10 @@
 package com.photosync.desktop.server
 
 import com.photosync.desktop.DesktopAppConfig
-import com.photosync.desktop.data.DesktopDatabaseFactory
 import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.model.PairedDeviceStore
+import com.photosync.desktop.storage.UploadSessionManager
 import com.photosync.shared.protocol.ApiEndpoints
 import com.photosync.shared.protocol.FilesCheckRequest
 import com.photosync.shared.protocol.FilesCheckResponse
@@ -12,6 +12,7 @@ import com.photosync.shared.protocol.PairRequest
 import com.photosync.shared.protocol.PairResponse
 import com.photosync.shared.protocol.PingResponse
 import com.photosync.shared.protocol.ProtocolConstants
+import com.photosync.shared.protocol.UploadInitRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.ApplicationCall
@@ -55,6 +56,7 @@ class PhotoSyncServer(
     private val deviceStore: PairedDeviceStore = PairedDeviceStore(),
     private val pairingManager: PairingManager = PairingManager(),
     private val mediaRepository: MediaRepository? = null,
+    private val uploadSessionManager: UploadSessionManager = UploadSessionManager(mediaRepository = mediaRepository),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val extraRoutes: Routing.() -> Unit = {},
 ) : AutoCloseable {
@@ -158,6 +160,22 @@ class PhotoSyncServer(
                     }
                     val missing = mediaRepository?.findMissingHashes(req.hashes) ?: req.hashes
                     call.respond(FilesCheckResponse(missingHashes = missing))
+                }
+
+                post(ApiEndpoints.UPLOAD_INIT) {
+                    val device = requireAuthorizedDevice(call) ?: return@post
+                    val req = runCatching { call.receive<UploadInitRequest>() }.getOrNull()
+                    if (req == null) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid upload init request"))
+                        return@post
+                    }
+                    val response = runCatching {
+                        uploadSessionManager.initUpload(deviceId = device.deviceId, request = req)
+                    }.getOrElse { err ->
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to (err.message ?: "Invalid upload metadata")))
+                        return@post
+                    }
+                    call.respond(response)
                 }
                 extraRoutes()
             }

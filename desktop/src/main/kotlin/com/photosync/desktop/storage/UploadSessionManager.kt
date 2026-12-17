@@ -1,0 +1,205 @@
+package com.photosync.desktop.storage
+
+import com.photosync.desktop.data.MediaRepository
+import com.photosync.shared.protocol.ProtocolConstants
+import com.photosync.shared.protocol.UploadInitRequest
+import com.photosync.shared.protocol.UploadInitResponse
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+@Serializable
+data class PersistedUploadMeta(
+    val uploadId: String,
+    val deviceId: String,
+    val init: UploadInitRequest,
+    val createdAtMillis: Long,
+)
+
+data class ActiveUploadSession(
+    val uploadId: String,
+    val deviceId: String,
+    val init: UploadInitRequest,
+    val tempFile: Path,
+    val metaFile: Path,
+    val createdAtMillis: Long,
+    @Volatile var bytesReceived: Long = 0L,
+)
+
+data class LiveUploadProgress(
+    val activeCount: Int = 0,
+    val bytesReceived: Long = 0L,
+    val totalBytes: Long = 0L,
+) {
+    val visible: Boolean get() = activeCount > 0 && totalBytes > 0L
+    val fraction: Float
+        get() = if (totalBytes <= 0L) 0f else (bytesReceived.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+}
+
+object BackupFolderDefaults {
+    fun defaultBackupRoot(): Path =
+        Paths.get(System.getProperty("user.home"), "Pictures", "PhotoSync")
+}
+
+/**
+ * Manages temporary staged upload sessions and resumable checkpoints on disk.
+ */
+class UploadSessionManager(
+    private val backupRootProvider: () -> Path = { BackupFolderDefaults.defaultBackupRoot() },
+    private val mediaRepository: MediaRepository? = null,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+) {
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val sessions = ConcurrentHashMap<String, ActiveUploadSession>()
+    private val _liveProgress = MutableStateFlow(LiveUploadProgress())
+    val liveProgress: StateFlow<LiveUploadProgress> = _liveProgress.asStateFlow()
+
+    init {
+        restorePersistedSessions()
+    }
+
+    fun tempDir(): Path = backupRootProvider().resolve(TEMP_DIR_NAME)
+
+    suspend fun initUpload(deviceId: String, request: UploadInitRequest): UploadInitResponse {
+        val normalizedHash = FileHashing.normalizeHex(request.sha256)
+            ?: throw IllegalArgumentException("Invalid SHA-256 hash")
+        require(request.fileName.isNotBlank()) { "File name cannot be blank" }
+        require(request.fileSize >= 0L) { "File size cannot be negative" }
+
+        val existing = mediaRepository?.findExistingBySha256(normalizedHash)
+        if (existing != null) {
+            return UploadInitResponse(
+                uploadId = existing.id,
+                chunkSizeBytes = ProtocolConstants.CHUNK_SIZE_BYTES,
+                uploadedBytes = request.fileSize,
+                alreadyExists = true,
+            )
+        }
+
+        val normalizedRequest = request.copy(sha256 = normalizedHash)
+        val partial = sessions.values.firstOrNull {
+            it.init.sha256.equals(normalizedHash, ignoreCase = true)
+        }
+        if (partial != null && Files.isRegularFile(partial.tempFile)) {
+            val currentSize = Files.size(partial.tempFile)
+            if (currentSize <= normalizedRequest.fileSize) {
+                partial.bytesReceived = currentSize
+                publishProgress()
+                return UploadInitResponse(
+                    uploadId = partial.uploadId,
+                    chunkSizeBytes = ProtocolConstants.CHUNK_SIZE_BYTES,
+                    uploadedBytes = currentSize,
+                    alreadyExists = false,
+                )
+            }
+            // Corrupt oversize partial; discard and start clean
+            removeSession(partial.uploadId, deleteTempFile = true)
+        }
+
+        val stagingDir = tempDir()
+        Files.createDirectories(stagingDir)
+
+        val uploadId = UUID.randomUUID().toString()
+        val tempFile = stagingDir.resolve("$uploadId.part")
+        val metaFile = stagingDir.resolve("$uploadId.meta.json")
+        val now = clockMillis()
+
+        Files.createFile(tempFile)
+        val meta = PersistedUploadMeta(
+            uploadId = uploadId,
+            deviceId = deviceId,
+            init = normalizedRequest,
+            createdAtMillis = now,
+        )
+        Files.writeString(metaFile, json.encodeToString(meta))
+
+        val session = ActiveUploadSession(
+            uploadId = uploadId,
+            deviceId = deviceId,
+            init = normalizedRequest,
+            tempFile = tempFile,
+            metaFile = metaFile,
+            createdAtMillis = now,
+            bytesReceived = 0L,
+        )
+        sessions[uploadId] = session
+        publishProgress()
+
+        return UploadInitResponse(
+            uploadId = uploadId,
+            chunkSizeBytes = ProtocolConstants.CHUNK_SIZE_BYTES,
+            uploadedBytes = 0L,
+            alreadyExists = false,
+        )
+    }
+
+    fun getSession(uploadId: String): ActiveUploadSession? = sessions[uploadId]
+
+    fun removeSession(uploadId: String, deleteTempFile: Boolean): ActiveUploadSession? {
+        val removed = sessions.remove(uploadId)
+        if (removed != null) {
+            runCatching { Files.deleteIfExists(removed.metaFile) }
+            if (deleteTempFile) {
+                runCatching { Files.deleteIfExists(removed.tempFile) }
+            }
+            publishProgress()
+        }
+        return removed
+    }
+
+    fun updateSessionProgress(session: ActiveUploadSession, bytesReceived: Long) {
+        session.bytesReceived = bytesReceived
+        publishProgress()
+    }
+
+    private fun publishProgress() {
+        val active = sessions.values.toList()
+        _liveProgress.value = LiveUploadProgress(
+            activeCount = active.size,
+            bytesReceived = active.sumOf { it.bytesReceived },
+            totalBytes = active.sumOf { it.init.fileSize },
+        )
+    }
+
+    private fun restorePersistedSessions() {
+        val stagingDir = tempDir()
+        if (!Files.isDirectory(stagingDir)) return
+        runCatching {
+            Files.list(stagingDir).use { stream ->
+                stream.filter { it.fileName.toString().endsWith(".meta.json") }
+                    .forEach { metaFile ->
+                        runCatching {
+                            val meta = json.decodeFromString<PersistedUploadMeta>(Files.readString(metaFile))
+                            val partFile = stagingDir.resolve("${meta.uploadId}.part")
+                            if (Files.isRegularFile(partFile)) {
+                                val size = Files.size(partFile)
+                                sessions[meta.uploadId] = ActiveUploadSession(
+                                    uploadId = meta.uploadId,
+                                    deviceId = meta.deviceId,
+                                    init = meta.init,
+                                    tempFile = partFile,
+                                    metaFile = metaFile,
+                                    createdAtMillis = meta.createdAtMillis,
+                                    bytesReceived = size,
+                                )
+                            } else {
+                                Files.deleteIfExists(metaFile)
+                            }
+                        }
+                    }
+            }
+        }
+        publishProgress()
+    }
+
+    companion object {
+        const val TEMP_DIR_NAME = ".photosync_tmp"
+    }
+}

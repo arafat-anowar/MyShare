@@ -33,6 +33,7 @@ import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
 import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
+import com.photosync.desktop.storage.UploadSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,6 +77,7 @@ fun PhotoSyncDesktopShell() {
     val preferencesStore = remember { ThemePreferencesStore() }
     val deviceStore = remember { PairedDeviceStore() }
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
+    val uploadSessionManager = remember { UploadSessionManager(mediaRepository = mediaRepository) }
     val pairingManager = remember { PairingManager() }
     val mdnsAdvertiser = remember { MdnsAdvertiser() }
     val server = remember {
@@ -83,6 +85,7 @@ fun PhotoSyncDesktopShell() {
             deviceStore = deviceStore,
             pairingManager = pairingManager,
             mediaRepository = mediaRepository,
+            uploadSessionManager = uploadSessionManager,
         )
     }
 
@@ -94,14 +97,20 @@ fun PhotoSyncDesktopShell() {
     val serverStatus by server.status.collectAsState()
     val pairedDevices by deviceStore.devices.collectAsState()
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
+    val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
     val nowMillis = System.currentTimeMillis()
     val connectionStatus = when {
+        liveProgress.visible -> PhoneConnectionStatus.SYNCING
         pairedDevices.isEmpty() -> PhoneConnectionStatus.NO_PHONE
         pairedDevices.any { (it.lastSeenMillis ?: 0L) >= nowMillis - 120_000L } -> PhoneConnectionStatus.ONLINE
         else -> PhoneConnectionStatus.OFFLINE
     }
-    val effectivePhotosState = photosState.copy(connectionStatus = connectionStatus)
+    val effectivePhotosState = photosState.copy(
+        connectionStatus = connectionStatus,
+        syncVisible = liveProgress.visible,
+        syncProgress = liveProgress.fraction,
+    )
 
     val regenerateQr: () -> Unit = {
         if (server.actualPort > 0) {
