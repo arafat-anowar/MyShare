@@ -155,7 +155,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
-                    onChargingOnlyChange = preferencesStore::setChargingOnly,
+                    onChargingOnlyChange = { enabled ->
+                        preferencesStore.setChargingOnly(enabled)
+                        if (credentials != null && !preferencesStore.preferences.value.isPaused) {
+                            SyncScheduler.enqueueSync(
+                                this@MainActivity,
+                                prefs = preferencesStore.preferences.value,
+                                replaceExisting = true,
+                            )
+                        }
+                    },
                     onBackupVideosChange = preferencesStore::setBackupVideos,
                     onThemeModeChange = preferencesStore::setThemeMode,
                     onUnpairClick = {

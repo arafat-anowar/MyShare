@@ -24,9 +24,10 @@ class SyncSchedulerTest {
 
         val anyNetRequest = SyncScheduler.buildSyncRequest(
             fullScan = false,
-            prefs = SyncPreferences(wifiOnly = false),
+            prefs = SyncPreferences(wifiOnly = false, chargingOnly = true),
         )
         assertEquals(NetworkType.CONNECTED, anyNetRequest.workSpec.constraints.requiredNetworkType)
+        assertTrue(anyNetRequest.workSpec.constraints.requiresCharging())
     }
 
     @Test

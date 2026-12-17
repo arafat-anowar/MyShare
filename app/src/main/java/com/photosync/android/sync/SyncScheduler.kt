@@ -32,6 +32,7 @@ object SyncScheduler {
             .setRequiredNetworkType(
                 if (prefs.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
             )
+            .setRequiresCharging(prefs.chargingOnly)
             .build()
 
     fun buildSyncRequest(
