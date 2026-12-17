@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [1.2] - 2026-12-17
+- Fixed `MOB-003` (scan local media library even before PC pairing) and `MOB-004` (`coil-video` decoder for video thumbnails), plus streamlined the Pictures header bar with status box and no `Today` progress line (`versionCode` 43, `versionName` "1.2").
+- Added Room v2 `isFavorite` tracking, thumbnail favorite badges, and heart toggle inside `MediaViewerScreen`.
+- Added Room v3 custom virtual albums (`CustomAlbumEntity`, `CustomAlbumMediaCrossRef`, `CustomAlbumDao`, `CustomAlbumRepository`) with create, rename, add/remove items, and delete support.
+- Wired **Favorites** and custom **My albums** sections into `AlbumsScreen`, `CollectionsScreen`, `GalleryMenuOverlay`, `CustomAlbumDetailScreen`, and multi-select **Album** picker in `HomeScreen`.
+
 ## [1.1] - 2026-12-17
 - Added full-library `MediaSearchEngine` supporting multi-token text search (filename, album, path, date keywords, photo/video type) plus date range, media type, album, and sync status filters (`versionCode` 42, `versionName` "1.1").
 - Added dedicated One UI-style `SearchScreen` with filter chips, top album suggestion pills, live results grid, and direct viewer integration; wired Search buttons from Pictures, Albums, and Collections.
