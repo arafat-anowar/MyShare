@@ -43,6 +43,7 @@ import com.photosync.desktop.storage.DesktopSettingsStore
 import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadOutcomeEvent
 import com.photosync.desktop.storage.UploadSessionManager
+import com.photosync.desktop.storage.WindowsAutoStartManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -141,6 +142,7 @@ fun PhotoSyncDesktopShell(
     onExitApp: () -> Unit = {},
 ) {
     val preferencesStore = remember { ThemePreferencesStore() }
+    val autoStartManager = remember { WindowsAutoStartManager() }
     val deviceStore = remember { PairedDeviceStore() }
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
     val thumbnailGenerator = remember { ThumbnailGenerator() }
@@ -168,6 +170,7 @@ fun PhotoSyncDesktopShell(
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
     var selectionState by remember { mutableStateOf(SelectionState()) }
+    var autoStartMessage by remember { mutableStateOf<String?>(null) }
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
@@ -356,6 +359,7 @@ fun PhotoSyncDesktopShell(
                                 },
                                 desktopSettings = desktopSettings,
                                 syncPaused = syncPaused,
+                                autoStartMessage = autoStartMessage,
                                 onToggleSyncPaused = { paused -> server.setSyncPaused(paused) },
                                 onPickBackupFolder = {
                                     CoroutineScope(Dispatchers.IO).launch {
@@ -370,6 +374,15 @@ fun PhotoSyncDesktopShell(
                                     DesktopMediaLauncher.showInExplorer(desktopSettings.backupFolder.toString())
                                 },
                                 onMinimizeToTrayChange = { enabled -> settingsStore.updateMinimizeToTray(enabled) },
+                                onAutoStartChange = { enabled ->
+                                    val result = autoStartManager.setEnabled(enabled)
+                                    result.onSuccess {
+                                        settingsStore.updateAutoStart(it)
+                                        autoStartMessage = if (it) "Auto-start enabled." else "Auto-start disabled."
+                                    }.onFailure { err ->
+                                        autoStartMessage = err.message
+                                    }
+                                },
                             )
                         }
                     }

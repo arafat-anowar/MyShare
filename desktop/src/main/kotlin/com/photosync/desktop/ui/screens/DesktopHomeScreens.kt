@@ -276,10 +276,12 @@ fun SettingsScreenShell(
     onThemeModeChange: (ThemeMode) -> Unit,
     desktopSettings: DesktopSettings = DesktopSettings(),
     syncPaused: Boolean = false,
+    autoStartMessage: String? = null,
     onToggleSyncPaused: (Boolean) -> Unit = {},
     onPickBackupFolder: () -> Unit = {},
     onOpenBackupFolder: () -> Unit = {},
     onMinimizeToTrayChange: (Boolean) -> Unit = {},
+    onAutoStartChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -391,6 +393,31 @@ fun SettingsScreenShell(
                     Switch(
                         checked = desktopSettings.minimizeToTrayOnClose,
                         onCheckedChange = onMinimizeToTrayChange,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Start automatically with Windows", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Launches PhotoSync minimized in the tray when you sign in.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!autoStartMessage.isNullOrBlank()) {
+                            Text(
+                                text = autoStartMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = desktopSettings.autoStartEnabled,
+                        onCheckedChange = onAutoStartChange,
                     )
                 }
                 Row(
