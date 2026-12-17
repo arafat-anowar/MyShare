@@ -131,6 +131,38 @@ After 0.9, fix bugs as 0.10, 0.11 and so on, then release 1.0.
 
 Before each release, write its commit list and get the user's approval.
 
+## 8b. V2 Build Plan (1.1 – 2.0)
+
+### 1.1 Search
+1. feat: add full-library search filters (type, date range, album, sync status)
+2. ui: add dedicated search screen with suggestions and filter chips
+
+### 1.2 Organization (Favorites & Custom Albums)
+3. feat: add favorite media tracking in Room and viewer heart action
+4. feat: add custom user albums in Room (create, rename, add/remove items)
+5. ui: wire Favorites and custom albums into Albums, Collections, and Menu
+
+### 1.3 Safe Trash
+6. feat: add soft-delete trash store with 30-day retention (never deletes PC copy)
+7. ui: add Trash screen with restore and permanent local delete
+
+### 1.4 Sharing, Restore & Free Up Space
+8. feat: add multi-select share and native Android share intent improvements
+9. feat: add download and restore from PC to MediaStore (with mock server endpoints)
+10. feat: add safe free-up-space workflow for verified SYNCED items only
+
+### 1.5 Privacy (App Lock & Hidden Folder)
+11. feat: add BiometricPrompt app lock and lock-on-background option
+12. feat: add biometric-gated Private album (hidden folder) and wire Menu tile
+
+### 1.6 Timeline & Map
+13. feat: extract and index photo GPS coordinates in Room
+14. ui: add month/year timeline fast-scrubber and photo locations view
+
+### 1.9 Testing & 2.0 Release
+15. test: add V2 search, favorites, trash, restore, and free-space integration tests
+16. docs: update CHANGELOG and release v2.0
+
 ## 10. Agent Rules
 1. One task at a time: build, test, commit, push.
 2. Ask before adding anything outside `features-mobile.md`.
