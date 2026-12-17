@@ -93,6 +93,7 @@ fun MediaViewerScreen(
     )
     var showControls by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showInfoSheet by remember { mutableStateOf(false) }
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
     val reducedMotion = rememberReducedMotion()
 
@@ -140,9 +141,16 @@ fun MediaViewerScreen(
             showMoreMenu = showMoreMenu,
             onToggleMoreMenu = { showMoreMenu = it },
             onBackClick = onBackClick,
-            onInfoClick = {},
+            onInfoClick = { showInfoSheet = true },
             onSyncNowClick = { onSyncNowClick(currentItem) },
         )
+
+        if (showInfoSheet) {
+            PhotoInfoBottomSheet(
+                item = currentItem,
+                onDismiss = { showInfoSheet = false },
+            )
+        }
     }
 }
 
