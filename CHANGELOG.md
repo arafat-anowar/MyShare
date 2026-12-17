@@ -2,6 +2,15 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [5.0] - 2026-12-17
+- Marked PhotoSync Android **V5.0 (Generative AI Studio — Processed on PC)** ready for release (`versionCode` 59, `versionName` "5.0"), completing milestones **4.1 – 4.9**:
+  - Added PC GPU capability verification (`GET /ai/capabilities`, `AiCapabilitiesResponse`, GPU/VRAM status badges in `AiStudioScreen` and `StudioScreen`) with clean V5 lock guards when PC GPU is absent.
+  - Added Generative **Add** (`GENERATIVE_ADD`) and **Replace** (`GENERATIVE_REPLACE`) operations combining freehand binary PNG masks with text prompts and quick prompt suggestions.
+  - Added **Expand Canvas** (`EXPAND_CANVAS`) with direction/ratio modes (`AiExpandDirection`: `All sides`, `Wide 16:9`, `Tall 9:16`, `Left`, `Right`, `Top`, `Bottom`) and visual expansion boundary overlay.
+  - Added **Sky Replacement** (`SKY_REPLACE`), **Style Transfer** (`STYLE_TRANSFER` presets), and natural-language **Prompt Editing** (`PROMPT_EDIT`) with strength control, Before/After compare slider, and non-destructive **Save Copy**.
+  - Upgraded Room schema to v8 (`MIGRATION_7_8`) persisting `prompt`, `expandDirection`, and `stylePreset` across queue restarts/retries.
+- Verified across `45` test suites (`106` tests, 0 failures, `V5GenerativeAiTest`), Android Lint, benchmark APK, and R8-minified release APK builds.
+
 ## [4.0] - 2026-12-17
 - Marked PhotoSync Android **V4.0 (AI Studio — Processed on PC)** ready for release (`versionCode` 57, `versionName` "4.0"), completing milestones **3.1 – 3.9**:
   - Added shared V4 AI protocol DTOs (`AiOperationType`, `AiRemoteJobStatus`, `AiCreateJobRequest`, `AiJobStatusResponse`), `/ai/jobs` REST endpoints (`ApiEndpoints`), and matching mock PC AI endpoints in `MockPhotoSyncServer`.
