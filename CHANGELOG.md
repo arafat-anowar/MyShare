@@ -2,6 +2,16 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [0.4] - 2026-12-17
+
+### Added
+- Streaming SHA-256 file hashing and verification (`FileHashing`) built on `:shared`'s `Sha256Hasher`.
+- Room + BundledSQLite desktop media database (`PhotoSyncDesktopDatabase`, `MediaDao`, `SyncSessionDao`, `MediaRepository`) stored in `%LOCALAPPDATA%\PhotoSync\photosync.db`.
+- Authenticated `POST /files/check` endpoint verifying missing SHA-256 hashes against the DB and disk.
+- Persistent staged upload sessions (`UploadSessionManager`) under `.photosync_tmp/`, `POST /upload/init` (duplicate skipping + interrupted resume offset), and `PUT /upload/{id}/chunk` (4 MB chunks, `X-Chunk-Offset` validation, idempotent retries, `409` on out-of-order gaps).
+- `POST /upload/{id}/complete` verifying SHA-256 before moving files out of staging, plus `GET /media` listing backed-up items.
+- Path traversal sanitization (`BackupPathOrganizer`), `YYYY/MM` folder organization (`YearMonthDestinationMover`), raw EXIF preservation + JPEG `DateTimeOriginal` extraction + file timestamp restoration (`MediaMetadataPreserver`), and conflict-free numeric suffix renaming (`name (1).ext`).
+
 ## [0.3] - 2026-12-17
 
 ### Added
