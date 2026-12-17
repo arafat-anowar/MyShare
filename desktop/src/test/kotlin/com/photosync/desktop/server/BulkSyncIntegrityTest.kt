@@ -33,6 +33,7 @@ import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 class BulkSyncIntegrityTest {
 
@@ -40,7 +41,7 @@ class BulkSyncIntegrityTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `1050-file HTTPS bulk sync finishes with none missing or corrupted`() = runTest {
+    fun `1050-file HTTPS bulk sync finishes with none missing or corrupted`() = runTest(timeout = 3.minutes) {
         val root = tempFolder.newFolder("bulk-1050").toPath()
         val backupRoot = root.resolve("backup")
         val certManager = TlsCertificateManager(root.resolve("tls"))

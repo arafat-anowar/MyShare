@@ -29,6 +29,18 @@
 ## 4. Fixed Bugs
 Newest first. Copy this template for each fix.
 
+### PC-001: BulkSyncIntegrityTest default 60s runTest timeout under load
+- Found in version: 1.2 (v1.2 dev)
+- Fixed in version: 1.2
+- Date fixed: 2026-12-17
+- Severity: Medium
+- Steps to reproduce: Run `:desktop:test` when `saveMedia` performs an extra Room query per file across 1,050 sequential HTTPS uploads.
+- Root cause: `runTest` defaulted to a 60-second wall-clock timeout while 1,050 sequential HTTP + SQLite roundtrips exceeded 60s under CPU/IO contention (`UncompletedCoroutinesError`).
+- What was fixed: Configured `runTest(timeout = 3.minutes)` on `BulkSyncIntegrityTest`.
+- Files changed: `desktop/src/test/kotlin/com/photosync/desktop/server/BulkSyncIntegrityTest.kt`, `fix-pc.md`
+- Commit: fix: PC-001 extend BulkSyncIntegrityTest coroutine timeout
+- Verified on: `:desktop:test --tests *BulkSyncIntegrityTest*` (Windows, JDK 27)
+
 ```
 ### PC-000: Title
 - Found in version:
