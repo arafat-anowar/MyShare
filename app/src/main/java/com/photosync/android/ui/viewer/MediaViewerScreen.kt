@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -108,6 +109,7 @@ fun MediaViewerScreen(
     onMoveToTrashClick: (SyncMediaEntity) -> Unit = {},
     isPrivateView: Boolean = false,
     onTogglePrivateClick: ((SyncMediaEntity) -> Unit)? = null,
+    onEditClick: ((SyncMediaEntity) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) {
@@ -214,6 +216,11 @@ fun MediaViewerScreen(
             } else {
                 null
             },
+            onEditClick = if (onEditClick != null && !currentItem.isVideo) {
+                { onEditClick(currentItem) }
+            } else {
+                null
+            },
         )
 
         if (showInfoSheet) {
@@ -265,6 +272,7 @@ private fun ViewerChromeOverlay(
     onMoveToTrashClick: () -> Unit,
     isPrivateView: Boolean = false,
     onTogglePrivateClick: (() -> Unit)? = null,
+    onEditClick: (() -> Unit)? = null,
 ) {
     val currentItem = items[currentIndex]
     val content: @Composable () -> Unit = {
@@ -281,6 +289,7 @@ private fun ViewerChromeOverlay(
                 filmstripState = filmstripState,
                 isPrivateView = isPrivateView,
                 onTogglePrivateClick = onTogglePrivateClick,
+                onEditClick = onEditClick,
                 onSelectThumbnail = onSelectThumbnail,
                 onInfoClick = onInfoClick,
                 onShareClick = onShareClick,
@@ -381,6 +390,7 @@ private fun ViewerBottomDock(
     filmstripState: LazyListState,
     isPrivateView: Boolean = false,
     onTogglePrivateClick: (() -> Unit)? = null,
+    onEditClick: (() -> Unit)? = null,
     onSelectThumbnail: (Int) -> Unit,
     onInfoClick: () -> Unit,
     onShareClick: () -> Unit,
@@ -485,6 +495,16 @@ private fun ViewerBottomDock(
                         tint = if (isFavorite) Color(0xFFE53935) else MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp),
                     )
+                }
+                if (onEditClick != null && !items[currentIndex].isVideo) {
+                    IconButton(onClick = onEditClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Edit photo",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
                 if (onTogglePrivateClick != null) {
                     IconButton(onClick = onTogglePrivateClick) {

@@ -15,16 +15,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Collections
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Screenshot
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -232,6 +233,8 @@ fun ShotTypesScreen(
 fun StudioScreen(
     photoCount: Int,
     videoCount: Int,
+    recentPhotos: List<SyncMediaEntity> = emptyList(),
+    onEditPhotoClick: (SyncMediaEntity) -> Unit = {},
     onBrowseVideosClick: () -> Unit,
     onBrowseRecentClick: () -> Unit,
     onBackClick: () -> Unit,
@@ -260,49 +263,76 @@ fun StudioScreen(
             )
         },
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(28.dp),
-            contentAlignment = Alignment.Center,
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier.size(72.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    modifier = Modifier.size(76.dp),
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+            }
+            Text(
+                text = "PhotoSync Studio",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(
+                text = "$photoCount photos and $videoCount videos in your library.\nCrop, rotate, adjust colors, add filters or markup, and save a safe copy without touching originals.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            if (recentPhotos.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Quick edit a recent photo",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.VideoLibrary,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp),
+                    items(
+                        items = recentPhotos,
+                        key = { it.mediaStoreId },
+                    ) { photo ->
+                        AsyncImage(
+                            model = photo.contentUri,
+                            contentDescription = photo.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(92.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onEditPhotoClick(photo) },
                         )
                     }
                 }
-                Text(
-                    text = "PhotoSync Studio",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    text = "$photoCount photos and $videoCount videos in your library.\nCrop, rotate, filters, and movie editor projects arrive in V3.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onBrowseVideosClick) {
-                        Text("Videos ($videoCount)")
-                    }
-                    OutlinedButton(onClick = onBrowseRecentClick) {
-                        Text("Recent media")
-                    }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onBrowseVideosClick) {
+                    Text("Videos ($videoCount)")
+                }
+                OutlinedButton(onClick = onBrowseRecentClick) {
+                    Text("Recent media")
                 }
             }
         }

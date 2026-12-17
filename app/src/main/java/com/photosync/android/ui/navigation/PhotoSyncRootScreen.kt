@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -32,9 +33,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.photosync.android.PhotoSyncApp
 import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncSummaryCounts
+import com.photosync.android.editor.PhotoEditState
 import com.photosync.android.media.GpsCoordinateExtractor
 import com.photosync.android.search.MediaSearchEngine
 import com.photosync.android.search.MediaSearchQuery
@@ -49,6 +52,7 @@ import com.photosync.android.ui.collections.ShotTypesScreen
 import com.photosync.android.ui.collections.StudioScreen
 import com.photosync.android.ui.components.FloatingGalleryBottomBar
 import com.photosync.android.ui.components.GalleryMenuOverlay
+import com.photosync.android.ui.editor.EditorScreen
 import com.photosync.android.ui.home.HomeScreen
 import com.photosync.android.ui.home.HomeUiState
 import com.photosync.android.ui.locations.LocationsScreen
@@ -80,6 +84,7 @@ private const val ROUTE_FREE_SPACE = "free_space"
 private const val ROUTE_LOCATIONS = "locations"
 private const val ROUTE_SHOT_TYPES = "shot_types"
 private const val ROUTE_STUDIO = "studio"
+private const val ROUTE_EDITOR = "editor/{mediaId}"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
@@ -144,6 +149,7 @@ fun PhotoSyncRootScreen(
     onAppLockChange: (Boolean) -> Unit = {},
     onLockOnBackgroundChange: (Boolean) -> Unit = {},
     privacyError: String? = null,
+    onSaveEditedCopy: suspend (SyncMediaEntity, PhotoEditState) -> Result<Unit> = { _, _ -> Result.success(Unit) },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -545,6 +551,11 @@ fun PhotoSyncRootScreen(
                             onMoveToPrivate(setOf(item.mediaStoreId))
                         }
                     },
+                    onEditClick = { item ->
+                        navController.navigate("editor/${item.mediaStoreId}") {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable(ROUTE_LOCATIONS) {
@@ -643,10 +654,19 @@ fun PhotoSyncRootScreen(
                 val videoCount = remember(homeState.mediaItems) {
                     homeState.mediaItems.count { it.isVideo }
                 }
+                val recentPhotos = remember(homeState.mediaItems) {
+                    homeState.mediaItems.filter { !it.isVideo }.take(12)
+                }
                 val photoCount = (homeState.mediaItems.size - videoCount).coerceAtLeast(0)
                 StudioScreen(
                     photoCount = photoCount,
                     videoCount = videoCount,
+                    recentPhotos = recentPhotos,
+                    onEditPhotoClick = { item ->
+                        navController.navigate("editor/${item.mediaStoreId}") {
+                            launchSingleTop = true
+                        }
+                    },
                     onBrowseVideosClick = {
                         navController.navigate("filter/videos") { launchSingleTop = true }
                     },
@@ -655,6 +675,31 @@ fun PhotoSyncRootScreen(
                     },
                     onBackClick = { navController.popBackStack() },
                 )
+            }
+            composable(
+                route = ROUTE_EDITOR,
+                arguments = listOf(
+                    navArgument("mediaId") { type = NavType.LongType },
+                ),
+            ) { entry ->
+                val mediaId = entry.arguments?.getLong("mediaId") ?: -1L
+                val targetItem = remember(mediaId, homeState.mediaItems, hiddenItems) {
+                    (homeState.mediaItems + hiddenItems).firstOrNull { it.mediaStoreId == mediaId }
+                }
+                val exporter = (LocalContext.current.applicationContext as? PhotoSyncApp)?.editorImageExporter
+                if (targetItem != null && exporter != null) {
+                    EditorScreen(
+                        item = targetItem,
+                        exporter = exporter,
+                        onSaveCopy = onSaveEditedCopy,
+                        onBackClick = { navController.popBackStack() },
+                        onSavedSuccess = { navController.popBackStack() },
+                    )
+                } else {
+                    LaunchedEffect(Unit) {
+                        navController.popBackStack()
+                    }
+                }
             }
             composable(ROUTE_SETTINGS) {
                 SettingsScreen(
