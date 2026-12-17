@@ -8,8 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -65,7 +69,12 @@ fun PhotoSyncDesktopShell() {
     val preferencesStore = remember { ThemePreferencesStore() }
     val deviceStore = remember { PairedDeviceStore() }
     val pairingManager = remember { PairingManager() }
-    val server = remember { PhotoSyncServer() }
+    val server = remember {
+        PhotoSyncServer(
+            deviceStore = deviceStore,
+            pairingManager = pairingManager,
+        )
+    }
 
     var themeMode by remember { mutableStateOf(preferencesStore.loadThemeMode()) }
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
@@ -74,6 +83,7 @@ fun PhotoSyncDesktopShell() {
 
     val serverStatus by server.status.collectAsState()
     val pairedDevices by deviceStore.devices.collectAsState()
+    val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
 
     val regenerateQr: () -> Unit = {
@@ -156,6 +166,42 @@ fun PhotoSyncDesktopShell() {
                         }
                     }
                 }
+            }
+
+            pendingApproval?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = {
+                        pairingManager.resolvePendingApproval(pending.requestId, allowed = false)
+                        regenerateQr()
+                    },
+                    title = { Text("Allow this phone?") },
+                    text = {
+                        Text(
+                            "${pending.deviceName} wants to pair and back up photos to this PC.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                pairingManager.resolvePendingApproval(pending.requestId, allowed = true)
+                                regenerateQr()
+                            },
+                        ) {
+                            Text("Allow")
+                        }
+                    },
+                    dismissButton = {
+                        OutlinedButton(
+                            onClick = {
+                                pairingManager.resolvePendingApproval(pending.requestId, allowed = false)
+                                regenerateQr()
+                            },
+                        ) {
+                            Text("Deny")
+                        }
+                    },
+                )
             }
         }
     }

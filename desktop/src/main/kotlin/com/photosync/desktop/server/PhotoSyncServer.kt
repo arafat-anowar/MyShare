@@ -1,9 +1,14 @@
 package com.photosync.desktop.server
 
 import com.photosync.desktop.DesktopAppConfig
+import com.photosync.desktop.model.PairedDevice
+import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.shared.protocol.ApiEndpoints
+import com.photosync.shared.protocol.PairRequest
+import com.photosync.shared.protocol.PairResponse
 import com.photosync.shared.protocol.PingResponse
 import com.photosync.shared.protocol.ProtocolConstants
+import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
@@ -13,9 +18,11 @@ import io.ktor.server.engine.sslConnector
 import io.ktor.server.netty.Netty
 import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +46,9 @@ class PhotoSyncServer(
     private val requestedPort: Int = DEFAULT_PORT,
     val serverName: String = resolveHostName(),
     private val tlsCertificateManager: TlsCertificateManager = TlsCertificateManager(),
+    private val deviceStore: PairedDeviceStore = PairedDeviceStore(),
+    private val pairingManager: PairingManager = PairingManager(),
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val extraRoutes: Routing.() -> Unit = {},
 ) : AutoCloseable {
 
@@ -80,6 +90,46 @@ class PhotoSyncServer(
                 json(Json { ignoreUnknownKeys = true })
             }
             routing {
+                post(ApiEndpoints.PAIR) {
+                    val req = runCatching { call.receive<PairRequest>() }.getOrNull()
+                    if (req == null || req.deviceId.isBlank() || req.deviceName.isBlank()) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid pairing request"))
+                        return@post
+                    }
+                    if (!pairingManager.consumeToken(req.pairingToken)) {
+                        call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Invalid or expired pairing token"))
+                        return@post
+                    }
+                    val allowed = pairingManager.awaitUserApproval(
+                        deviceId = req.deviceId.trim(),
+                        deviceName = req.deviceName.trim(),
+                    )
+                    if (!allowed) {
+                        call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Pairing declined on PC"))
+                        return@post
+                    }
+
+                    val now = clockMillis()
+                    val deviceKey = pairingManager.generateDeviceKey()
+                    deviceStore.upsert(
+                        PairedDevice(
+                            deviceId = req.deviceId.trim(),
+                            deviceName = req.deviceName.trim(),
+                            deviceKey = deviceKey,
+                            pairedAtMillis = now,
+                            lastSeenMillis = now,
+                        ),
+                    )
+                    call.respond(
+                        PairResponse(
+                            deviceKey = deviceKey,
+                            serverName = serverName,
+                            serverVersion = DesktopAppConfig.APP_VERSION,
+                            protocolVersion = ProtocolConstants.PROTOCOL_VERSION,
+                        ),
+                    )
+                }
+
                 get(ApiEndpoints.PING) {
                     call.respond(
                         PingResponse(
