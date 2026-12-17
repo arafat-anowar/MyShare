@@ -332,8 +332,20 @@ fun SettingsScreenShell(
                     Text(
                         text = "Library: ${storageStats.libraryItemCount} items ($librarySizeText) · Free: $freeText of $totalText",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (storageStats.lowSpaceWarning) {
+                            LocalSyncStatusColors.current.pending
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
+                    if (storageStats.lowSpaceWarning) {
+                        Text(
+                            text = "Backup drive is almost full. Choose another drive or free up space.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = LocalSyncStatusColors.current.failed,
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
                     Button(onClick = onPickBackupFolder) {

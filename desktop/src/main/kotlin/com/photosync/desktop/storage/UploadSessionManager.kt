@@ -57,6 +57,8 @@ sealed class UploadOutcomeEvent {
     data class Failed(val fileName: String, val reason: String) : UploadOutcomeEvent()
 }
 
+class InsufficientDiskSpaceException(message: String) : IllegalStateException(message)
+
 sealed class ChunkWriteResult {
     data class Success(val bytesReceived: Long) : ChunkWriteResult()
     data object NotFound : ChunkWriteResult()
@@ -112,6 +114,8 @@ class UploadSessionManager(
     private val mediaRepository: MediaRepository? = null,
     private val destinationMover: UploadDestinationMover = YearMonthDestinationMover(),
     private val thumbnailGenerator: ThumbnailGenerator = ThumbnailGenerator(),
+    private val usableSpaceProvider: (Path) -> Long = { StorageUsageMonitor.usableBytesAt(it) },
+    private val uploadReserveBytes: Long = StorageUsageMonitor.DEFAULT_UPLOAD_RESERVE_BYTES,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
@@ -164,6 +168,12 @@ class UploadSessionManager(
         }
 
         val stagingDir = tempDir()
+        val backupRoot = backupRootProvider()
+        val usableBytes = usableSpaceProvider(backupRoot)
+        if (!StorageUsageMonitor.hasSpaceForUpload(usableBytes, normalizedRequest.fileSize, uploadReserveBytes)) {
+            _events.tryEmit(UploadOutcomeEvent.Failed(normalizedRequest.fileName, "Backup drive is full"))
+            throw InsufficientDiskSpaceException("Backup drive is almost full. Free up space or change folder.")
+        }
         Files.createDirectories(stagingDir)
 
         val uploadId = UUID.randomUUID().toString()

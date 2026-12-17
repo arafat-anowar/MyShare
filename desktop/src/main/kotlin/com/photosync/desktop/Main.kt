@@ -197,6 +197,7 @@ fun PhotoSyncDesktopShell(
         connectionStatus = connectionStatus,
         syncVisible = !syncPaused && liveProgress.visible,
         syncProgress = liveProgress.fraction,
+        diskAlmostFull = storageStats.lowSpaceWarning,
         photoCount = libraryItems.size,
     )
 

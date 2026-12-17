@@ -5,6 +5,7 @@ import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.storage.ChunkWriteResult
+import com.photosync.desktop.storage.InsufficientDiskSpaceException
 import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadCompleteResult
 import com.photosync.desktop.storage.UploadSessionManager
@@ -195,7 +196,12 @@ class PhotoSyncServer(
                     val response = runCatching {
                         uploadSessionManager.initUpload(deviceId = device.deviceId, request = req)
                     }.getOrElse { err ->
-                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to (err.message ?: "Invalid upload metadata")))
+                        val status = if (err is InsufficientDiskSpaceException) {
+                            HttpStatusCode.InsufficientStorage
+                        } else {
+                            HttpStatusCode.BadRequest
+                        }
+                        call.respond(status, mapOf("error" to (err.message ?: "Invalid upload metadata")))
                         return@post
                     }
                     call.respond(response)
