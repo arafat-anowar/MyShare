@@ -179,8 +179,6 @@ fun PhotoSyncRootScreen(
                         }
                     },
                     onSyncSelectedClick = { _ -> onSyncNowClick() },
-                    onSyncNowClick = onSyncNowClick,
-                    onOpenSettingsDestination = openSettingsScreen,
                     onOpenSearchClick = openSearchScreen,
                 )
             }

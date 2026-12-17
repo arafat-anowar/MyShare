@@ -22,14 +22,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.CloudQueue
-import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
@@ -39,8 +34,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.ui.components.PcConnectionStatus
-import com.photosync.android.ui.components.SyncThreadBar
+import com.photosync.android.ui.components.PcStatusChip
 import com.photosync.android.ui.theme.LocalSyncStatusColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import java.time.LocalDate
@@ -87,8 +80,6 @@ fun HomeScreen(
     onOpenSettingsClick: () -> Unit,
     onPhotoClick: (SyncMediaEntity) -> Unit = {},
     onSyncSelectedClick: (Set<Long>) -> Unit = {},
-    onSyncNowClick: () -> Unit = {},
-    onOpenSettingsDestination: () -> Unit = {},
     onOpenSearchClick: (() -> Unit)? = null,
     openSearchSignal: Int = 0,
     modifier: Modifier = Modifier,
@@ -98,7 +89,6 @@ fun HomeScreen(
     var isSelectionRequested by rememberSaveable { mutableStateOf(false) }
     var isSearchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var showOverflowMenu by remember { mutableStateOf(false) }
     val isSelectionMode = selectedIds.isNotEmpty() || isSelectionRequested
 
     LaunchedEffect(openSearchSignal) {
@@ -152,8 +142,6 @@ fun HomeScreen(
             )
             else -> PicturesTopBar(
                 pcStatus = state.pcStatus,
-                showOverflowMenu = showOverflowMenu,
-                onToggleOverflow = { showOverflowMenu = it },
                 onCloudClick = onStatusClick,
                 onSearchClick = {
                     if (onOpenSearchClick != null) {
@@ -162,17 +150,8 @@ fun HomeScreen(
                         isSearchVisible = true
                     }
                 },
-                onSelectItemsClick = { isSelectionRequested = true },
-                onSyncNowClick = onSyncNowClick,
-                onPairPcClick = onScanQrClick,
-                onSettingsClick = onOpenSettingsDestination,
             )
         }
-
-        SyncThreadBar(
-            visible = state.isSyncThreadVisible,
-            progress = state.syncThreadProgress,
-        )
 
         if (state.mediaAccessLevel == MediaAccessLevel.PartialSelected) {
             NoticeBanner(
@@ -304,38 +283,20 @@ fun HomeScreen(
 @Composable
 private fun PicturesTopBar(
     pcStatus: PcConnectionStatus,
-    showOverflowMenu: Boolean,
-    onToggleOverflow: (Boolean) -> Unit,
     onCloudClick: () -> Unit,
     onSearchClick: () -> Unit,
-    onSelectItemsClick: () -> Unit,
-    onSyncNowClick: () -> Unit,
-    onPairPcClick: () -> Unit,
-    onSettingsClick: () -> Unit,
 ) {
-    val syncColors = LocalSyncStatusColors.current
-    val (cloudIcon, cloudTint, cloudDesc) = when (pcStatus) {
-        PcConnectionStatus.Online -> Triple(Icons.Outlined.CloudDone, MaterialTheme.colorScheme.onBackground, "PC online")
-        PcConnectionStatus.Syncing -> Triple(Icons.Outlined.CloudUpload, MaterialTheme.colorScheme.primary, "Syncing")
-        PcConnectionStatus.Offline -> Triple(Icons.Outlined.CloudOff, syncColors.pending, "PC offline")
-        PcConnectionStatus.NotPaired -> Triple(Icons.Outlined.CloudQueue, MaterialTheme.colorScheme.onSurfaceVariant, "Not paired")
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
     ) {
-        IconButton(onClick = onCloudClick) {
-            Icon(
-                imageVector = cloudIcon,
-                contentDescription = cloudDesc,
-                tint = cloudTint,
-                modifier = Modifier.size(24.dp),
-            )
-        }
+        PcStatusChip(
+            status = pcStatus,
+            onClick = onCloudClick,
+        )
         IconButton(onClick = onSearchClick) {
             Icon(
                 imageVector = Icons.Rounded.Search,
@@ -343,49 +304,6 @@ private fun PicturesTopBar(
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(24.dp),
             )
-        }
-        Box {
-            IconButton(onClick = { onToggleOverflow(true) }) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "More options",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            DropdownMenu(
-                expanded = showOverflowMenu,
-                onDismissRequest = { onToggleOverflow(false) },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Select photos") },
-                    onClick = {
-                        onToggleOverflow(false)
-                        onSelectItemsClick()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Sync now") },
-                    onClick = {
-                        onToggleOverflow(false)
-                        onSyncNowClick()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Pair PC") },
-                    onClick = {
-                        onToggleOverflow(false)
-                        onPairPcClick()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Settings") },
-                    onClick = {
-                        onToggleOverflow(false)
-                        onSettingsClick()
-                    },
-                )
-            }
         }
     }
 }

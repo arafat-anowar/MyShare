@@ -65,9 +65,13 @@ fun PcStatusChip(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        ),
+        modifier = modifier.defaultMinSize(minHeight = 36.dp),
     ) {
         StatusPillContent(label = label, icon = icon, tint = tint)
     }
@@ -80,7 +84,7 @@ private fun StatusPillContent(
     tint: Color,
 ) {
     Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
