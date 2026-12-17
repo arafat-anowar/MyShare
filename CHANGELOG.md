@@ -2,6 +2,10 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [1.3] - 2026-12-17
+- Added Room v4 soft-delete trash tracking (`trashedAtMillis`) and `TrashRetentionPolicy` with 30-day local retention and automatic expired cleanup while keeping PC backups untouched (`versionCode` 44, `versionName` "1.3").
+- Added `TrashScreen` with countdown badges, multi-select **Restore**, **Empty** / **Delete forever** using Android's `MediaStore.createDeleteRequest` (`LocalMediaDeleter`), plus Move-to-Trash actions in `MediaViewerScreen`, `HomeScreen`, `CollectionsScreen`, and `GalleryMenuOverlay`.
+
 ## [1.2] - 2026-12-17
 - Fixed `MOB-003` (scan local media library even before PC pairing) and `MOB-004` (`coil-video` decoder for video thumbnails), plus streamlined the Pictures header bar with status box and no `Today` progress line (`versionCode` 43, `versionName` "1.2").
 - Added Room v2 `isFavorite` tracking, thumbnail favorite badges, and heart toggle inside `MediaViewerScreen`.
