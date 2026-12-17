@@ -1,33 +1,38 @@
 # PhotoSync (Windows PC)
 
-Local-network photo and video backup server and gallery for Windows 10 and 11, built with Kotlin, Compose Multiplatform Desktop, Ktor (HTTPS), Room, Coil, and JmDNS.
+Local-network photo and video backup server and gallery for Windows 10 and 11, built with Kotlin, Compose Multiplatform Desktop, Ktor (HTTPS), Room, and JmDNS.
 
 ## Project Structure
 
-- `shared/` — Pure Kotlin module containing protocol models, constants, QR payload parsing, and SHA-256 hashing utilities (kept compatible with the PhotoSync Android client)
-- `desktop/` — Compose Multiplatform Desktop application module (HTTPS backup server, pairing, gallery UI, system tray, and `.msi` packaging)
+- `shared/` — Pure Kotlin module containing protocol models, constants, QR payload parsing, shared design tokens, and SHA-256 hashing utilities (kept compatible with the PhotoSync Android client)
+- `desktop/` — Compose Multiplatform Desktop application module (HTTPS backup server, pairing QR + confirmation, resumable 4 MB chunked uploads, Room SQLite library, date-grouped gallery, viewer, albums, system tray, auto-start, sync history, and `.msi` packaging)
 
 ## Requirements
 
 - Windows 10 or Windows 11
-- JDK 17+ (tested with Android Studio's bundled JBR)
+- JDK 17+ with `jpackage` (for `.exe` / `.msi` packaging; tested with JDK 27)
 - Gradle 9.6.0 (via included Gradle wrapper)
 
-## Build & Test
+## Build, Test & Package
 
-On Windows PowerShell (if `java` is not on `PATH`, point `JAVA_HOME` to Android Studio's JBR):
+On Windows PowerShell:
 
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-27.0.1.1"
+
+# Run all shared and desktop tests
 .\gradlew.bat :shared:test :desktop:test
-```
 
-Run the desktop app:
-
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+# Run the desktop app
 .\gradlew.bat :desktop:run
+
+# Build standalone PhotoSync.exe app image and .msi installer
+.\gradlew.bat :desktop:createDistributable :desktop:packageMsi
 ```
+
+## Windows Firewall
+
+On first launch, allow `PhotoSync` through Windows Defender Firewall on **Private networks** only (port `8443` TCP) so your Android phone on the same Wi-Fi can connect without exposing the server to public networks.
 
 ## Documentation
 

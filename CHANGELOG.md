@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [1.0] - 2026-12-17
+
+### Released
+- Marked PhotoSync Windows V1.0 ready for release (`APP_VERSION` `"1.0"`, `packageVersion` `"1.0.0"`) with persistent self-signed TLS certificate (`%LOCALAPPDATA%\PhotoSync\security\`), QR pairing + `"Allow this phone?"` approval, `X-Device-Key` authentication, JmDNS `_photosync._tcp.local.` advertising, and unpair with key revocation.
+- Verified resumable 4 MB chunked HTTPS uploads (`/files/check`, `/upload/init`, `/upload/{id}/chunk`, `/upload/{id}/complete`), `YYYY/MM` organization, raw EXIF & timestamp preservation, conflict-free file renaming, Room SQLite library, JPEG thumbnail cache (`/media/{id}/thumb`), date-grouped gallery, albums, keyboard-navigable viewer + info panel, Windows video launcher, backup folder picker, system tray, auto-start, storage usage, low-disk `507` protection, and sync history.
+- Verified with `:shared:test` (`9` tests), `:desktop:test` (`68` tests across `42` suites including 1,050-file bulk HTTPS sync integrity), `PhotoSync.exe` (`:desktop:createDistributable`), and `PhotoSync-1.0.0.msi` (`:desktop:packageMsi`).
+
 ## [0.9] - 2026-12-17
 
 ### Added
