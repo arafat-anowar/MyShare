@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomAlbumMediaCrossRef::class,
         AiJobEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -130,6 +130,14 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE ai_jobs ADD COLUMN prompt TEXT")
+                db.execSQL("ALTER TABLE ai_jobs ADD COLUMN expandDirection TEXT")
+                db.execSQL("ALTER TABLE ai_jobs ADD COLUMN stylePreset TEXT")
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -146,6 +154,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
+                    MIGRATION_7_8,
                 ).build().also { db ->
                     instance = db
                 }

@@ -3,6 +3,7 @@ package com.photosync.android.ai
 import com.photosync.android.network.PinnedHttpClientFactory
 import com.photosync.android.security.PairedPcCredentials
 import com.photosync.shared.hashing.Sha256Hasher
+import com.photosync.shared.protocol.AiCapabilitiesResponse
 import com.photosync.shared.protocol.AiCreateJobRequest
 import com.photosync.shared.protocol.AiJobStatusResponse
 import com.photosync.shared.protocol.ApiEndpoints
@@ -46,6 +47,14 @@ class AiStudioClient(
     }
 
     private fun baseUrl(creds: PairedPcCredentials): String = "https://${creds.ip}:${creds.port}"
+
+    suspend fun getCapabilities(creds: PairedPcCredentials): AiCapabilitiesResponse {
+        val response = clientFor(creds).get("${baseUrl(creds)}${ApiEndpoints.AI_CAPABILITIES}")
+        check(response.status.isSuccess()) {
+            "PC GPU capability check failed with HTTP ${response.status.value}"
+        }
+        return response.body()
+    }
 
     suspend fun submitJob(
         creds: PairedPcCredentials,

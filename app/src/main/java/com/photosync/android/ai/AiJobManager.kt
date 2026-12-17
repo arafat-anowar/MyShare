@@ -7,7 +7,9 @@ import com.photosync.android.data.AiJobEntity
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.editor.EditorImageExporter
 import com.photosync.android.security.PairedPcCredentials
+import com.photosync.shared.protocol.AiCapabilitiesResponse
 import com.photosync.shared.protocol.AiCreateJobRequest
+import com.photosync.shared.protocol.AiExpandDirection
 import com.photosync.shared.protocol.AiOperationType
 import com.photosync.shared.protocol.AiRemoteJobStatus
 import kotlinx.coroutines.CoroutineScope
@@ -21,8 +23,8 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Coordinates local Room persistence, PC submission, polling, caching, cancellation,
- * and non-destructive MediaStore copy exports for V4 AI Studio jobs.
+ * Coordinates local Room persistence, GPU capability checks, PC submission, polling, caching,
+ * cancellation, and non-destructive MediaStore copy exports for V4 & V5 AI Studio jobs.
  */
 class AiJobManager(
     private val context: Context,
@@ -44,18 +46,47 @@ class AiJobManager(
     fun observeJobsForMedia(mediaStoreId: Long): Flow<List<AiJobEntity>> =
         aiJobDao.observeForMedia(mediaStoreId)
 
+    suspend fun fetchPcCapabilities(
+        credentials: PairedPcCredentials?,
+    ): Result<AiCapabilitiesResponse> = withContext(Dispatchers.IO) {
+        if (credentials == null) {
+            return@withContext Result.failure(IllegalStateException("Pair with a PC first to check GPU capabilities."))
+        }
+        runCatching { aiStudioClient.getCapabilities(credentials) }
+    }
+
     suspend fun submitJob(
         item: SyncMediaEntity,
         operation: AiOperationType,
         maskStrokes: List<AiMaskStroke>,
         intensity: Float,
         credentials: PairedPcCredentials?,
+        prompt: String? = null,
+        expandDirection: AiExpandDirection? = null,
+        stylePreset: String? = null,
+        knownCapabilities: AiCapabilitiesResponse? = null,
     ): Result<Long> = withContext(Dispatchers.IO) {
         if (operation.requiresMask && maskStrokes.isEmpty()) {
             return@withContext Result.failure(
-                IllegalArgumentException("Paint over the area you want to ${operation.displayName.lowercase()} first."),
+                IllegalArgumentException("Paint over the area for ${operation.displayName} first."),
             )
         }
+        val cleanPrompt = prompt?.trim()?.takeIf { it.isNotEmpty() }
+        if (operation.requiresPrompt && cleanPrompt == null) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Enter a prompt describing what to change for ${operation.displayName}."),
+            )
+        }
+        if (operation.isGenerativeV5 && knownCapabilities != null &&
+            (!knownCapabilities.gpuAvailable || operation !in knownCapabilities.supportedOperations)
+        ) {
+            return@withContext Result.failure(
+                IllegalStateException(
+                    knownCapabilities.unavailableReason ?: "Compatible PC GPU is required for ${operation.displayName}.",
+                ),
+            )
+        }
+
         val now = System.currentTimeMillis()
         val entity = AiJobEntity(
             mediaStoreId = item.mediaStoreId,
@@ -71,6 +102,9 @@ class AiJobManager(
             },
             maskStrokesCount = maskStrokes.size,
             intensity = intensity.coerceIn(0f, 1f),
+            prompt = cleanPrompt,
+            expandDirection = expandDirection?.name,
+            stylePreset = stylePreset?.trim()?.takeIf { it.isNotEmpty() },
             createdAtMillis = now,
             updatedAtMillis = now,
         )
@@ -101,7 +135,7 @@ class AiJobManager(
         item: SyncMediaEntity,
         credentials: PairedPcCredentials?,
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        val existing = aiJobDao.getById(localJobId)
+        aiJobDao.getById(localJobId)
             ?: return@withContext Result.failure(IllegalArgumentException("AI job not found"))
         if (credentials == null) {
             aiJobDao.updateProgress(
@@ -208,6 +242,10 @@ class AiJobManager(
                     if (!previewBitmap.isRecycled) previewBitmap.recycle()
                 }
 
+                val parsedDirection = jobEntity.expandDirection?.let { raw ->
+                    runCatching { AiExpandDirection.valueOf(raw) }.getOrNull()
+                }
+
                 val request = AiCreateJobRequest(
                     operation = jobEntity.operation,
                     fileName = item.displayName,
@@ -215,6 +253,9 @@ class AiJobManager(
                     imageSha256 = payload.imageSha256,
                     maskPngBase64 = payload.maskPngBase64,
                     intensity = jobEntity.intensity,
+                    prompt = jobEntity.prompt,
+                    expandDirection = parsedDirection,
+                    stylePreset = jobEntity.stylePreset,
                 )
 
                 var remoteStatus = aiStudioClient.submitJob(creds, request)
