@@ -307,7 +307,17 @@ class UploadSessionManager(
             storedFilePath = targetPath.toAbsolutePath().toString(),
             createdAtMillis = now,
         )
-        mediaRepository?.saveMedia(record, albumName = session.init.albumName)
+        val gps = if (session.init.mimeType.startsWith("image/", ignoreCase = true)) {
+            MediaMetadataPreserver.extractExifLocation(targetPath)
+        } else {
+            null
+        }
+        mediaRepository?.saveMedia(
+            record = record,
+            albumName = session.init.albumName,
+            latitude = gps?.latitude,
+            longitude = gps?.longitude,
+        )
         thumbnailGenerator.getOrCreateThumbnail(
             mediaId = mediaId,
             sourcePath = targetPath,

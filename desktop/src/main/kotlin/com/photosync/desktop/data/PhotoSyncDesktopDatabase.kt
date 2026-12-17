@@ -19,7 +19,7 @@ import java.nio.file.Path
         CustomAlbumEntity::class,
         CustomAlbumItemEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class PhotoSyncDesktopDatabase : RoomDatabase() {
@@ -82,7 +82,14 @@ object DesktopDatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL("ALTER TABLE media_items ADD COLUMN latitude REAL")
+            connection.execSQL("ALTER TABLE media_items ADD COLUMN longitude REAL")
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }
 
 object DesktopDatabaseFactory {

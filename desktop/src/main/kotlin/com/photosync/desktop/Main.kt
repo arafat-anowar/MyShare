@@ -517,6 +517,14 @@ fun PhotoSyncDesktopShell(
                                 serverName = server.serverName,
                                 qrSession = qrSession,
                                 pairedDevices = pairedDevices,
+                                devicePhotoCounts = MediaSearchEngine.countItemsByDevice(libraryItems),
+                                onFilterPhotosByDevice = { deviceId ->
+                                    photosState = photosState.copy(
+                                        searchFilter = photosState.searchFilter.copy(deviceId = deviceId),
+                                        filtersExpanded = true,
+                                    )
+                                    selectedDestination = DesktopDestination.PHOTOS
+                                },
                                 onRegenerateQr = regenerateQr,
                                 onUnpairDevice = { deviceId ->
                                     uploadSessionManager.cancelSessionsForDevice(deviceId)

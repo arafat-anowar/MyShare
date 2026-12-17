@@ -32,6 +32,8 @@ data class MediaEntity(
     val trashedAtMillis: Long? = null,
     val trashOriginalPath: String? = null,
     val isPrivate: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 ) {
     fun toRecord(): MediaItemRecord = MediaItemRecord(
         id = id,
@@ -54,6 +56,8 @@ fun MediaItemRecord.toEntity(
     trashedAtMillis: Long? = null,
     trashOriginalPath: String? = null,
     isPrivate: Boolean = false,
+    latitude: Double? = null,
+    longitude: Double? = null,
 ): MediaEntity = MediaEntity(
     id = id,
     fileName = fileName,
@@ -71,6 +75,8 @@ fun MediaItemRecord.toEntity(
     trashedAtMillis = trashedAtMillis,
     trashOriginalPath = trashOriginalPath,
     isPrivate = isPrivate,
+    latitude = latitude,
+    longitude = longitude,
 )
 
 @Entity(tableName = "sync_sessions")

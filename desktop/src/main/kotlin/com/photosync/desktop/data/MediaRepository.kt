@@ -14,7 +14,11 @@ data class LibraryMediaItem(
     val albumName: String? = null,
     val isFavorite: Boolean = false,
     val isPrivate: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 ) {
+    val hasLocation: Boolean
+        get() = latitude != null && longitude != null
     val isVideo: Boolean
         get() = record.mimeType.startsWith("video/", ignoreCase = true)
 
@@ -152,13 +156,20 @@ class MediaRepository(
         }
     }
 
-    suspend fun saveMedia(record: MediaItemRecord, albumName: String? = null) {
+    suspend fun saveMedia(
+        record: MediaItemRecord,
+        albumName: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+    ) {
         val existing = mediaDao.findById(record.id)
         mediaDao.upsert(
             record.toEntity(
                 albumName = albumName,
                 isFavorite = existing?.isFavorite == true,
                 isPrivate = existing?.isPrivate == true,
+                latitude = latitude ?: existing?.latitude,
+                longitude = longitude ?: existing?.longitude,
             ),
         )
     }
@@ -230,6 +241,8 @@ class MediaRepository(
         albumName = albumName,
         isFavorite = isFavorite,
         isPrivate = isPrivate,
+        latitude = latitude,
+        longitude = longitude,
     )
 
     suspend fun findExistingBySha256(sha256: String): MediaItemRecord? {

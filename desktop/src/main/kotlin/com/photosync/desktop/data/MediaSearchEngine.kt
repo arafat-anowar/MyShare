@@ -87,6 +87,9 @@ object MediaSearchEngine {
             .sortedBy { it.lowercase() }
             .toList()
 
+    fun countItemsByDevice(items: List<LibraryMediaItem>): Map<String, Int> =
+        items.groupingBy { it.record.deviceId }.eachCount()
+
     fun availableDevices(
         items: List<LibraryMediaItem>,
         pairedDevices: List<PairedDevice>,

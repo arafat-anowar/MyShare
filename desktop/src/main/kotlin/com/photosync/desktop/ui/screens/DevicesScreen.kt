@@ -57,6 +57,8 @@ fun DevicesScreen(
     serverName: String,
     qrSession: PairingQrSession?,
     pairedDevices: List<PairedDevice>,
+    devicePhotoCounts: Map<String, Int> = emptyMap(),
+    onFilterPhotosByDevice: ((String) -> Unit)? = null,
     onRegenerateQr: () -> Unit,
     onUnpairDevice: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -93,6 +95,8 @@ fun DevicesScreen(
 
         PairedDevicesCard(
             pairedDevices = pairedDevices,
+            devicePhotoCounts = devicePhotoCounts,
+            onFilterPhotosByDevice = onFilterPhotosByDevice,
             onUnpairDevice = { device -> devicePendingUnpair = device },
         )
     }
@@ -236,6 +240,8 @@ private fun PairingQrCard(
 @Composable
 private fun PairedDevicesCard(
     pairedDevices: List<PairedDevice>,
+    devicePhotoCounts: Map<String, Int>,
+    onFilterPhotosByDevice: ((String) -> Unit)?,
     onUnpairDevice: (PairedDevice) -> Unit,
 ) {
     val cardShape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp)
@@ -264,6 +270,8 @@ private fun PairedDevicesCard(
                 pairedDevices.forEach { device ->
                     PairedDeviceRow(
                         device = device,
+                        photoCount = devicePhotoCounts[device.deviceId] ?: 0,
+                        onViewPhotos = onFilterPhotosByDevice?.let { callback -> { callback(device.deviceId) } },
                         onUnpair = { onUnpairDevice(device) },
                     )
                 }
@@ -275,6 +283,8 @@ private fun PairedDevicesCard(
 @Composable
 private fun PairedDeviceRow(
     device: PairedDevice,
+    photoCount: Int,
+    onViewPhotos: (() -> Unit)?,
     onUnpair: () -> Unit,
 ) {
     val rowShape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp)
@@ -309,8 +319,9 @@ private fun PairedDeviceRow(
                 val lastSeenText = device.lastSeenMillis?.let {
                     "Last seen ${dateFormat.format(Date(it))}"
                 } ?: "Paired ${dateFormat.format(Date(device.pairedAtMillis))}"
+                val countLabel = if (photoCount == 1) "1 backed-up item" else "$photoCount backed-up items"
                 Text(
-                    text = lastSeenText,
+                    text = "$lastSeenText · $countLabel",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -318,8 +329,15 @@ private fun PairedDeviceRow(
         }
 
         Spacer(modifier = Modifier.width(PhotoSyncSpacing.md))
-        OutlinedButton(onClick = onUnpair) {
-            Text("Unpair")
+        Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+            if (onViewPhotos != null && photoCount > 0) {
+                OutlinedButton(onClick = onViewPhotos) {
+                    Text("View photos")
+                }
+            }
+            OutlinedButton(onClick = onUnpair) {
+                Text("Unpair")
+            }
         }
     }
 }

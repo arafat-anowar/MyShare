@@ -56,6 +56,19 @@ object PhotoInfoFormatter {
         return formatter.format(Date(millis))
     }
 
+    fun formatCoordinates(latitude: Double, longitude: Double): String {
+        val latDir = if (latitude >= 0) "N" else "S"
+        val lonDir = if (longitude >= 0) "E" else "W"
+        return String.format(
+            Locale.US,
+            "%.4f° %s, %.4f° %s",
+            kotlin.math.abs(latitude),
+            latDir,
+            kotlin.math.abs(longitude),
+            lonDir,
+        )
+    }
+
     fun readImageDimensions(path: Path): Pair<Int, Int>? {
         if (!Files.isRegularFile(path)) return null
         return runCatching {
@@ -144,6 +157,11 @@ fun PhotoInfoPanel(
                     InfoField("Type", item.record.mimeType)
                     item.albumName?.takeIf { it.isNotBlank() }?.let { album ->
                         InfoField("Album", album)
+                    }
+                    val lat = item.latitude
+                    val lon = item.longitude
+                    if (lat != null && lon != null) {
+                        InfoField("GPS Location", PhotoInfoFormatter.formatCoordinates(lat, lon))
                     }
                     InfoField("Backup path", item.record.relativePath)
                     InfoField("Location on PC", item.record.storedFilePath)
