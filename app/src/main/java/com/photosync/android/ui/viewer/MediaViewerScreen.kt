@@ -114,16 +114,23 @@ fun MediaViewerScreen(
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val pageItem = items[page]
-            ZoomableMediaImage(
-                contentUri = pageItem.contentUri,
-                contentDescription = pageItem.displayName,
-                onSingleTap = { showControls = !showControls },
-                onZoomStateChanged = { zoomed ->
-                    if (page == pagerState.currentPage) {
-                        isCurrentPageZoomed = zoomed
-                    }
-                },
-            )
+            if (pageItem.isVideo) {
+                VideoPlayerView(
+                    contentUri = pageItem.contentUri,
+                    isActive = page == pagerState.currentPage,
+                )
+            } else {
+                ZoomableMediaImage(
+                    contentUri = pageItem.contentUri,
+                    contentDescription = pageItem.displayName,
+                    onSingleTap = { showControls = !showControls },
+                    onZoomStateChanged = { zoomed ->
+                        if (page == pagerState.currentPage) {
+                            isCurrentPageZoomed = zoomed
+                        }
+                    },
+                )
+            }
         }
 
         ViewerChromeOverlay(
