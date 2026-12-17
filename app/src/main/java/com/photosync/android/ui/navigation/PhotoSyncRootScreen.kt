@@ -54,7 +54,9 @@ fun PhotoSyncRootScreen(
     settingsState: SettingsUiState = SettingsUiState(),
     albums: List<AlbumSummaryItem> = emptyList(),
     isCheckingConnection: Boolean = false,
+    isBackupPaused: Boolean = false,
     onRetryConnectionClick: () -> Unit = {},
+    onTogglePauseClick: () -> Unit = {},
     onRequestMediaPermissionClick: () -> Unit = {},
     onOpenAppSettingsClick: () -> Unit = {},
     onToggleAlbumBackup: (String, Boolean) -> Unit = { _, _ -> },
@@ -133,8 +135,10 @@ fun PhotoSyncRootScreen(
                     pairedPcName = settingsState.pairedPcName,
                     pairedPcAddress = settingsState.pairedPcAddress,
                     isChecking = isCheckingConnection,
+                    isPaused = isBackupPaused,
                     onCheckConnectionClick = onRetryConnectionClick,
                     onPairOrUpdateIpClick = openPairing,
+                    onTogglePauseClick = onTogglePauseClick,
                 )
             }
             composable(PhotoSyncDestination.Settings.route) {

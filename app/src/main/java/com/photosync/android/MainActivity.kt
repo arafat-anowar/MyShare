@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         val preferencesStore = app.preferencesStore
         val syncRepository = app.syncRepository
         val backupEngine = app.backupEngine
+        val syncController = app.syncController
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
@@ -141,8 +142,16 @@ class MainActivity : ComponentActivity() {
                     settingsState = mergedSettings,
                     albums = albums,
                     isCheckingConnection = isCheckingConnection,
+                    isBackupPaused = storedPrefs.isPaused,
                     onRetryConnectionClick = {
                         coroutineScope.launch { connectionMonitor.refreshStatus() }
+                    },
+                    onTogglePauseClick = {
+                        if (storedPrefs.isPaused) {
+                            syncController.resumeBackup()
+                        } else {
+                            syncController.pauseBackup()
+                        }
                     },
                     onToggleAlbumBackup = { albumName, enabled ->
                         coroutineScope.launch(Dispatchers.IO) {

@@ -11,6 +11,7 @@ import com.photosync.android.pairing.PairingRepository
 import com.photosync.android.security.DeviceCredentialStore
 import com.photosync.android.sync.BackupEngine
 import com.photosync.android.sync.ResumableUploader
+import com.photosync.android.sync.SyncController
 import com.photosync.android.sync.SyncPreferencesStore
 
 /**
@@ -80,6 +81,14 @@ class PhotoSyncApp : Application() {
             preferencesStore = preferencesStore,
             uploadClient = uploadClient,
             resumableUploader = resumableUploader,
+        )
+    }
+
+    val syncController: SyncController by lazy {
+        SyncController(
+            context = this,
+            preferencesStore = preferencesStore,
+            syncRepository = syncRepository,
         )
     }
 }

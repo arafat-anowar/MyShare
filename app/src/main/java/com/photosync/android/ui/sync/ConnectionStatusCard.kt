@@ -37,8 +37,10 @@ fun SyncConnectionShellScreen(
     pairedPcName: String?,
     pairedPcAddress: String?,
     isChecking: Boolean,
+    isPaused: Boolean = false,
     onCheckConnectionClick: () -> Unit,
     onPairOrUpdateIpClick: () -> Unit,
+    onTogglePauseClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val syncColors = LocalSyncStatusColors.current
@@ -152,6 +154,18 @@ fun SyncConnectionShellScreen(
                         ) {
                             Text("Pair / IP")
                         }
+                    }
+                }
+
+                if (status != PcConnectionStatus.NotPaired) {
+                    OutlinedButton(
+                        onClick = onTogglePauseClick,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(if (isPaused) "Resume backup" else "Pause backup")
                     }
                 }
             }

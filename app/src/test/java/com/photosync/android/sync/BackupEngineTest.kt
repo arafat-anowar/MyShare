@@ -166,6 +166,42 @@ class BackupEngineTest {
         }
     }
 
+    @Test
+    fun `pause halts backup cleanly and resume completes pending uploads`() = runTest {
+        MockPhotoSyncServer(serverName = "Pause-PC").use { server ->
+            server.start()
+            val qr = server.issuePairingPayload(advertiseIp = "127.0.0.1")
+            val pairing = PairingRepository(createTestCredentialStore(), deviceNameProvider = { "Test" })
+            pairing.pairWithQr(qr).getOrThrow()
+
+            val payloads = mapOf("content://media/1" to "data".toByteArray())
+            val item = sampleItem(1L, "content://media/1", "IMG_1.jpg", payloads["content://media/1"]!!.size.toLong())
+            val syncRepo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao())
+            val prefsStore = SyncPreferencesStore(InMemoryStorage())
+            val controller = SyncController(context = null, preferencesStore = prefsStore, syncRepository = syncRepo)
+            val uploadClient = UploadClient()
+            val engine = BackupEngine(
+                mediaScanner = { _, _ -> listOf(item) },
+                syncRepository = syncRepo,
+                pairingRepository = pairing,
+                preferencesStore = prefsStore,
+                uploadClient = uploadClient,
+                resumableUploader = ResumableUploader(
+                    syncRepository = syncRepo,
+                    uploadClient = uploadClient,
+                    streamOpener = { uri -> payloads[uri]?.let(::ByteArrayInputStream) },
+                ),
+            )
+
+            controller.pauseBackup()
+            assertEquals(BackupRunResult.Paused, engine.runBackup(fullScan = true))
+
+            controller.resumeBackup()
+            assertEquals(BackupRunResult.Completed(uploadedCount = 1, failedCount = 0), engine.runBackup(fullScan = true))
+            assertEquals(SyncStatus.SYNCED, syncRepo.getById(1L)?.syncStatus)
+        }
+    }
+
     private fun sampleItem(
         id: Long,
         uri: String,
