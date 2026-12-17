@@ -36,6 +36,7 @@ data class SyncMediaEntity(
     val remoteMediaId: String? = null,
     val lastError: String? = null,
     val retryCount: Int = 0,
+    val isFavorite: Boolean = false,
     val updatedAtMillis: Long = System.currentTimeMillis(),
 ) {
     companion object {

@@ -22,6 +22,9 @@ interface SyncMediaDao {
     @Query("SELECT * FROM sync_media ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
     fun observeAll(): Flow<List<SyncMediaEntity>>
 
+    @Query("SELECT * FROM sync_media WHERE isFavorite = 1 ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    fun observeFavorites(): Flow<List<SyncMediaEntity>>
+
     @Query(
         """
         SELECT
@@ -139,4 +142,18 @@ interface SyncMediaDao {
         """,
     )
     suspend fun resetFailedToPending(updatedAtMillis: Long)
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET isFavorite = :isFavorite,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun setFavorite(
+        mediaStoreId: Long,
+        isFavorite: Boolean,
+        updatedAtMillis: Long,
+    )
 }

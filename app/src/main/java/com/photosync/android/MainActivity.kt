@@ -207,6 +207,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onToggleFavorite = { item ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            syncRepository.toggleFavorite(item.mediaStoreId, !item.isFavorite)
+                        }
+                    },
                     onRequestMediaPermissionClick = {
                         val perms = MediaPermissions.requiredPermissions()
                         val shouldShowSettings = perms.none { perm ->

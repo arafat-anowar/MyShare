@@ -35,10 +35,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.DropdownMenu
@@ -96,6 +98,7 @@ fun MediaViewerScreen(
     initialIndex: Int,
     onBackClick: () -> Unit,
     onSyncNowClick: (SyncMediaEntity) -> Unit,
+    onToggleFavoriteClick: (SyncMediaEntity) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) {
@@ -192,6 +195,7 @@ fun MediaViewerScreen(
             onInfoClick = { showInfoSheet = true },
             onShareClick = { shareMediaItem(context, currentItem) },
             onSyncNowClick = { onSyncNowClick(currentItem) },
+            onToggleFavoriteClick = { onToggleFavoriteClick(currentItem) },
         )
 
         if (showInfoSheet) {
@@ -217,6 +221,7 @@ private fun ViewerChromeOverlay(
     onInfoClick: () -> Unit,
     onShareClick: () -> Unit,
     onSyncNowClick: () -> Unit,
+    onToggleFavoriteClick: () -> Unit,
 ) {
     val currentItem = items[currentIndex]
     val content: @Composable () -> Unit = {
@@ -239,6 +244,7 @@ private fun ViewerChromeOverlay(
                 onInfoClick = onInfoClick,
                 onShareClick = onShareClick,
                 onSyncNowClick = onSyncNowClick,
+                onToggleFavoriteClick = onToggleFavoriteClick,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -383,6 +389,7 @@ private fun ViewerBottomDock(
     onInfoClick: () -> Unit,
     onShareClick: () -> Unit,
     onSyncNowClick: () -> Unit,
+    onToggleFavoriteClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val chrome = LocalGalleryChromeColors.current
@@ -463,10 +470,19 @@ private fun ViewerBottomDock(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val isFavorite = items[currentIndex].isFavorite
+                IconButton(onClick = onToggleFavoriteClick) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Remove favorite" else "Add to favorites",
+                        tint = if (isFavorite) Color(0xFFE53935) else MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
                 IconButton(onClick = onSyncNowClick) {
                     Icon(
                         imageVector = Icons.Outlined.Sync,
@@ -475,18 +491,18 @@ private fun ViewerBottomDock(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                IconButton(onClick = onInfoClick) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = "Info",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
                 IconButton(onClick = onShareClick) {
                     Icon(
                         imageVector = Icons.Outlined.Share,
                         contentDescription = "Share",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(onClick = onInfoClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = "Info",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp),
                     )

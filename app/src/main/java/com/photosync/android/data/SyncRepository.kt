@@ -13,6 +13,8 @@ class SyncRepository(
 ) {
     fun observeAllMedia(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeAll()
 
+    fun observeFavorites(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeFavorites()
+
     fun observeSummaryCounts(): Flow<SyncSummaryCounts> = syncMediaDao.observeSummaryCounts()
 
     fun observeAlbumSelections(): Flow<List<AlbumSelectionEntity>> = albumSelectionDao.observeAll()
@@ -105,6 +107,14 @@ class SyncRepository(
                 enabled = enabled,
                 updatedAtMillis = clockMillis(),
             ),
+        )
+    }
+
+    suspend fun toggleFavorite(mediaStoreId: Long, isFavorite: Boolean) {
+        syncMediaDao.setFavorite(
+            mediaStoreId = mediaStoreId,
+            isFavorite = isFavorite,
+            updatedAtMillis = clockMillis(),
         )
     }
 }

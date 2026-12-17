@@ -79,6 +79,7 @@ fun PhotoSyncRootScreen(
     onRequestMediaPermissionClick: () -> Unit = {},
     onOpenAppSettingsClick: () -> Unit = {},
     onToggleAlbumBackup: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleFavorite: (SyncMediaEntity) -> Unit = {},
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onChargingOnlyChange: (Boolean) -> Unit = {},
     onBackupVideosChange: (Boolean) -> Unit = {},
@@ -313,6 +314,7 @@ fun PhotoSyncRootScreen(
                     initialIndex = startIndex,
                     onBackClick = { navController.popBackStack() },
                     onSyncNowClick = { onSyncNowClick() },
+                    onToggleFavoriteClick = onToggleFavorite,
                 )
             }
             composable(ROUTE_SYNC) {

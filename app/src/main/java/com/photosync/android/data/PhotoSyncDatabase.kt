@@ -6,15 +6,18 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
 /**
- * Room database tracking synced media state and album backup preferences.
+ * Room database tracking synced media state, favorites, and album backup preferences.
  */
 @Database(
     entities = [
         SyncMediaEntity::class,
         AlbumSelectionEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -25,6 +28,14 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "photosync.db"
 
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE sync_media ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -34,7 +45,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     context.applicationContext,
                     PhotoSyncDatabase::class.java,
                     DB_NAME,
-                ).build().also { db ->
+                ).addMigrations(MIGRATION_1_2).build().also { db ->
                     instance = db
                 }
             }

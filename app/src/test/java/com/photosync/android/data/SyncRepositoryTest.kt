@@ -21,6 +21,9 @@ internal class FakeSyncMediaDao : SyncMediaDao {
 
     override fun observeAll(): Flow<List<SyncMediaEntity>> = flow
 
+    override fun observeFavorites(): Flow<List<SyncMediaEntity>> =
+        flow.map { list -> list.filter { it.isFavorite } }
+
     override fun observeSummaryCounts(): Flow<SyncSummaryCounts> = flow.map { list ->
         SyncSummaryCounts(
             totalCount = list.size,
@@ -138,6 +141,16 @@ internal class FakeSyncMediaDao : SyncMediaDao {
         }
         publish()
     }
+
+    override suspend fun setFavorite(mediaStoreId: Long, isFavorite: Boolean, updatedAtMillis: Long) {
+        rows[mediaStoreId]?.let { current ->
+            rows[mediaStoreId] = current.copy(
+                isFavorite = isFavorite,
+                updatedAtMillis = updatedAtMillis,
+            )
+            publish()
+        }
+    }
 }
 
 internal class FakeAlbumSelectionDao : AlbumSelectionDao {
@@ -188,5 +201,34 @@ class SyncRepositoryTest {
         assertEquals(0, repo.ingestDiscoveredMedia(listOf(item)))
         assertEquals(SyncStatus.SYNCED, repo.getById(10L)?.syncStatus)
         assertEquals("pc-10", repo.getById(10L)?.remoteMediaId)
+    }
+
+    @Test
+    fun `toggling favorite persists state and preserves synced metadata`() = runTest {
+        val repo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao(), clockMillis = { 200L })
+        val item = LocalMediaItem(
+            mediaStoreId = 20L,
+            contentUri = "content://media/20",
+            displayName = "IMG_20.jpg",
+            albumName = "Camera",
+            relativePath = "DCIM/Camera/",
+            mimeType = "image/jpeg",
+            sizeBytes = 2048L,
+            dateTakenMillis = 5000L,
+            dateModifiedMillis = 5000L,
+            width = 1000,
+            height = 1000,
+        )
+
+        repo.ingestDiscoveredMedia(listOf(item))
+        repo.markSynced(20L, sha256 = "hash20", remoteMediaId = "pc-20")
+        repo.toggleFavorite(20L, isFavorite = true)
+
+        val updated = repo.getById(20L)!!
+        assertEquals(true, updated.isFavorite)
+        assertEquals(SyncStatus.SYNCED, updated.syncStatus)
+
+        repo.toggleFavorite(20L, isFavorite = false)
+        assertEquals(false, repo.getById(20L)?.isFavorite)
     }
 }
