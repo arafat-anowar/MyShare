@@ -2,6 +2,15 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [4.0] - 2026-12-17
+- Marked PhotoSync Android **V4.0 (AI Studio — Processed on PC)** ready for release (`versionCode` 57, `versionName` "4.0"), completing milestones **3.1 – 3.9**:
+  - Added shared V4 AI protocol DTOs (`AiOperationType`, `AiRemoteJobStatus`, `AiCreateJobRequest`, `AiJobStatusResponse`), `/ai/jobs` REST endpoints (`ApiEndpoints`), and matching mock PC AI endpoints in `MockPhotoSyncServer`.
+  - Built certificate-pinned `AiStudioClient`, Room v7 `AiJobEntity` / `AiJobDao` (`MIGRATION_6_7`) job queue with retry/cancel persistence, and `AiJobManager` with SHA-256 verified downloads.
+  - Built `AiMaskEncoder` generating binary black/white PNG masks aligned with scaled source dimensions.
+  - Built full-screen `AiStudioScreen` supporting **Erase Object** (freehand mask brush), **Remove BG**, **Blur BG**, **Enhance**, **Upscale 2x**, **Upscale 4x**, **Restore**, **Colorize**, and **Deblur**, paired/online PC guard, live progress bar, interactive **Before / After** split comparison slider, and non-destructive **Save Copy** to `Pictures/PhotoSync Edits`.
+  - Wired **AI Studio** from `MediaViewerScreen` bottom pill and upgraded `StudioScreen` with quick-edit strips and live AI job queue management.
+- Verified across `44` test suites (`103` tests, 0 failures, `AiStudioIntegrationTest`), Android Lint, benchmark APK, and R8-minified release APK builds.
+
 ## [3.0] - 2026-12-17
 - Marked PhotoSync Android **V3.0 (Basic Editor)** ready for release (`versionCode` 56, `versionName` "3.0"), completing milestones **2.2 – 2.9**:
   - Non-destructive editor state (`PhotoEditState`) with 40-step bounded undo/redo/reset stack (`EditorHistory`).
