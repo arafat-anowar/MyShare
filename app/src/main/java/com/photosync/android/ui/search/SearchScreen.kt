@@ -289,6 +289,7 @@ fun SearchScreen(
                 items(
                     items = results,
                     key = { it.mediaStoreId },
+                    contentType = { if (it.isVideo) "video_cell" else "photo_cell" },
                 ) { item ->
                     PhotoGridItemCell(
                         item = item,

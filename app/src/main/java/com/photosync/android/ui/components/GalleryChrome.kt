@@ -1,6 +1,8 @@
 package com.photosync.android.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -41,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -158,8 +159,8 @@ fun GalleryMenuOverlay(
     val chrome = LocalGalleryChromeColors.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(tween(160, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(140, easing = FastOutSlowInEasing)),
     ) {
         Box(
             modifier = Modifier
@@ -172,116 +173,120 @@ fun GalleryMenuOverlay(
                 ),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn() + scaleIn(initialScale = 0.92f),
-                exit = fadeOut() + scaleOut(targetScale = 0.92f),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(30.dp),
-                    color = chrome.menuBackground,
-                    border = BorderStroke(1.dp, chrome.pillBorder),
-                    shadowElevation = 18.dp,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
-                        .widthIn(max = 390.dp)
-                        .fillMaxWidth()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = chrome.menuBackground,
+                border = BorderStroke(1.dp, chrome.pillBorder),
+                shadowElevation = 14.dp,
+                modifier = Modifier
+                    .animateEnterExit(
+                        enter = scaleIn(
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            initialScale = 0.94f,
                         ),
+                        exit = scaleOut(
+                            animationSpec = tween(140, easing = FastOutSlowInEasing),
+                            targetScale = 0.94f,
+                        ),
+                    )
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+                    .widthIn(max = 390.dp)
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 22.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            MenuCircleAction(
-                                icon = Icons.Outlined.PlayCircleOutline,
-                                label = "Videos",
-                                onClick = {
-                                    onDismiss()
-                                    onVideosClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.FavoriteBorder,
-                                label = "Favorites",
-                                onClick = {
-                                    onDismiss()
-                                    onFavoritesClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.Schedule,
-                                label = "Recent",
-                                onClick = {
-                                    onDismiss()
-                                    onRecentClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.PhotoCamera,
-                                label = "Shot types",
-                                onClick = {
-                                    onDismiss()
-                                    onShotTypesClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        MenuCircleAction(
+                            icon = Icons.Outlined.PlayCircleOutline,
+                            label = "Videos",
+                            onClick = {
+                                onDismiss()
+                                onVideosClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        MenuCircleAction(
+                            icon = Icons.Outlined.FavoriteBorder,
+                            label = "Favorites",
+                            onClick = {
+                                onDismiss()
+                                onFavoritesClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        MenuCircleAction(
+                            icon = Icons.Outlined.Schedule,
+                            label = "Recent",
+                            onClick = {
+                                onDismiss()
+                                onRecentClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        MenuCircleAction(
+                            icon = Icons.Outlined.PhotoCamera,
+                            label = "Shot types",
+                            onClick = {
+                                onDismiss()
+                                onShotTypesClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            MenuCircleAction(
-                                icon = Icons.Outlined.Lock,
-                                label = "Private\nalbum",
-                                onClick = {
-                                    onDismiss()
-                                    onPrivateAlbumClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.Delete,
-                                label = if (trashCount > 0) "Trash ($trashCount)" else "Trash",
-                                onClick = {
-                                    onDismiss()
-                                    onTrashClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.Settings,
-                                label = "Settings",
-                                onClick = {
-                                    onDismiss()
-                                    onSettingsClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            MenuCircleAction(
-                                icon = Icons.Outlined.VideoLibrary,
-                                label = "Studio",
-                                onClick = {
-                                    onDismiss()
-                                    onStudioClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        MenuCircleAction(
+                            icon = Icons.Outlined.Lock,
+                            label = "Private\nalbum",
+                            onClick = {
+                                onDismiss()
+                                onPrivateAlbumClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        MenuCircleAction(
+                            icon = Icons.Outlined.Delete,
+                            label = if (trashCount > 0) "Trash ($trashCount)" else "Trash",
+                            onClick = {
+                                onDismiss()
+                                onTrashClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        MenuCircleAction(
+                            icon = Icons.Outlined.Settings,
+                            label = "Settings",
+                            onClick = {
+                                onDismiss()
+                                onSettingsClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        MenuCircleAction(
+                            icon = Icons.Outlined.VideoLibrary,
+                            label = "Studio",
+                            onClick = {
+                                onDismiss()
+                                onStudioClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -308,9 +313,7 @@ private fun MenuCircleAction(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.background,
             shadowElevation = 2.dp,
-            modifier = Modifier
-                .size(56.dp)
-                .shadow(2.dp, CircleShape),
+            modifier = Modifier.size(56.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

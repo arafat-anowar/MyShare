@@ -1,6 +1,14 @@
 package com.photosync.android
 
 import android.app.Application
+import android.content.Context
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.request.crossfade
+import coil3.video.VideoFrameDecoder
 import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
@@ -18,9 +26,28 @@ import com.photosync.android.sync.SyncController
 import com.photosync.android.sync.SyncPreferencesStore
 
 /**
- * Application entry point holding shared repositories for PhotoSync Android.
+ * Application entry point holding shared repositories and a tuned Coil 3 [ImageLoader].
  */
-class PhotoSyncApp : Application() {
+class PhotoSyncApp : Application(), SingletonImageLoader.Factory {
+
+    override fun newImageLoader(context: Context): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(VideoFrameDecoder.Factory())
+            }
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.25)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("photosync_image_cache"))
+                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .build()
+            }
+            .crossfade(false)
+            .build()
     val credentialStore: DeviceCredentialStore by lazy {
         DeviceCredentialStore.create(this)
     }

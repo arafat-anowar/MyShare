@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [2.1] - 2026-12-17
+- Tuned Coil 3 `SingletonImageLoader` (`25%` memory cache, `64 MB` disk cache, `VideoFrameDecoder`, `crossfade(false)`) in `PhotoSyncApp` and added bounded pixel sizing (`ThumbnailRequests`: `280px` grids, `360px` album covers, `128px` filmstrip, `2048px` viewer previews) to stop full-resolution decoding during fast scrolls (`versionCode` 54, `versionName` "2.1").
+- Eliminated scroll-frame composition invalidation in `HomeScreen` and `TimelineFastScrubber` via Layout-phase `firstVisibleItemIndexProvider` offset deferral and replaced `BoxWithConstraints` with lightweight `onSizeChanged` track metrics.
+- Added `contentType` slots across all `LazyVerticalGrid` / `LazyRow` feeds (`HomeScreen`, `AlbumsScreen`, `AlbumDetailScreen`, `CustomAlbumDetailScreen`, `SearchScreen`, `TrashScreen`, `PrivateAlbumScreen`, `LocationsScreen`, and `MediaViewerScreen` filmstrip) plus leaf-scoped selection reads (`isSelectedProvider`) and cached `drawWithCache` album cover gradients.
+- Smoothed animations: crisp `140ms–220ms` `FastOutSlowInEasing` `NavHost` transitions, single-pass `GalleryMenuOverlay` popup animation without double shadow nodes, GPU draw-phase spring double-tap zoom (`ZoomableMediaImage`), and `beyondViewportPageCount = 1` viewer paging.
+
 ## [2.0] - 2026-12-17
 - Marked PhotoSync Android **V2.0** ready for release (`versionCode` 53, `versionName` "2.0"), unifying all V2 gallery, organization, protection, recovery, and discovery features:
   - Full-library multi-token search & filters (`MediaSearchEngine`, `SearchScreen`).

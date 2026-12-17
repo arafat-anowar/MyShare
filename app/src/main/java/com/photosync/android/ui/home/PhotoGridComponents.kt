@@ -1,5 +1,6 @@
 package com.photosync.android.ui.home
 
+import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,16 +27,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
+import com.photosync.android.ui.components.ThumbnailRequests
+import com.photosync.android.ui.components.rememberThumbnailRequest
 import com.photosync.android.ui.theme.LocalSyncStatusColors
 
 object PhotoGridConfig {
@@ -101,12 +106,23 @@ fun Modifier.pinchToResizeColumns(
 fun PhotoGridItemCell(
     item: SyncMediaEntity,
     isSelectionMode: Boolean,
-    isSelected: Boolean,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    context: Context = LocalContext.current,
+    isSelectedProvider: (() -> Boolean)? = null,
 ) {
-    val borderModifier = if (isSelected) {
+    val selected = isSelectedProvider?.invoke() ?: isSelected
+    val imageRequest = rememberThumbnailRequest(
+        context = context,
+        contentUri = item.contentUri,
+        targetSizePx = ThumbnailRequests.GRID_THUMB_PX,
+    )
+    val durationText = remember(item.isVideo, item.durationMillis) {
+        if (item.isVideo) PhotoGridConfig.formatDuration(item.durationMillis) else null
+    }
+    val borderModifier = if (selected) {
         Modifier.border(
             width = 2.dp,
             color = MaterialTheme.colorScheme.primary,
@@ -119,7 +135,6 @@ fun PhotoGridItemCell(
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(0.dp))
             .then(borderModifier)
             .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(
@@ -128,13 +143,13 @@ fun PhotoGridItemCell(
             ),
     ) {
         AsyncImage(
-            model = item.contentUri,
+            model = imageRequest,
             contentDescription = item.displayName,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
 
-        if (isSelected) {
+        if (selected) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -151,7 +166,6 @@ fun PhotoGridItemCell(
                     .padding(4.dp),
             ) {
                 Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-                    val durationText = PhotoGridConfig.formatDuration(item.durationMillis)
                     if (durationText != null) {
                         Text(
                             text = durationText,
@@ -187,11 +201,11 @@ fun PhotoGridItemCell(
                     .size(22.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                        if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isSelected) {
+                if (selected) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = "Selected",
@@ -219,11 +233,24 @@ private fun ThumbnailSyncBadge(
     status: SyncStatus,
     modifier: Modifier = Modifier,
 ) {
+    if (status == SyncStatus.SYNCED) return
     val syncColors = LocalSyncStatusColors.current
-    val (icon, tint, label) = when (status) {
-        SyncStatus.PENDING -> Triple(Icons.Rounded.Schedule, syncColors.pending, "Pending backup")
-        SyncStatus.UPLOADING -> Triple(Icons.Rounded.CloudUpload, MaterialTheme.colorScheme.primary, "Uploading")
-        SyncStatus.FAILED -> Triple(Icons.Rounded.ErrorOutline, syncColors.failed, "Backup failed")
+    val icon = when (status) {
+        SyncStatus.PENDING -> Icons.Rounded.Schedule
+        SyncStatus.UPLOADING -> Icons.Rounded.CloudUpload
+        SyncStatus.FAILED -> Icons.Rounded.ErrorOutline
+        SyncStatus.SYNCED -> return
+    }
+    val tint = when (status) {
+        SyncStatus.PENDING -> syncColors.pending
+        SyncStatus.UPLOADING -> MaterialTheme.colorScheme.primary
+        SyncStatus.FAILED -> syncColors.failed
+        SyncStatus.SYNCED -> return
+    }
+    val label = when (status) {
+        SyncStatus.PENDING -> "Pending backup"
+        SyncStatus.UPLOADING -> "Uploading"
+        SyncStatus.FAILED -> "Backup failed"
         SyncStatus.SYNCED -> return
     }
 

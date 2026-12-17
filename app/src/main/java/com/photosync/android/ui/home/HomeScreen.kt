@@ -282,7 +282,10 @@ fun HomeScreen(
                         ),
                 ) {
                     dateGroups.forEach { group ->
-                        stickyHeader(key = "date_${group.date}") {
+                        stickyHeader(
+                            key = "date_${group.date}",
+                            contentType = "date_header",
+                        ) {
                             val headerSubtitle = remember(group) {
                                 val primaryAlbum = group.items.firstOrNull()?.albumName
                                 when {
@@ -299,15 +302,16 @@ fun HomeScreen(
                         items(
                             items = group.items,
                             key = { it.mediaStoreId },
+                            contentType = { if (it.isVideo) "video_cell" else "photo_cell" },
                         ) { item ->
-                            val isSelected = item.mediaStoreId in selectedIds
                             PhotoGridItemCell(
                                 item = item,
                                 isSelectionMode = isSelectionMode,
-                                isSelected = isSelected,
+                                context = context,
+                                isSelectedProvider = { item.mediaStoreId in selectedIds },
                                 onClick = {
                                     if (isSelectionMode) {
-                                        selectedIds = if (isSelected) {
+                                        selectedIds = if (item.mediaStoreId in selectedIds) {
                                             selectedIds - item.mediaStoreId
                                         } else {
                                             selectedIds + item.mediaStoreId
@@ -320,7 +324,7 @@ fun HomeScreen(
                                     }
                                 },
                                 onLongClick = {
-                                    selectedIds = if (isSelected) {
+                                    selectedIds = if (item.mediaStoreId in selectedIds) {
                                         selectedIds - item.mediaStoreId
                                     } else {
                                         selectedIds + item.mediaStoreId
@@ -334,7 +338,7 @@ fun HomeScreen(
                 if (!isSelectionMode) {
                     TimelineFastScrubber(
                         anchors = monthAnchors,
-                        firstVisibleItemIndex = gridState.firstVisibleItemIndex,
+                        firstVisibleItemIndexProvider = { gridState.firstVisibleItemIndex },
                         totalGridItems = totalGridItems,
                         onJumpToIndex = { targetIndex ->
                             coroutineScope.launch {

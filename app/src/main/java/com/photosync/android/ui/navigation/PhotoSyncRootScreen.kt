@@ -1,6 +1,12 @@
 package com.photosync.android.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -212,6 +218,34 @@ fun PhotoSyncRootScreen(
         NavHost(
             navController = navController,
             startDestination = PhotoSyncDestination.Photos.route,
+            enterTransition = {
+                val destRoute = targetState.destination.route
+                if (destRoute in topTabRoutes) {
+                    fadeIn(tween(140, easing = FastOutSlowInEasing))
+                } else {
+                    slideInHorizontally(
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        initialOffsetX = { it / 5 },
+                    ) + fadeIn(tween(180))
+                }
+            },
+            exitTransition = {
+                val destRoute = targetState.destination.route
+                if (destRoute in topTabRoutes) {
+                    fadeOut(tween(120, easing = FastOutSlowInEasing))
+                } else {
+                    fadeOut(tween(160))
+                }
+            },
+            popEnterTransition = {
+                fadeIn(tween(180, easing = FastOutSlowInEasing))
+            },
+            popExitTransition = {
+                slideOutHorizontally(
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    targetOffsetX = { it / 5 },
+                ) + fadeOut(tween(160))
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             composable(PhotoSyncDestination.Photos.route) {

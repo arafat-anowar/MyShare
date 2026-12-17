@@ -250,7 +250,11 @@ fun TrashScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(trashedItems, key = { it.mediaStoreId }) { item ->
+                    items(
+                        items = trashedItems,
+                        key = { it.mediaStoreId },
+                        contentType = { if (it.isVideo) "video_trash" else "photo_trash" },
+                    ) { item ->
                         val isSelected = item.mediaStoreId in selectedIds
                         val daysLeft = item.trashedAtMillis?.let {
                             TrashRetentionPolicy.daysRemaining(it, nowMillis)

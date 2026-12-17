@@ -228,15 +228,18 @@ fun CustomAlbumDetailScreen(
                         onColumnsChange = { columnCount = it },
                     ),
             ) {
-                items(items = albumItems, key = { it.mediaStoreId }) { item ->
-                    val isSelected = item.mediaStoreId in selectedIds
+                items(
+                    items = albumItems,
+                    key = { it.mediaStoreId },
+                    contentType = { if (it.isVideo) "video_cell" else "photo_cell" },
+                ) { item ->
                     PhotoGridItemCell(
                         item = item,
                         isSelectionMode = isSelectionMode,
-                        isSelected = isSelected,
+                        isSelectedProvider = { item.mediaStoreId in selectedIds },
                         onClick = {
                             if (isSelectionMode) {
-                                selectedIds = if (isSelected) {
+                                selectedIds = if (item.mediaStoreId in selectedIds) {
                                     selectedIds - item.mediaStoreId
                                 } else {
                                     selectedIds + item.mediaStoreId
@@ -246,7 +249,7 @@ fun CustomAlbumDetailScreen(
                             }
                         },
                         onLongClick = {
-                            selectedIds = if (isSelected) {
+                            selectedIds = if (item.mediaStoreId in selectedIds) {
                                 selectedIds - item.mediaStoreId
                             } else {
                                 selectedIds + item.mediaStoreId

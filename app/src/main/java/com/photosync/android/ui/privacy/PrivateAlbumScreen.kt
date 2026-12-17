@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.media.MediaShareHelper
+import com.photosync.android.ui.components.ThumbnailRequests
+import com.photosync.android.ui.components.rememberThumbnailRequest
 
 /**
  * Biometric-gated hidden folder keeping sensitive photos out of the main gallery.
@@ -308,8 +310,17 @@ fun PrivateAlbumScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                items(hiddenItems, key = { it.mediaStoreId }) { item ->
+                items(
+                    items = hiddenItems,
+                    key = { it.mediaStoreId },
+                    contentType = { if (it.isVideo) "video_private" else "photo_private" },
+                ) { item ->
                     val isSelected = item.mediaStoreId in selectedIds
+                    val request = rememberThumbnailRequest(
+                        context = context,
+                        contentUri = item.contentUri,
+                        targetSizePx = ThumbnailRequests.GRID_THUMB_PX,
+                    )
                     Box(
                         modifier = Modifier
                             .aspectRatio(1f)
@@ -335,7 +346,7 @@ fun PrivateAlbumScreen(
                             ),
                     ) {
                         AsyncImage(
-                            model = item.contentUri,
+                            model = request,
                             contentDescription = item.displayName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

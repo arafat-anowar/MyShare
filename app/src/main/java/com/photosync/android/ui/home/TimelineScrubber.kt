@@ -1,13 +1,13 @@
 package com.photosync.android.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -115,13 +116,16 @@ object TimelineIndex {
     }
 }
 
+private class ScrubberTrackMetrics(var usableHeightPx: Float = 1f)
+
 /**
- * Right-edge draggable month/year fast-scrubber overlay for long photo timelines.
+ * Right-edge draggable month/year fast-scrubber overlay using Layout-phase offset deferral
+ * so scrolling never forces grid recomposition.
  */
 @Composable
 fun TimelineFastScrubber(
     anchors: List<TimelineAnchor>,
-    firstVisibleItemIndex: Int,
+    firstVisibleItemIndexProvider: () -> Int,
     totalGridItems: Int,
     onJumpToIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -130,52 +134,58 @@ fun TimelineFastScrubber(
 
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-
-    val scrollFraction = remember(firstVisibleItemIndex, totalGridItems) {
-        (firstVisibleItemIndex.toFloat() / totalGridItems.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-    }
-    val activeFraction = if (isDragging) dragFraction else scrollFraction
-    val activeAnchor = remember(anchors, isDragging, dragFraction, firstVisibleItemIndex) {
-        if (isDragging) {
-            TimelineIndex.anchorForFraction(anchors, dragFraction)
-        } else {
-            TimelineIndex.anchorForVisibleItem(anchors, firstVisibleItemIndex)
-        }
-    }
+    val trackMetrics = remember { ScrubberTrackMetrics() }
 
     val handleSizeDp = 38.dp
     val density = LocalDensity.current
     val handleSizePx = with(density) { handleSizeDp.toPx() }
     val bubbleGapPx = with(density) { 42.dp.roundToPx() }
+    val safeTotalItems = totalGridItems.coerceAtLeast(1).toFloat()
 
-    BoxWithConstraints(
+    fun currentOffsetY(): Int {
+        val fraction = if (isDragging) {
+            dragFraction
+        } else {
+            (firstVisibleItemIndexProvider().toFloat() / safeTotalItems).coerceIn(0f, 1f)
+        }
+        return (fraction * trackMetrics.usableHeightPx).roundToInt()
+    }
+
+    val dragAnchor = if (isDragging) {
+        TimelineIndex.anchorForFraction(anchors, dragFraction)
+    } else {
+        null
+    }
+
+    Box(
         modifier = modifier
             .fillMaxHeight()
             .width(176.dp)
-            .padding(top = 12.dp, bottom = 104.dp, end = 6.dp),
+            .padding(top = 12.dp, bottom = 104.dp, end = 6.dp)
+            .onSizeChanged { size ->
+                trackMetrics.usableHeightPx = (size.height.toFloat() - handleSizePx).coerceAtLeast(1f)
+            },
     ) {
-        val trackHeightPx = (constraints.maxHeight.toFloat() - handleSizePx).coerceAtLeast(1f)
-        val thumbOffsetY = (activeFraction * trackHeightPx).roundToInt()
-
-        // Interactive right-edge drag strip + thumb handle.
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .fillMaxHeight()
                 .width(36.dp)
-                .pointerInput(anchors, trackHeightPx) {
+                .pointerInput(anchors) {
                     detectTapGestures { offset ->
-                        val nextFraction = ((offset.y - handleSizePx / 2f) / trackHeightPx).coerceIn(0f, 1f)
+                        val nextFraction = ((offset.y - handleSizePx / 2f) / trackMetrics.usableHeightPx)
+                            .coerceIn(0f, 1f)
                         TimelineIndex.anchorForFraction(anchors, nextFraction)?.let { target ->
                             onJumpToIndex(target.firstItemIndex)
                         }
                     }
                 }
-                .pointerInput(anchors, trackHeightPx) {
+                .pointerInput(anchors) {
                     detectDragGestures(
                         onDragStart = { offset ->
                             isDragging = true
-                            val nextFraction = ((offset.y - handleSizePx / 2f) / trackHeightPx).coerceIn(0f, 1f)
+                            val nextFraction = ((offset.y - handleSizePx / 2f) / trackMetrics.usableHeightPx)
+                                .coerceIn(0f, 1f)
                             dragFraction = nextFraction
                             TimelineIndex.anchorForFraction(anchors, nextFraction)?.let { target ->
                                 onJumpToIndex(target.firstItemIndex)
@@ -185,7 +195,7 @@ fun TimelineFastScrubber(
                         onDragCancel = { isDragging = false },
                         onDrag = { change, _ ->
                             change.consume()
-                            val nextFraction = ((change.position.y - handleSizePx / 2f) / trackHeightPx)
+                            val nextFraction = ((change.position.y - handleSizePx / 2f) / trackMetrics.usableHeightPx)
                                 .coerceIn(0f, 1f)
                             dragFraction = nextFraction
                             TimelineIndex.anchorForFraction(anchors, nextFraction)?.let { target ->
@@ -201,7 +211,7 @@ fun TimelineFastScrubber(
                 shadowElevation = if (isDragging) 8.dp else 3.dp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset { IntOffset(0, thumbOffsetY) }
+                    .offset { IntOffset(0, currentOffsetY()) }
                     .size(width = 28.dp, height = handleSizeDp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -220,17 +230,17 @@ fun TimelineFastScrubber(
         }
 
         AnimatedVisibility(
-            visible = isDragging && activeAnchor != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = isDragging && dragAnchor != null,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(150)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset { IntOffset(-bubbleGapPx, thumbOffsetY) },
+                .offset { IntOffset(-bubbleGapPx, currentOffsetY()) },
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.inverseSurface,
-                shadowElevation = 8.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier.height(36.dp),
             ) {
                 Row(
@@ -239,7 +249,7 @@ fun TimelineFastScrubber(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = activeAnchor?.label.orEmpty(),
+                        text = dragAnchor?.label.orEmpty(),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.inverseOnSurface,

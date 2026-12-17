@@ -1,6 +1,8 @@
 package com.photosync.android.ui.viewer
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -69,7 +71,9 @@ import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.media.MediaShareHelper
+import com.photosync.android.ui.components.ThumbnailRequests
 import com.photosync.android.ui.components.rememberReducedMotion
+import com.photosync.android.ui.components.rememberThumbnailRequest
 import com.photosync.android.ui.theme.LocalGalleryChromeColors
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -159,6 +163,7 @@ fun MediaViewerScreen(
     ) {
         HorizontalPager(
             state = pagerState,
+            beyondViewportPageCount = 1,
             userScrollEnabled = !isCurrentPageZoomed,
             key = { index -> items[index].mediaStoreId },
             modifier = Modifier.fillMaxSize(),
@@ -300,8 +305,8 @@ private fun ViewerChromeOverlay(
     } else {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(150, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(140, easing = FastOutSlowInEasing)),
         ) {
             content()
         }
@@ -452,6 +457,7 @@ private fun ViewerBottomDock(
     modifier: Modifier = Modifier,
 ) {
     val chrome = LocalGalleryChromeColors.current
+    val context = LocalContext.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -473,8 +479,14 @@ private fun ViewerBottomDock(
                 itemsIndexed(
                     items = items,
                     key = { _, item -> item.mediaStoreId },
+                    contentType = { _, item -> if (item.isVideo) "video_thumb" else "photo_thumb" },
                 ) { index, thumb ->
                     val isCurrent = index == currentIndex
+                    val thumbRequest = rememberThumbnailRequest(
+                        context = context,
+                        contentUri = thumb.contentUri,
+                        targetSizePx = ThumbnailRequests.FILMSTRIP_THUMB_PX,
+                    )
                     Box(
                         modifier = Modifier
                             .width(if (isCurrent) 42.dp else 32.dp)
@@ -494,7 +506,7 @@ private fun ViewerBottomDock(
                             .clickable { onSelectThumbnail(index) },
                     ) {
                         AsyncImage(
-                            model = thumb.contentUri,
+                            model = thumbRequest,
                             contentDescription = thumb.displayName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

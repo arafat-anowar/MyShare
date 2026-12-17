@@ -59,6 +59,8 @@ import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.media.GeoLocationCluster
 import com.photosync.android.media.GpsCoordinateExtractor
+import com.photosync.android.ui.components.ThumbnailRequests
+import com.photosync.android.ui.components.rememberThumbnailRequest
 
 /**
  * Displays geotagged library photos grouped by spatial area with an offline coordinate overview
@@ -173,9 +175,18 @@ fun LocationsScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                items(selectedCluster.items, key = { it.mediaStoreId }) { item ->
+                items(
+                    items = selectedCluster.items,
+                    key = { it.mediaStoreId },
+                    contentType = { if (it.isVideo) "video_location" else "photo_location" },
+                ) { item ->
+                    val request = rememberThumbnailRequest(
+                        context = context,
+                        contentUri = item.contentUri,
+                        targetSizePx = ThumbnailRequests.GRID_THUMB_PX,
+                    )
                     AsyncImage(
-                        model = item.contentUri,
+                        model = request,
                         contentDescription = item.displayName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

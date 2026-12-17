@@ -53,9 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +69,8 @@ import com.photosync.android.data.AlbumSelectionEntity
 import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
+import com.photosync.android.ui.components.ThumbnailRequests
+import com.photosync.android.ui.components.rememberThumbnailRequest
 import com.photosync.android.ui.theme.PhotoSyncTheme
 
 data class AlbumSummaryItem(
@@ -302,7 +306,11 @@ fun AlbumsScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (filteredCustomAlbums.isNotEmpty() || favoritesCount > 0) {
-                    item(span = { GridItemSpan(3) }) {
+                    item(
+                        key = "header_my_albums",
+                        span = { GridItemSpan(3) },
+                        contentType = "section_header",
+                    ) {
                         Text(
                             text = "My albums",
                             fontSize = 16.sp,
@@ -312,7 +320,10 @@ fun AlbumsScreen(
                         )
                     }
                     if (favoritesCount > 0) {
-                        item(key = "virtual_favorites") {
+                        item(
+                            key = "virtual_favorites",
+                            contentType = "virtual_album",
+                        ) {
                             VirtualAlbumGridCard(
                                 title = "Favorites",
                                 count = favoritesCount,
@@ -323,7 +334,11 @@ fun AlbumsScreen(
                             )
                         }
                     }
-                    items(filteredCustomAlbums, key = { "custom_${it.albumId}" }) { custom ->
+                    items(
+                        items = filteredCustomAlbums,
+                        key = { "custom_${it.albumId}" },
+                        contentType = { "virtual_album" },
+                    ) { custom ->
                         VirtualAlbumGridCard(
                             title = custom.name,
                             count = custom.itemCount,
@@ -336,7 +351,11 @@ fun AlbumsScreen(
                 }
 
                 if (filteredAlbums.isNotEmpty()) {
-                    item(span = { GridItemSpan(3) }) {
+                    item(
+                        key = "header_all_albums",
+                        span = { GridItemSpan(3) },
+                        contentType = "section_header",
+                    ) {
                         Text(
                             text = "All albums",
                             fontSize = 16.sp,
@@ -345,7 +364,11 @@ fun AlbumsScreen(
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                         )
                     }
-                    items(filteredAlbums, key = { it.albumName }) { album ->
+                    items(
+                        items = filteredAlbums,
+                        key = { it.albumName },
+                        contentType = { "device_album" },
+                    ) { album ->
                         AlbumGridCard(
                             album = album,
                             isBackupSelectMode = isBackupSelectMode,
@@ -385,6 +408,7 @@ private fun VirtualAlbumGridCard(
     badgeTint: Color,
     onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -394,11 +418,30 @@ private fun VirtualAlbumGridCard(
             .clickable(onClick = onClick),
     ) {
         if (coverUri != null) {
+            val coverRequest = rememberThumbnailRequest(
+                context = context,
+                contentUri = coverUri,
+                targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
+            )
             AsyncImage(
-                model = coverUri,
+                model = coverRequest,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val gradient = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.08f),
+                                Color.Black.copy(alpha = 0.65f),
+                            ),
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(gradient)
+                        }
+                    },
             )
         } else {
             Icon(
@@ -410,19 +453,6 @@ private fun VirtualAlbumGridCard(
                     .align(Alignment.Center),
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.08f),
-                            Color.Black.copy(alpha = 0.65f),
-                        ),
-                    ),
-                ),
-        )
         Icon(
             imageVector = badgeIcon,
             contentDescription = null,
@@ -477,6 +507,7 @@ private fun AlbumGridCard(
         Modifier
     }
 
+    val context = LocalContext.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -487,11 +518,30 @@ private fun AlbumGridCard(
             .clickable(onClick = onClick),
     ) {
         if (album.coverUri != null) {
+            val coverRequest = rememberThumbnailRequest(
+                context = context,
+                contentUri = album.coverUri,
+                targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
+            )
             AsyncImage(
-                model = album.coverUri,
+                model = coverRequest,
                 contentDescription = album.albumName,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val gradient = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.08f),
+                                Color.Black.copy(alpha = 0.65f),
+                            ),
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(gradient)
+                        }
+                    },
             )
         } else {
             Icon(
@@ -503,20 +553,6 @@ private fun AlbumGridCard(
                     .align(Alignment.Center),
             )
         }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.08f),
-                            Color.Black.copy(alpha = 0.65f),
-                        ),
-                    ),
-                ),
-        )
 
         if (album.albumName.equals("Camera", ignoreCase = true)) {
             Icon(
