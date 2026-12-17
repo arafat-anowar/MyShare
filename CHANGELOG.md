@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [1.4] - 2026-12-17
+
+### Added
+- Multi-file desktop sharing actions (`DesktopSharingManager`): system clipboard copy (`DataFlavor.javaFileListFlavor` + single-image `DataFlavor.imageFlavor`) and conflict-free folder export (`exportToFolder`) wired into grid selection bar, context menu, and viewer toolbar.
+- Authenticated phone restore endpoint `GET /media/{id}/file` (matching Android `ApiEndpoints.mediaDownload`) and `/media/{id}/download` alias returning full-resolution files with `X-File-Sha256`, `Content-Disposition`, and active-library checks.
+
 ## [1.3] - 2026-12-17
 
 ### Added

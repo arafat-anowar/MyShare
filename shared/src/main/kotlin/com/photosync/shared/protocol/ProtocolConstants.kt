@@ -24,4 +24,5 @@ object ApiEndpoints {
     fun uploadChunk(uploadId: String): String = "/upload/$uploadId/chunk"
     fun uploadComplete(uploadId: String): String = "/upload/$uploadId/complete"
     fun mediaThumb(mediaId: String): String = "/media/$mediaId/thumb"
+    fun mediaDownload(mediaId: String): String = "/media/$mediaId/file"
 }

@@ -20,7 +20,9 @@ import com.photosync.shared.protocol.ProtocolConstants
 import com.photosync.shared.protocol.UploadChunkResponse
 import com.photosync.shared.protocol.UploadCompleteRequest
 import com.photosync.shared.protocol.UploadInitRequest
+import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.ApplicationCall
@@ -35,8 +37,10 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveChannel
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -284,7 +288,7 @@ class PhotoSyncServer(
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing media id"))
                         return@get
                     }
-                    val item = mediaRepository?.findMediaById(id)
+                    val item = mediaRepository?.findActiveMediaById(id)
                     if (item == null) {
                         call.respond(HttpStatusCode.NotFound, mapOf("error" to "Media not found"))
                         return@get
@@ -300,6 +304,14 @@ class PhotoSyncServer(
                     }
                     call.respondBytes(bytes, ContentType.Image.JPEG)
                 }
+
+                get("/media/{id}/file") {
+                    respondMediaDownload(call)
+                }
+
+                get("/media/{id}/download") {
+                    respondMediaDownload(call)
+                }
                 extraRoutes()
             }
         }.start(wait = false)
@@ -314,6 +326,44 @@ class PhotoSyncServer(
             certFingerprintFormatted = tls.certFingerprintFormatted,
         )
         return resolvedPort
+    }
+
+    private suspend fun respondMediaDownload(call: ApplicationCall) {
+        requireAuthorizedDevice(call) ?: return
+        val id = call.parameters["id"]
+        if (id.isNullOrBlank()) {
+            call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing media id"))
+            return
+        }
+        val item = mediaRepository?.findActiveMediaById(id)
+        if (item == null) {
+            call.respond(HttpStatusCode.NotFound, mapOf("error" to "Media not found"))
+            return
+        }
+        val path = java.nio.file.Paths.get(item.storedFilePath)
+        if (!java.nio.file.Files.isRegularFile(path)) {
+            call.respond(HttpStatusCode.NotFound, mapOf("error" to "Backed-up file missing on disk"))
+            return
+        }
+        val contentType = runCatching { ContentType.parse(item.mimeType) }
+            .getOrDefault(ContentType.Application.OctetStream)
+        val safeFileName = item.fileName.replace('"', '_')
+        call.response.header("X-File-Sha256", item.sha256)
+        call.response.header(
+            HttpHeaders.ContentDisposition,
+            ContentDisposition.Attachment.withParameter(
+                ContentDisposition.Parameters.FileName,
+                safeFileName,
+            ).toString(),
+        )
+        call.respondOutputStream(
+            contentType = contentType,
+            contentLength = runCatching { java.nio.file.Files.size(path) }.getOrNull(),
+        ) {
+            java.nio.file.Files.newInputStream(path).use { input ->
+                input.copyTo(this)
+            }
+        }
     }
 
     private suspend fun ensureSyncActive(call: ApplicationCall): Boolean {

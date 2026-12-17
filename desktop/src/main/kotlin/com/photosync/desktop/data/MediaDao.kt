@@ -20,6 +20,9 @@ interface MediaDao {
     @Query("SELECT * FROM media_items WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): MediaEntity?
 
+    @Query("SELECT * FROM media_items WHERE id = :id AND trashedAtMillis IS NULL LIMIT 1")
+    suspend fun findActiveById(id: String): MediaEntity?
+
     @Query("SELECT * FROM media_items WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<MediaEntity>
 

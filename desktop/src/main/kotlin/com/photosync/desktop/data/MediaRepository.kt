@@ -243,6 +243,9 @@ class MediaRepository(
     suspend fun findMediaById(id: String): MediaItemRecord? =
         mediaDao.findById(id)?.toRecord()
 
+    suspend fun findActiveMediaById(id: String): MediaItemRecord? =
+        mediaDao.findActiveById(id)?.toRecord()
+
     suspend fun saveSyncSession(session: SyncSessionRecord) {
         sessionDao.upsert(session.toEntity())
     }
