@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AlbumSelectionEntity::class,
         CustomAlbumEntity::class,
         CustomAlbumMediaCrossRef::class,
+        AiJobEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -27,6 +28,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
     abstract fun syncMediaDao(): SyncMediaDao
     abstract fun albumSelectionDao(): AlbumSelectionDao
     abstract fun customAlbumDao(): CustomAlbumDao
+    abstract fun aiJobDao(): AiJobDao
 
     companion object {
         private const val DB_NAME = "photosync.db"
@@ -100,6 +102,34 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS ai_jobs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        mediaStoreId INTEGER NOT NULL,
+                        contentUri TEXT NOT NULL,
+                        displayName TEXT NOT NULL,
+                        operation TEXT NOT NULL,
+                        remoteJobId TEXT,
+                        status TEXT NOT NULL,
+                        progressPercent INTEGER NOT NULL,
+                        statusMessage TEXT,
+                        errorMessage TEXT,
+                        maskStrokesCount INTEGER NOT NULL,
+                        intensity REAL NOT NULL,
+                        resultLocalPath TEXT,
+                        createdAtMillis INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_ai_jobs_mediaStoreId ON ai_jobs(mediaStoreId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_ai_jobs_status ON ai_jobs(status)")
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -115,6 +145,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 ).build().also { db ->
                     instance = db
                 }

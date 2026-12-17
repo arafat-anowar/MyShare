@@ -9,6 +9,8 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
+import com.photosync.android.ai.AiJobManager
+import com.photosync.android.ai.AiStudioClient
 import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.PhotoSyncDatabase
 import com.photosync.android.data.SyncRepository
@@ -25,7 +27,9 @@ import com.photosync.android.sync.BackupEngine
 import com.photosync.android.sync.ResumableUploader
 import com.photosync.android.sync.SyncController
 import com.photosync.android.sync.SyncPreferencesStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Application entry point holding shared repositories and a tuned Coil 3 [ImageLoader].
@@ -110,6 +114,24 @@ class PhotoSyncApp : Application(), SingletonImageLoader.Factory {
         EditorImageExporter(
             context = this,
             mediaStoreScanner = mediaStoreScanner,
+        )
+    }
+
+    val appScope: CoroutineScope by lazy {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
+    val aiStudioClient: AiStudioClient by lazy {
+        AiStudioClient()
+    }
+
+    val aiJobManager: AiJobManager by lazy {
+        AiJobManager(
+            context = this,
+            aiJobDao = database.aiJobDao(),
+            aiStudioClient = aiStudioClient,
+            editorImageExporter = editorImageExporter,
+            coroutineScope = appScope,
         )
     }
 

@@ -335,6 +335,49 @@ class EditorImageExporter(
         }
     }
 
+    suspend fun saveJpegBytesAsCopy(
+        originalDisplayName: String,
+        imageBytes: ByteArray,
+        prefixTag: String = "ai",
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Result<Uri> = withContext(Dispatchers.IO) {
+        runCatching {
+            val baseName = buildEditedDisplayName(originalDisplayName, nowMillis)
+                .replace("_edit_", "_${prefixTag}_")
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, baseName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.DATE_TAKEN, nowMillis)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PhotoSync Edits")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            }
+            val insertedUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Failed to create MediaStore entry for $baseName")
+            try {
+                resolver.openOutputStream(insertedUri)?.use { output ->
+                    output.write(imageBytes)
+                    output.flush()
+                } ?: throw IOException("Failed to open output stream for $insertedUri")
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    resolver.update(
+                        insertedUri,
+                        ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                        null,
+                        null,
+                    )
+                }
+                insertedUri
+            } catch (t: Throwable) {
+                runCatching { resolver.delete(insertedUri, null, null) }
+                throw t
+            }
+        }
+    }
+
     companion object {
         const val MAX_EXPORT_DIMENSION_PX = 4096
 
