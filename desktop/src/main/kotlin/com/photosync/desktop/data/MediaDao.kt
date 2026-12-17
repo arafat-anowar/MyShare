@@ -11,23 +11,44 @@ interface MediaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: MediaEntity)
 
-    @Query("SELECT * FROM media_items WHERE sha256 = :sha256Lower LIMIT 1")
+    @Query("SELECT * FROM media_items WHERE sha256 = :sha256Lower AND trashedAtMillis IS NULL LIMIT 1")
     suspend fun findBySha256(sha256Lower: String): MediaEntity?
 
-    @Query("SELECT * FROM media_items WHERE sha256 IN (:hashesLower)")
+    @Query("SELECT * FROM media_items WHERE sha256 IN (:hashesLower) AND trashedAtMillis IS NULL")
     suspend fun findBySha256In(hashesLower: List<String>): List<MediaEntity>
 
     @Query("SELECT * FROM media_items WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): MediaEntity?
 
-    @Query("SELECT * FROM media_items ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
+    @Query("SELECT * FROM media_items WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<MediaEntity>
+
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
     suspend fun listAll(): List<MediaEntity>
 
-    @Query("SELECT * FROM media_items ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NULL ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, createdAtMillis DESC")
     fun observeAll(): Flow<List<MediaEntity>>
 
-    @Query("SELECT COUNT(*) FROM media_items")
+    @Query("SELECT COUNT(*) FROM media_items WHERE trashedAtMillis IS NULL")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NOT NULL ORDER BY trashedAtMillis DESC")
+    fun observeTrashed(): Flow<List<MediaEntity>>
+
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NOT NULL ORDER BY trashedAtMillis DESC")
+    suspend fun listTrashed(): List<MediaEntity>
+
+    @Query("SELECT * FROM media_items WHERE trashedAtMillis IS NOT NULL AND trashedAtMillis <= :cutoffMillis")
+    suspend fun listExpiredTrash(cutoffMillis: Long): List<MediaEntity>
+
+    @Query("UPDATE media_items SET trashedAtMillis = :trashedAtMillis, trashOriginalPath = :originalPath, storedFilePath = :stagedPath WHERE id = :id")
+    suspend fun markTrashed(id: String, trashedAtMillis: Long, originalPath: String, stagedPath: String)
+
+    @Query("UPDATE media_items SET trashedAtMillis = NULL, trashOriginalPath = NULL, storedFilePath = :restoredPath WHERE id = :id")
+    suspend fun restoreFromTrash(id: String, restoredPath: String)
+
+    @Query("DELETE FROM media_items WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
 
     @Query("UPDATE media_items SET isFavorite = :favorite WHERE id = :id")
     suspend fun setFavorite(id: String, favorite: Boolean)

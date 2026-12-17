@@ -7,7 +7,7 @@ import com.photosync.shared.protocol.ProtocolConstants
  */
 object DesktopAppConfig {
     const val APP_NAME = "PhotoSync"
-    const val APP_VERSION = "1.2"
+    const val APP_VERSION = "1.3"
     const val MIN_WINDOW_WIDTH = 800
     const val MIN_WINDOW_HEIGHT = 600
     const val DEFAULT_WINDOW_WIDTH = 1120

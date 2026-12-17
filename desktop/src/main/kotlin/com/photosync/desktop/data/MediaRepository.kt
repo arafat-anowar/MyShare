@@ -36,6 +36,12 @@ data class CustomAlbumRecord(
     val mediaIds: List<String> = emptyList(),
 )
 
+data class TrashedMediaItem(
+    val item: LibraryMediaItem,
+    val trashedAtMillis: Long,
+    val originalPath: String,
+)
+
 /**
  * Coordinates Room persistence for backed-up media and sync history on the PC.
  */
@@ -149,6 +155,41 @@ class MediaRepository(
         val existingFavorite = mediaDao.findById(record.id)?.isFavorite == true
         mediaDao.upsert(record.toEntity(albumName = albumName, isFavorite = existingFavorite))
     }
+
+    fun observeTrashedMedia(): Flow<List<TrashedMediaItem>> =
+        mediaDao.observeTrashed().map { entities -> entities.map { it.toTrashedItem() } }
+
+    suspend fun listTrashedMedia(): List<TrashedMediaItem> =
+        mediaDao.listTrashed().map { it.toTrashedItem() }
+
+    suspend fun listExpiredTrash(cutoffMillis: Long): List<TrashedMediaItem> =
+        mediaDao.listExpiredTrash(cutoffMillis).map { it.toTrashedItem() }
+
+    suspend fun findTrashedOrActiveByIds(ids: List<String>): List<MediaEntity> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.distinct().chunked(500).flatMap { mediaDao.findByIds(it) }
+    }
+
+    suspend fun markTrashed(id: String, trashedAtMillis: Long, originalPath: String, stagedPath: String) {
+        mediaDao.markTrashed(id, trashedAtMillis, originalPath, stagedPath)
+    }
+
+    suspend fun restoreFromTrash(id: String, restoredPath: String) {
+        mediaDao.restoreFromTrash(id, restoredPath)
+    }
+
+    suspend fun deleteByIds(ids: List<String>) {
+        if (ids.isEmpty()) return
+        for (chunk in ids.distinct().chunked(500)) {
+            mediaDao.deleteByIds(chunk)
+        }
+    }
+
+    private fun MediaEntity.toTrashedItem(): TrashedMediaItem = TrashedMediaItem(
+        item = toLibraryItem(),
+        trashedAtMillis = trashedAtMillis ?: createdAtMillis,
+        originalPath = trashOriginalPath ?: storedFilePath,
+    )
 
     suspend fun setFavorite(id: String, favorite: Boolean) {
         mediaDao.setFavorite(id, favorite)
