@@ -88,6 +88,8 @@ fun PhotosHomeScreen(
     onOpenItem: (LibraryMediaItem) -> Unit = {},
     onShowInFolder: (LibraryMediaItem) -> Unit = {},
     onShowInfo: (LibraryMediaItem) -> Unit = {},
+    onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
+    onSetSelectionFavorite: ((Set<String>, Boolean) -> Unit)? = null,
     onSearchFilterChange: (MediaSearchFilter) -> Unit,
     onToggleFiltersExpanded: () -> Unit = {},
     onThumbnailSizeChange: (Float) -> Unit,
@@ -168,6 +170,8 @@ fun PhotosHomeScreen(
                 onOpenItem = onOpenItem,
                 onShowInFolder = onShowInFolder,
                 onShowInfo = onShowInfo,
+                onToggleFavorite = onToggleFavorite,
+                onSetSelectionFavorite = onSetSelectionFavorite,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }

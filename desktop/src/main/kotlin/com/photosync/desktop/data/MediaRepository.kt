@@ -10,6 +10,7 @@ import java.nio.file.Paths
 data class LibraryMediaItem(
     val record: MediaItemRecord,
     val albumName: String? = null,
+    val isFavorite: Boolean = false,
 ) {
     val isVideo: Boolean
         get() = record.mimeType.startsWith("video/", ignoreCase = true)
@@ -40,15 +41,36 @@ class MediaRepository(
 
     fun observeLibraryMedia(): Flow<List<LibraryMediaItem>> =
         mediaDao.observeAll().map { entities ->
-            entities.map { entity -> LibraryMediaItem(record = entity.toRecord(), albumName = entity.albumName) }
+            entities.map { entity -> entity.toLibraryItem() }
         }
 
     fun observeSessions(): Flow<List<SyncSessionRecord>> =
         sessionDao.observeAll().map { entities -> entities.map { it.toRecord() } }
 
     suspend fun saveMedia(record: MediaItemRecord, albumName: String? = null) {
-        mediaDao.upsert(record.toEntity(albumName))
+        val existingFavorite = mediaDao.findById(record.id)?.isFavorite == true
+        mediaDao.upsert(record.toEntity(albumName = albumName, isFavorite = existingFavorite))
     }
+
+    suspend fun setFavorite(id: String, favorite: Boolean) {
+        mediaDao.setFavorite(id, favorite)
+    }
+
+    suspend fun setFavoriteBatch(ids: List<String>, favorite: Boolean) {
+        if (ids.isEmpty()) return
+        for (chunk in ids.distinct().chunked(500)) {
+            mediaDao.setFavoriteBatch(chunk, favorite)
+        }
+    }
+
+    suspend fun listLibraryMedia(): List<LibraryMediaItem> =
+        mediaDao.listAll().map { it.toLibraryItem() }
+
+    private fun MediaEntity.toLibraryItem(): LibraryMediaItem = LibraryMediaItem(
+        record = toRecord(),
+        albumName = albumName,
+        isFavorite = isFavorite,
+    )
 
     suspend fun findExistingBySha256(sha256: String): MediaItemRecord? {
         val normalized = sha256.trim().lowercase()

@@ -122,6 +122,8 @@ fun DesktopPhotoGrid(
     onOpenItem: (LibraryMediaItem) -> Unit,
     onShowInFolder: (LibraryMediaItem) -> Unit,
     onShowInfo: (LibraryMediaItem) -> Unit,
+    onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
+    onSetSelectionFavorite: ((Set<String>, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val dateGroups = remember(items) { DateGrouping.groupByDate(items) }
@@ -192,8 +194,14 @@ fun DesktopPhotoGrid(
                 },
         ) {
             if (selectionState.selectedIds.isNotEmpty()) {
+                val selectedItems = orderedItems.filter { it.record.id in selectionState.selectedIds }
+                val allFavorited = selectedItems.isNotEmpty() && selectedItems.all { it.isFavorite }
                 SelectionActionBar(
                     selectedCount = selectionState.selectedIds.size,
+                    allFavorited = allFavorited,
+                    onToggleSelectionFavorite = onSetSelectionFavorite?.let { callback ->
+                        { callback(selectionState.selectedIds, !allFavorited) }
+                    },
                     onClear = { onSelectionChange(SelectionState()) },
                 )
             }
@@ -253,6 +261,7 @@ fun DesktopPhotoGrid(
                             },
                             onShowInFolder = { onShowInFolder(item) },
                             onShowInfo = { onShowInfo(item) },
+                            onToggleFavorite = onToggleFavorite?.let { callback -> { callback(item) } },
                         )
                     }
                 }
@@ -264,6 +273,8 @@ fun DesktopPhotoGrid(
 @Composable
 private fun SelectionActionBar(
     selectedCount: Int,
+    allFavorited: Boolean = false,
+    onToggleSelectionFavorite: (() -> Unit)? = null,
     onClear: () -> Unit,
 ) {
     Surface(
@@ -282,8 +293,15 @@ private fun SelectionActionBar(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            TextButton(onClick = onClear) {
-                Text("Clear selection")
+            Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                if (onToggleSelectionFavorite != null) {
+                    TextButton(onClick = onToggleSelectionFavorite) {
+                        Text(if (allFavorited) "Remove favorites" else "Favorite selected")
+                    }
+                }
+                TextButton(onClick = onClear) {
+                    Text("Clear selection")
+                }
             }
         }
     }
@@ -299,6 +317,7 @@ fun PhotoGridThumbnailTile(
     onDoubleClick: () -> Unit,
     onShowInFolder: () -> Unit,
     onShowInfo: () -> Unit,
+    onToggleFavorite: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val bitmap by produceState<ImageBitmap?>(
@@ -392,6 +411,24 @@ fun PhotoGridThumbnailTile(
             }
         }
 
+        if (item.isFavorite) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(4.dp),
+            ) {
+                Icon(
+                    imageVector = PhotoSyncIcons.HeartFilled,
+                    contentDescription = "Favorite",
+                    tint = Color(0xFFFF6B81),
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+
         if (selected) {
             Box(
                 modifier = Modifier
@@ -415,6 +452,15 @@ fun PhotoGridThumbnailTile(
                     onDoubleClick()
                 },
             )
+            if (onToggleFavorite != null) {
+                DropdownMenuItem(
+                    text = { Text(if (item.isFavorite) "Remove favorite" else "Favorite") },
+                    onClick = {
+                        menuExpanded = false
+                        onToggleFavorite()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Show in folder") },
                 onClick = {

@@ -21,7 +21,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.photosync.desktop.data.LibraryMediaItem
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -171,6 +173,7 @@ fun PhotoSyncDesktopShell(
         )
     }
 
+    val appScope = rememberCoroutineScope()
     var themeMode by remember { mutableStateOf(preferencesStore.loadThemeMode()) }
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
@@ -185,6 +188,16 @@ fun PhotoSyncDesktopShell(
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
+    val toggleFavorite: (LibraryMediaItem) -> Unit = { item ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.setFavorite(item.record.id, !item.isFavorite)
+        }
+    }
+    val setSelectionFavorite: (Set<String>, Boolean) -> Unit = { ids, favorite ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.setFavoriteBatch(ids.toList(), favorite)
+        }
+    }
     val syncSessions by mediaRepository.observeSessions().collectAsState(initial = emptyList())
     val storageStats = remember(desktopSettings.backupFolder, libraryItems) {
         StorageUsageMonitor.inspect(desktopSettings.backupFolder, libraryItems)
@@ -324,6 +337,8 @@ fun PhotoSyncDesktopShell(
                                             ),
                                         )
                                     },
+                                    onToggleFavorite = toggleFavorite,
+                                    onSetSelectionFavorite = setSelectionFavorite,
                                     onSearchFilterChange = { photosState = photosState.copy(searchFilter = it) },
                                     onToggleFiltersExpanded = {
                                         photosState = photosState.copy(filtersExpanded = !photosState.filtersExpanded)
@@ -409,12 +424,17 @@ fun PhotoSyncDesktopShell(
                 }
             }
 
+            val libraryById = remember(libraryItems) { libraryItems.associateBy { it.record.id } }
             viewerState?.let { activeViewer ->
+                val liveViewer = activeViewer.copy(
+                    items = activeViewer.items.map { item -> libraryById[item.record.id] ?: item },
+                )
                 DesktopPhotoViewer(
-                    state = activeViewer,
-                    onPrevious = { onViewerStateChange(activeViewer.previous()) },
-                    onNext = { onViewerStateChange(activeViewer.next()) },
-                    onToggleInfo = { onViewerStateChange(activeViewer.toggleInfo()) },
+                    state = liveViewer,
+                    onPrevious = { onViewerStateChange(liveViewer.previous()) },
+                    onNext = { onViewerStateChange(liveViewer.next()) },
+                    onToggleInfo = { onViewerStateChange(liveViewer.toggleInfo()) },
+                    onToggleFavorite = toggleFavorite,
                     onOpenExternally = { item ->
                         DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
                     },
@@ -426,7 +446,7 @@ fun PhotoSyncDesktopShell(
                         PhotoInfoPanel(
                             item = item,
                             onShowInFolder = { DesktopMediaLauncher.showInExplorer(it.record.storedFilePath) },
-                            onClosePanel = { onViewerStateChange(activeViewer.toggleInfo()) },
+                            onClosePanel = { onViewerStateChange(liveViewer.toggleInfo()) },
                         )
                     },
                 )

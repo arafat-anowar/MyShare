@@ -86,6 +86,7 @@ fun DesktopPhotoViewer(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToggleInfo: () -> Unit,
+    onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
     onOpenExternally: (LibraryMediaItem) -> Unit,
     onShowInFolder: (LibraryMediaItem) -> Unit,
     onClose: () -> Unit,
@@ -151,6 +152,21 @@ fun DesktopPhotoViewer(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                        if (onToggleFavorite != null) {
+                            OutlinedButton(onClick = { onToggleFavorite(item) }) {
+                                Icon(
+                                    imageVector = if (item.isFavorite) PhotoSyncIcons.HeartFilled else PhotoSyncIcons.HeartOutline,
+                                    contentDescription = if (item.isFavorite) "Remove favorite" else "Favorite",
+                                    tint = if (item.isFavorite) Color(0xFFFF6B81) else Color(0xFFE8EDF4),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(
+                                    text = if (item.isFavorite) "Favorited" else "Favorite",
+                                    color = Color(0xFFE8EDF4),
+                                )
+                            }
+                        }
                         TextButton(onClick = { onShowInFolder(item) }) {
                             Text("Show in folder", color = Color(0xFFE8EDF4))
                         }

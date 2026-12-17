@@ -218,6 +218,43 @@ object PhotoSyncIcons {
         }
     }
 
+    val HeartOutline: ImageVector by lazy {
+        vectorIcon("HeartOutline") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 20.2f)
+                lineTo(4.7f, 13.1f)
+                curveTo(2.4f, 10.9f, 2.4f, 7.2f, 4.7f, 5.1f)
+                curveTo(6.6f, 3.3f, 9.7f, 3.6f, 11.4f, 5.7f)
+                lineTo(12f, 6.4f)
+                lineTo(12.6f, 5.7f)
+                curveTo(14.3f, 3.6f, 17.4f, 3.3f, 19.3f, 5.1f)
+                curveTo(21.6f, 7.2f, 21.6f, 10.9f, 19.3f, 13.1f)
+                close()
+            }
+        }
+    }
+
+    val HeartFilled: ImageVector by lazy {
+        vectorIcon("HeartFilled") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 20.5f)
+                lineTo(4.5f, 13.3f)
+                curveTo(2.1f, 11f, 2.1f, 7.1f, 4.5f, 4.9f)
+                curveTo(6.5f, 3f, 9.7f, 3.3f, 11.5f, 5.5f)
+                lineTo(12f, 6.1f)
+                lineTo(12.5f, 5.5f)
+                curveTo(14.3f, 3.3f, 17.5f, 3f, 19.5f, 4.9f)
+                curveTo(21.9f, 7.1f, 21.9f, 11f, 19.5f, 13.3f)
+                close()
+            }
+        }
+    }
+
     private inline fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

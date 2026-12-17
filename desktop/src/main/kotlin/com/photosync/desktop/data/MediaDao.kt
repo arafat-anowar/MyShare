@@ -28,6 +28,12 @@ interface MediaDao {
 
     @Query("SELECT COUNT(*) FROM media_items")
     suspend fun count(): Int
+
+    @Query("UPDATE media_items SET isFavorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: String, favorite: Boolean)
+
+    @Query("UPDATE media_items SET isFavorite = :favorite WHERE id IN (:ids)")
+    suspend fun setFavoriteBatch(ids: List<String>, favorite: Boolean)
 }
 
 @Dao

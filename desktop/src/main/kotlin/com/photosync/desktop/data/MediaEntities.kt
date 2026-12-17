@@ -27,6 +27,7 @@ data class MediaEntity(
     val storedFilePath: String,
     val createdAtMillis: Long,
     val albumName: String? = null,
+    val isFavorite: Boolean = false,
 ) {
     fun toRecord(): MediaItemRecord = MediaItemRecord(
         id = id,
@@ -43,7 +44,10 @@ data class MediaEntity(
     )
 }
 
-fun MediaItemRecord.toEntity(albumName: String? = null): MediaEntity = MediaEntity(
+fun MediaItemRecord.toEntity(
+    albumName: String? = null,
+    isFavorite: Boolean = false,
+): MediaEntity = MediaEntity(
     id = id,
     fileName = fileName,
     relativePath = relativePath,
@@ -56,6 +60,7 @@ fun MediaItemRecord.toEntity(albumName: String? = null): MediaEntity = MediaEnti
     storedFilePath = storedFilePath,
     createdAtMillis = createdAtMillis,
     albumName = albumName,
+    isFavorite = isFavorite,
 )
 
 @Entity(tableName = "sync_sessions")
