@@ -10,6 +10,7 @@ import com.photosync.shared.protocol.PingResponse
 import com.photosync.shared.protocol.ProtocolConstants
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.applicationEnvironment
@@ -18,6 +19,7 @@ import io.ktor.server.engine.sslConnector
 import io.ktor.server.netty.Netty
 import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
@@ -131,6 +133,7 @@ class PhotoSyncServer(
                 }
 
                 get(ApiEndpoints.PING) {
+                    requireAuthorizedDevice(call) ?: return@get
                     call.respond(
                         PingResponse(
                             ok = true,
@@ -154,6 +157,17 @@ class PhotoSyncServer(
             certFingerprintFormatted = tls.certFingerprintFormatted,
         )
         return resolvedPort
+    }
+
+    suspend fun requireAuthorizedDevice(call: ApplicationCall): PairedDevice? {
+        val key = call.request.header(ProtocolConstants.HEADER_DEVICE_KEY)?.trim()
+        val matched = if (key.isNullOrEmpty()) null else deviceStore.findByDeviceKey(key)
+        if (matched == null) {
+            call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Missing or invalid device key"))
+            return null
+        }
+        deviceStore.touchLastSeen(matched.deviceId, clockMillis())
+        return matched
     }
 
     @Synchronized

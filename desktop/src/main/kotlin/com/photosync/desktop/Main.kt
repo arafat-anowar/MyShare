@@ -37,6 +37,7 @@ import com.photosync.desktop.ui.components.SidebarStorageState
 import com.photosync.desktop.ui.screens.AlbumsScreenShell
 import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreenShell
+import com.photosync.desktop.ui.screens.PhoneConnectionStatus
 import com.photosync.desktop.ui.screens.PhotosHomeScreen
 import com.photosync.desktop.ui.screens.PhotosScreenState
 import com.photosync.desktop.ui.screens.SettingsScreenShell
@@ -85,6 +86,13 @@ fun PhotoSyncDesktopShell() {
     val pairedDevices by deviceStore.devices.collectAsState()
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
+    val nowMillis = System.currentTimeMillis()
+    val connectionStatus = when {
+        pairedDevices.isEmpty() -> PhoneConnectionStatus.NO_PHONE
+        pairedDevices.any { (it.lastSeenMillis ?: 0L) >= nowMillis - 120_000L } -> PhoneConnectionStatus.ONLINE
+        else -> PhoneConnectionStatus.OFFLINE
+    }
+    val effectivePhotosState = photosState.copy(connectionStatus = connectionStatus)
 
     val regenerateQr: () -> Unit = {
         if (server.actualPort > 0) {
@@ -137,7 +145,7 @@ fun PhotoSyncDesktopShell() {
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         when (selectedDestination) {
                             DesktopDestination.PHOTOS -> PhotosHomeScreen(
-                                state = photosState,
+                                state = effectivePhotosState,
                                 onSearchQueryChange = { photosState = photosState.copy(searchQuery = it) },
                                 onThumbnailSizeChange = { photosState = photosState.copy(thumbnailSizeDp = it) },
                                 onShowPairingQr = {
