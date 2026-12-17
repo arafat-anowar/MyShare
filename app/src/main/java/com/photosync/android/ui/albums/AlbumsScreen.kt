@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
@@ -65,7 +67,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.photosync.android.data.AlbumGroupSummary
 import com.photosync.android.data.AlbumSelectionEntity
+import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
@@ -107,12 +111,15 @@ fun buildAlbumSummaries(
 fun AlbumsScreen(
     albums: List<AlbumSummaryItem>,
     customAlbums: List<CustomAlbumSummary> = emptyList(),
+    albumGroups: List<AlbumGroupSummary> = emptyList(),
     favoritesCount: Int = 0,
     favoritesCoverUri: String? = null,
     onAlbumClick: (String) -> Unit = {},
     onCustomAlbumClick: (Long) -> Unit = {},
+    onAlbumGroupClick: (Long) -> Unit = {},
     onFavoritesClick: () -> Unit = {},
     onCreateCustomAlbum: (String) -> Unit = {},
+    onCreateAlbumGroup: (String, Set<String>) -> Unit = { _, _ -> },
     onToggleAlbumBackup: (albumName: String, enabled: Boolean) -> Unit,
     onPairPcClick: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
@@ -123,15 +130,64 @@ fun AlbumsScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isBackupSelectMode by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showCreateChoiceSheet by remember { mutableStateOf(false) }
     var showCreateAlbumDialog by remember { mutableStateOf(false) }
+    var showCreateGroupSheet by remember { mutableStateOf(false) }
 
-    val filteredAlbums = remember(albums, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) albums else albums.filter { it.albumName.contains(q, ignoreCase = true) }
+    val allGroupableOptions = remember(customAlbums, albums) {
+        val customOptions = customAlbums.map { custom ->
+            GroupableAlbumOption(
+                memberKey = CustomAlbumRepository.customMemberKey(custom.albumId),
+                title = custom.name,
+                count = custom.itemCount,
+                coverUri = custom.coverUri,
+                isCustom = true,
+            )
+        }
+        val deviceOptions = albums.map { album ->
+            GroupableAlbumOption(
+                memberKey = CustomAlbumRepository.deviceMemberKey(album.albumName),
+                title = album.albumName,
+                count = album.totalCount,
+                coverUri = album.coverUri,
+                isCustom = false,
+            )
+        }
+        customOptions + deviceOptions
     }
-    val filteredCustomAlbums = remember(customAlbums, searchQuery) {
+    val optionByMemberKey = remember(allGroupableOptions) {
+        allGroupableOptions.associateBy { it.memberKey }
+    }
+    val groupedMemberKeys = remember(albumGroups) {
+        albumGroups.flatMap { it.memberKeys }.toSet()
+    }
+    val filteredGroups = remember(albumGroups, searchQuery) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) customAlbums else customAlbums.filter { it.name.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) albumGroups else albumGroups.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val filteredAlbums = remember(albums, searchQuery, isBackupSelectMode, groupedMemberKeys) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            if (isBackupSelectMode) {
+                albums
+            } else {
+                albums.filterNot { CustomAlbumRepository.deviceMemberKey(it.albumName) in groupedMemberKeys }
+            }
+        } else {
+            albums.filter { it.albumName.contains(q, ignoreCase = true) }
+        }
+    }
+    val filteredCustomAlbums = remember(customAlbums, searchQuery, isBackupSelectMode, groupedMemberKeys) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            if (isBackupSelectMode) {
+                customAlbums
+            } else {
+                customAlbums.filterNot { CustomAlbumRepository.customMemberKey(it.albumId) in groupedMemberKeys }
+            }
+        } else {
+            customAlbums.filter { it.name.contains(q, ignoreCase = true) }
+        }
     }
     val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
 
@@ -205,10 +261,10 @@ fun AlbumsScreen(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { showCreateAlbumDialog = true }) {
+                    IconButton(onClick = { showCreateChoiceSheet = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = "Create album",
+                            contentDescription = "Create album or group",
                             tint = MaterialTheme.colorScheme.onBackground,
                         )
                     }
@@ -247,6 +303,13 @@ fun AlbumsScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text("Create group") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showCreateGroupSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Choose backup albums") },
                                 onClick = {
                                     showMoreMenu = false
@@ -273,7 +336,7 @@ fun AlbumsScreen(
             }
         }
 
-        if (filteredAlbums.isEmpty() && filteredCustomAlbums.isEmpty() && favoritesCount == 0) {
+        if (filteredGroups.isEmpty() && filteredAlbums.isEmpty() && filteredCustomAlbums.isEmpty() && favoritesCount == 0) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -305,6 +368,35 @@ fun AlbumsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (filteredGroups.isNotEmpty() && !isBackupSelectMode) {
+                    item(
+                        key = "header_album_groups",
+                        span = { GridItemSpan(3) },
+                        contentType = "section_header",
+                    ) {
+                        Text(
+                            text = "Album groups",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                    items(
+                        items = filteredGroups,
+                        key = { "group_${it.groupId}" },
+                        contentType = { "album_group" },
+                    ) { group ->
+                        val resolvedMembers = remember(group.memberKeys, optionByMemberKey) {
+                            group.memberKeys.mapNotNull { optionByMemberKey[it] }
+                        }
+                        AlbumGroupGridCard(
+                            group = group,
+                            memberOptions = resolvedMembers,
+                            onClick = { onAlbumGroupClick(group.groupId) },
+                        )
+                    }
+                }
                 if (filteredCustomAlbums.isNotEmpty() || favoritesCount > 0) {
                     item(
                         key = "header_my_albums",
@@ -386,16 +478,209 @@ fun AlbumsScreen(
         }
     }
 
+    if (showCreateChoiceSheet) {
+        CreateAlbumOrGroupSheet(
+            onDismiss = { showCreateChoiceSheet = false },
+            onSelectCreateAlbum = {
+                showCreateChoiceSheet = false
+                showCreateAlbumDialog = true
+            },
+            onSelectCreateGroup = {
+                showCreateChoiceSheet = false
+                showCreateGroupSheet = true
+            },
+        )
+    }
+
     if (showCreateAlbumDialog) {
         AlbumNameDialog(
             title = "Create album",
+            placeholder = "Album name",
+            subtitle = "Collect photos & videos in a custom album",
             confirmLabel = "Create",
+            isGroupDialog = false,
             onDismiss = { showCreateAlbumDialog = false },
             onConfirm = { name ->
                 showCreateAlbumDialog = false
                 onCreateCustomAlbum(name)
             },
         )
+    }
+
+    if (showCreateGroupSheet) {
+        CreateGroupSheet(
+            availableAlbums = allGroupableOptions,
+            onDismiss = { showCreateGroupSheet = false },
+            onCreateGroup = { name, selectedKeys ->
+                showCreateGroupSheet = false
+                onCreateAlbumGroup(name, selectedKeys)
+            },
+        )
+    }
+}
+
+@Composable
+private fun AlbumGroupGridCard(
+    group: AlbumGroupSummary,
+    memberOptions: List<GroupableAlbumOption>,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val coverUris = remember(memberOptions) {
+        memberOptions.mapNotNull { it.coverUri }.take(4)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.84f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick),
+    ) {
+        if (coverUris.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val gradient = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.10f),
+                                Color.Black.copy(alpha = 0.70f),
+                            ),
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(gradient)
+                        }
+                    },
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    repeat(2) { col ->
+                        val uri = coverUris.getOrNull(col)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            if (uri != null) {
+                                AsyncImage(
+                                    model = rememberThumbnailRequest(
+                                        context = context,
+                                        contentUri = uri,
+                                        targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
+                                    ),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    repeat(2) { col ->
+                        val uri = coverUris.getOrNull(2 + col)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            if (uri != null) {
+                                AsyncImage(
+                                    model = rememberThumbnailRequest(
+                                        context = context,
+                                        contentUri = uri,
+                                        targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
+                                    ),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.FolderCopy,
+                contentDescription = group.name,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(34.dp)
+                    .align(Alignment.Center),
+            )
+        }
+
+        Surface(
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.42f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(7.dp)
+                .size(22.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.FolderCopy,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val subtitleColor = if (coverUris.isNotEmpty()) {
+                Color.White
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+            val countColor = if (coverUris.isNotEmpty()) {
+                Color.White.copy(alpha = 0.85f)
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Text(
+                text = group.name,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = subtitleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            val resolvedCount = memberOptions.size
+            Text(
+                text = "$resolvedCount ${if (resolvedCount == 1) "album" else "albums"}",
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                color = countColor,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

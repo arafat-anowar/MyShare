@@ -116,6 +116,9 @@ class MainActivity : FragmentActivity() {
             val customAlbums by remember {
                 customAlbumRepository.observeCustomAlbumSummaries(allMediaFlow)
             }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val albumGroups by remember {
+                customAlbumRepository.observeAlbumGroups()
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
             val albumSelections by syncRepository.observeAlbumSelections().collectAsStateWithLifecycle(initialValue = emptyList())
             val summaryCounts by syncRepository.observeSummaryCounts().collectAsStateWithLifecycle(initialValue = SyncSummaryCounts())
             val backupProgress by backupEngine.progress.collectAsStateWithLifecycle()
@@ -370,6 +373,7 @@ class MainActivity : FragmentActivity() {
                     settingsState = mergedSettings,
                     albums = albums,
                     customAlbums = customAlbums,
+                    albumGroups = albumGroups,
                     hiddenItems = hiddenItems,
                     locatedMedia = locatedMedia,
                     trashedItems = trashedItems,
@@ -488,6 +492,31 @@ class MainActivity : FragmentActivity() {
                     onRemoveFromCustomAlbum = { albumId, ids ->
                         coroutineScope.launch(Dispatchers.IO) {
                             ids.forEach { customAlbumRepository.removeItem(albumId, it) }
+                        }
+                    },
+                    onCreateAlbumGroup = { name, initialKeys ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.createGroup(name, initialKeys)
+                        }
+                    },
+                    onRenameAlbumGroup = { groupId, newName ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.renameGroup(groupId, newName)
+                        }
+                    },
+                    onDeleteAlbumGroup = { groupId ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.deleteGroup(groupId)
+                        }
+                    },
+                    onAddAlbumsToGroup = { groupId, keys ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.addMembersToGroup(groupId, keys)
+                        }
+                    },
+                    onRemoveAlbumsFromGroup = { groupId, keys ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.removeMembersFromGroup(groupId, keys)
                         }
                     },
                     onRequestMediaPermissionClick = {

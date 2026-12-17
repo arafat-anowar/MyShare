@@ -36,6 +36,8 @@ import androidx.navigation.navArgument
 import com.photosync.android.PhotoSyncApp
 import com.photosync.android.ai.AiMaskStroke
 import com.photosync.android.data.AiJobEntity
+import com.photosync.android.data.AlbumGroupSummary
+import com.photosync.android.data.CustomAlbumRepository
 import com.photosync.android.data.CustomAlbumSummary
 import com.photosync.android.data.FaceClusterEntity
 import com.photosync.android.data.SyncMediaEntity
@@ -48,9 +50,11 @@ import com.photosync.android.smart.SmartCleanupEngine
 import com.photosync.android.sync.BackupProgressState
 import com.photosync.android.ui.ai.AiStudioScreen
 import com.photosync.android.ui.albums.AlbumDetailScreen
+import com.photosync.android.ui.albums.AlbumGroupDetailScreen
 import com.photosync.android.ui.albums.AlbumSummaryItem
 import com.photosync.android.ui.albums.AlbumsScreen
 import com.photosync.android.ui.albums.CustomAlbumDetailScreen
+import com.photosync.android.ui.albums.GroupableAlbumOption
 import com.photosync.android.ui.collections.CollectionsScreen
 import com.photosync.android.ui.collections.MediaLibraryFilters
 import com.photosync.android.ui.collections.ShotTypesScreen
@@ -101,6 +105,7 @@ private const val ROUTE_SMART_CLEANUP = "smart_cleanup"
 private const val ROUTE_PEOPLE = "people"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
+private const val ROUTE_ALBUM_GROUP = "group/{groupId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
 private const val ROUTE_VIEWER = "viewer/{mediaId}?album={albumName}&filter={filterType}&search={fromSearch}&customId={customAlbumId}&private={fromPrivate}&locationKey={locationKey}"
 
@@ -116,6 +121,7 @@ fun PhotoSyncRootScreen(
     settingsState: SettingsUiState = SettingsUiState(),
     albums: List<AlbumSummaryItem> = emptyList(),
     customAlbums: List<CustomAlbumSummary> = emptyList(),
+    albumGroups: List<AlbumGroupSummary> = emptyList(),
     hiddenItems: List<SyncMediaEntity> = emptyList(),
     locatedMedia: List<SyncMediaEntity> = emptyList(),
     trashedItems: List<SyncMediaEntity> = emptyList(),
@@ -149,6 +155,11 @@ fun PhotoSyncRootScreen(
     onDeleteCustomAlbum: (Long) -> Unit = {},
     onAddToCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
     onRemoveFromCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
+    onCreateAlbumGroup: (String, Set<String>) -> Unit = { _, _ -> },
+    onRenameAlbumGroup: (Long, String) -> Unit = { _, _ -> },
+    onDeleteAlbumGroup: (Long) -> Unit = {},
+    onAddAlbumsToGroup: (Long, Set<String>) -> Unit = { _, _ -> },
+    onRemoveAlbumsFromGroup: (Long, Set<String>) -> Unit = { _, _ -> },
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onChargingOnlyChange: (Boolean) -> Unit = {},
     onBackupVideosChange: (Boolean) -> Unit = {},
@@ -361,6 +372,7 @@ fun PhotoSyncRootScreen(
                 AlbumsScreen(
                     albums = albums,
                     customAlbums = customAlbums,
+                    albumGroups = albumGroups,
                     favoritesCount = favoriteItems.size,
                     favoritesCoverUri = favoriteItems.firstOrNull()?.contentUri,
                     onAlbumClick = { albumName ->
@@ -373,6 +385,11 @@ fun PhotoSyncRootScreen(
                             launchSingleTop = true
                         }
                     },
+                    onAlbumGroupClick = { groupId ->
+                        navController.navigate("group/$groupId") {
+                            launchSingleTop = true
+                        }
+                    },
                     onFavoritesClick = {
                         navController.navigate("filter/favorites") {
                             launchSingleTop = true
@@ -381,6 +398,7 @@ fun PhotoSyncRootScreen(
                     onCreateCustomAlbum = { name ->
                         onCreateCustomAlbum(name, emptySet())
                     },
+                    onCreateAlbumGroup = onCreateAlbumGroup,
                     onToggleAlbumBackup = onToggleAlbumBackup,
                     onPairPcClick = openPairing,
                     onSyncNowClick = onSyncNowClick,
@@ -499,6 +517,72 @@ fun PhotoSyncRootScreen(
                         },
                         onAddItems = { ids -> onAddToCustomAlbum(albumId, ids) },
                         onRemoveItems = { ids -> onRemoveFromCustomAlbum(albumId, ids) },
+                    )
+                }
+            }
+            composable(
+                route = ROUTE_ALBUM_GROUP,
+                arguments = listOf(navArgument("groupId") { type = NavType.LongType }),
+            ) { entry ->
+                val groupId = entry.arguments?.getLong("groupId") ?: -1L
+                val group = albumGroups.firstOrNull { it.groupId == groupId }
+                if (group == null) {
+                    Box(modifier = Modifier.fillMaxSize())
+                } else {
+                    val allOptions = remember(customAlbums, albums) {
+                        val customOpts = customAlbums.map { custom ->
+                            GroupableAlbumOption(
+                                memberKey = CustomAlbumRepository.customMemberKey(custom.albumId),
+                                title = custom.name,
+                                count = custom.itemCount,
+                                coverUri = custom.coverUri,
+                                isCustom = true,
+                            )
+                        }
+                        val deviceOpts = albums.map { album ->
+                            GroupableAlbumOption(
+                                memberKey = CustomAlbumRepository.deviceMemberKey(album.albumName),
+                                title = album.albumName,
+                                count = album.totalCount,
+                                coverUri = album.coverUri,
+                                isCustom = false,
+                            )
+                        }
+                        customOpts + deviceOpts
+                    }
+                    val groupedMemberKeys = remember(albumGroups) {
+                        albumGroups.flatMap { it.memberKeys }.toSet()
+                    }
+                    val optionByKey = remember(allOptions) { allOptions.associateBy { it.memberKey } }
+                    val memberOptions = remember(group.memberKeys, optionByKey) {
+                        group.memberKeys.mapNotNull { optionByKey[it] }
+                    }
+                    val candidateOptions = remember(allOptions, group.memberKeys, groupedMemberKeys) {
+                        allOptions.filter { it.memberKey !in group.memberKeys && it.memberKey !in groupedMemberKeys }
+                    }
+                    AlbumGroupDetailScreen(
+                        group = group,
+                        memberAlbums = memberOptions,
+                        availableCandidates = candidateOptions,
+                        onBackClick = { navController.popBackStack() },
+                        onOpenMemberAlbum = { option ->
+                            if (option.isCustom) {
+                                val customId = option.memberKey.removePrefix("custom:").toLongOrNull()
+                                if (customId != null) {
+                                    navController.navigate("custom/$customId") { launchSingleTop = true }
+                                }
+                            } else {
+                                val albumName = option.memberKey.removePrefix("device:")
+                                navController.navigate("album/${Uri.encode(albumName)}") { launchSingleTop = true }
+                            }
+                        },
+                        onAddMembers = { keys -> onAddAlbumsToGroup(groupId, keys) },
+                        onRemoveMembers = { keys -> onRemoveAlbumsFromGroup(groupId, keys) },
+                        onRenameGroup = { newName -> onRenameAlbumGroup(groupId, newName) },
+                        onDeleteGroup = {
+                            onDeleteAlbumGroup(groupId)
+                            navController.popBackStack()
+                        },
                     )
                 }
             }
