@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
                 pcStatus = effectivePcStatus,
                 bodyState = bodyState,
                 mediaAccessLevel = mediaAccessLevel,
+                mediaItems = allMedia,
                 totalPendingOrActive = if (backupProgress.isSyncing || summaryCounts.activeOrPendingCount > 0) {
                     summaryCounts.totalCount
                 } else {

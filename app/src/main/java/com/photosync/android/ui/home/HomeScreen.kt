@@ -3,6 +3,7 @@ package com.photosync.android.ui.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -11,29 +12,41 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.components.PcStatusChip
@@ -42,7 +55,8 @@ import com.photosync.android.ui.theme.LocalSyncStatusColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
 
 /**
- * Photos home screen featuring the top bar, signature sync thread, and state-aware gallery shell.
+ * Photos home screen featuring the top bar, signature sync thread, status banners,
+ * and 2-5 column pinchable photo grid with long-press multi-select.
  */
 @Composable
 fun HomeScreen(
@@ -52,97 +66,229 @@ fun HomeScreen(
     onRetryClick: () -> Unit,
     onRequestMediaPermissionClick: () -> Unit,
     onOpenSettingsClick: () -> Unit,
+    onPhotoClick: (SyncMediaEntity) -> Unit = {},
+    onSyncSelectedClick: (Set<Long>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var columnCount by rememberSaveable { mutableIntStateOf(PhotoGridConfig.DEFAULT_COLUMNS) }
+    var selectedIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    val isSelectionMode = selectedIds.isNotEmpty()
+
     Column(
         modifier = modifier.fillMaxSize(),
     ) {
-        HomeTopBar(
-            pcStatus = state.pcStatus,
-            onStatusClick = onStatusClick,
-        )
+        if (isSelectionMode) {
+            SelectionTopBar(
+                selectedCount = selectedIds.size,
+                onClearSelection = { selectedIds = emptySet() },
+                onSyncSelected = {
+                    onSyncSelectedClick(selectedIds)
+                    selectedIds = emptySet()
+                },
+            )
+        } else {
+            HomeTopBar(
+                pcStatus = state.pcStatus,
+                onStatusClick = onStatusClick,
+            )
+        }
+
         SyncThreadBar(
             visible = state.isSyncThreadVisible,
             progress = state.syncThreadProgress,
         )
+
         if (state.mediaAccessLevel == MediaAccessLevel.PartialSelected) {
-            PartialAccessWarningBanner(
-                onAllowAllClick = onOpenSettingsClick,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            NoticeBanner(
+                icon = Icons.Rounded.WarningAmber,
+                tint = LocalSyncStatusColors.current.pending,
+                message = "Only selected photos are accessible. Allow full access to back up all photos.",
+                actionLabel = "Allow all",
+                onAction = onOpenSettingsClick,
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+
+        if (state.mediaItems.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when (state.bodyState) {
+                    HomeBodyState.NoPermission -> HomeStateCard(
+                        icon = Icons.Rounded.Lock,
+                        message = "Allow photo access to back up.",
+                        actionLabel = "Open settings",
+                        onAction = onRequestMediaPermissionClick,
+                    )
+                    HomeBodyState.NotPaired -> HomeStateCard(
+                        icon = Icons.Rounded.QrCodeScanner,
+                        message = "Pair your PC to start backing up.",
+                        actionLabel = "Scan QR",
+                        onAction = onScanQrClick,
+                    )
+                    HomeBodyState.PcOffline -> HomeStateCard(
+                        icon = Icons.Rounded.CloudOff,
+                        message = "Can't find your PC. Check that both are on the same Wi-Fi.",
+                        actionLabel = "Retry",
+                        onAction = onRetryClick,
+                    )
+                    HomeBodyState.Empty, HomeBodyState.Ready -> HomeStateCard(
+                        icon = Icons.Rounded.PhotoLibrary,
+                        message = "Photos you take will appear here.",
+                        actionLabel = null,
+                        onAction = null,
+                    )
+                }
+            }
+        } else {
             when (state.bodyState) {
-                HomeBodyState.NotPaired -> HomeStateCard(
+                HomeBodyState.NotPaired -> NoticeBanner(
                     icon = Icons.Rounded.QrCodeScanner,
+                    tint = MaterialTheme.colorScheme.primary,
                     message = "Pair your PC to start backing up.",
                     actionLabel = "Scan QR",
                     onAction = onScanQrClick,
                 )
-                HomeBodyState.PcOffline -> HomeStateCard(
+                HomeBodyState.PcOffline -> NoticeBanner(
                     icon = Icons.Rounded.CloudOff,
+                    tint = LocalSyncStatusColors.current.pending,
                     message = "Can't find your PC. Check that both are on the same Wi-Fi.",
                     actionLabel = "Retry",
                     onAction = onRetryClick,
                 )
-                HomeBodyState.NoPermission -> HomeStateCard(
-                    icon = Icons.Rounded.Lock,
-                    message = "Allow photo access to back up.",
-                    actionLabel = "Open settings",
-                    onAction = onRequestMediaPermissionClick,
-                )
-                HomeBodyState.Empty -> HomeStateCard(
-                    icon = Icons.Rounded.PhotoLibrary,
-                    message = "Photos you take will appear here.",
-                    actionLabel = null,
-                    onAction = null,
-                )
-                HomeBodyState.Ready -> HomeGalleryShell(pairedPcName = state.pairedPcName)
+                else -> Unit
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columnCount),
+                contentPadding = PaddingValues(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pinchToResizeColumns(
+                        currentColumns = columnCount,
+                        onColumnsChange = { columnCount = it },
+                    ),
+            ) {
+                items(
+                    items = state.mediaItems,
+                    key = { it.mediaStoreId },
+                ) { item ->
+                    val isSelected = item.mediaStoreId in selectedIds
+                    PhotoGridItemCell(
+                        item = item,
+                        isSelectionMode = isSelectionMode,
+                        isSelected = isSelected,
+                        onClick = {
+                            if (isSelectionMode) {
+                                selectedIds = if (isSelected) {
+                                    selectedIds - item.mediaStoreId
+                                } else {
+                                    selectedIds + item.mediaStoreId
+                                }
+                            } else {
+                                onPhotoClick(item)
+                            }
+                        },
+                        onLongClick = {
+                            selectedIds = if (isSelected) {
+                                selectedIds - item.mediaStoreId
+                            } else {
+                                selectedIds + item.mediaStoreId
+                            }
+                        },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PartialAccessWarningBanner(
-    onAllowAllClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun SelectionTopBar(
+    selectedCount: Int,
+    onClearSelection: () -> Unit,
+    onSyncSelected: () -> Unit,
 ) {
-    val syncColors = LocalSyncStatusColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClearSelection) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear selection",
+                )
+            }
+            Text(
+                text = "$selectedCount selected",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        TextButton(
+            onClick = onSyncSelected,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Sync,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = "Sync now",
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoticeBanner(
+    icon: ImageVector,
+    tint: androidx.compose.ui.graphics.Color,
+    message: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = syncColors.pending.copy(alpha = 0.14f),
-        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.WarningAmber,
+                imageVector = icon,
                 contentDescription = null,
-                tint = syncColors.pending,
+                tint = tint,
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                text = "Only selected photos are accessible. Allow full access to back up all photos.",
+                text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                onClick = onAllowAllClick,
+                onClick = onAction,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text("Allow all")
+                Text(actionLabel)
             }
         }
     }
@@ -226,47 +372,6 @@ private fun HomeStateCard(
     }
 }
 
-@Composable
-private fun HomeGalleryShell(pairedPcName: String?) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Recent",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = pairedPcName?.let { "Connected to $it" } ?: "0 synced",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = "Photos you take will appear here.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
-        }
-    }
-}
-
 @Preview(name = "Home Not Paired Dark")
 @Composable
 private fun HomeScreenNotPairedDarkPreview() {
@@ -275,28 +380,6 @@ private fun HomeScreenNotPairedDarkPreview() {
             state = HomeUiState(
                 pcStatus = PcConnectionStatus.NotPaired,
                 bodyState = HomeBodyState.NotPaired,
-            ),
-            onStatusClick = {},
-            onScanQrClick = {},
-            onRetryClick = {},
-            onRequestMediaPermissionClick = {},
-            onOpenSettingsClick = {},
-        )
-    }
-}
-
-@Preview(name = "Home Syncing Light")
-@Composable
-private fun HomeScreenSyncingLightPreview() {
-    PhotoSyncTheme(darkTheme = false) {
-        HomeScreen(
-            state = HomeUiState(
-                pcStatus = PcConnectionStatus.Syncing,
-                bodyState = HomeBodyState.Ready,
-                mediaAccessLevel = MediaAccessLevel.PartialSelected,
-                totalPendingOrActive = 10,
-                completedInBatch = 6,
-                pairedPcName = "Desktop-PC",
             ),
             onStatusClick = {},
             onScanQrClick = {},

@@ -1,5 +1,6 @@
 package com.photosync.android.ui.home
 
+import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.ui.components.PcConnectionStatus
 
@@ -21,6 +22,7 @@ data class HomeUiState(
     val pcStatus: PcConnectionStatus = PcConnectionStatus.NotPaired,
     val bodyState: HomeBodyState = HomeBodyState.NotPaired,
     val mediaAccessLevel: MediaAccessLevel = MediaAccessLevel.Full,
+    val mediaItems: List<SyncMediaEntity> = emptyList(),
     val totalPendingOrActive: Int = 0,
     val completedInBatch: Int = 0,
     val pairedPcName: String? = null,
