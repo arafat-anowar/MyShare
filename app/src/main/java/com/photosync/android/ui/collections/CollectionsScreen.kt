@@ -17,12 +17,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -36,6 +40,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Icon
@@ -44,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +65,7 @@ import coil3.compose.AsyncImage
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.data.SyncSummaryCounts
+import com.photosync.android.smart.MemoriesGenerator
 import com.photosync.android.sync.BackupProgressState
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.theme.LocalGalleryChromeColors
@@ -76,6 +83,8 @@ fun CollectionsScreen(
     progressState: BackupProgressState,
     trashCount: Int = 0,
     locatedCount: Int = 0,
+    faceClustersCount: Int = 0,
+    smartCleanupCount: Int = 0,
     onOpenSyncHub: () -> Unit,
     onSyncNowClick: () -> Unit,
     onPairClick: () -> Unit,
@@ -85,9 +94,13 @@ fun CollectionsScreen(
     onRestoreFromPcClick: () -> Unit = {},
     onFreeUpSpaceClick: () -> Unit = {},
     onLocationsClick: () -> Unit = {},
+    onSmartCleanupClick: () -> Unit = {},
+    onPeopleClick: () -> Unit = {},
     onAllPhotosClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val memories = remember(mediaItems) { MemoriesGenerator.generateMemories(mediaItems) }
+    val autoAlbums = remember(mediaItems) { MemoriesGenerator.generateAutoAlbums(mediaItems) }
     val chrome = LocalGalleryChromeColors.current
     val videos = mediaItems.filter { it.isVideo }
     val favorites = mediaItems.filter { it.isFavorite }
@@ -336,6 +349,54 @@ fun CollectionsScreen(
                 )
             }
 
+            if (memories.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(22.dp))
+                SectionChevronHeader(
+                    title = "Memories & Stories",
+                    onClick = { onFilterClick(memories.first().filterKey) },
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(memories, key = { it.id }) { memory ->
+                        SmallHighlightCard(
+                            title = memory.title,
+                            subtitle = memory.subtitle,
+                            coverUri = memory.coverUri,
+                            badgeLabel = memory.badge,
+                            topIcon = Icons.Outlined.AutoFixHigh,
+                            onClick = { onFilterClick(memory.filterKey) },
+                            modifier = Modifier.width(164.dp),
+                        )
+                    }
+                }
+            }
+
+            if (autoAlbums.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(20.dp))
+                SectionChevronHeader(
+                    title = "Smart Auto Albums",
+                    onClick = { onFilterClick(autoAlbums.first().filterKey) },
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(autoAlbums, key = { it.id }) { autoAlbum ->
+                        SmallHighlightCard(
+                            title = autoAlbum.title,
+                            subtitle = autoAlbum.subtitle,
+                            coverUri = autoAlbum.coverUri,
+                            badgeLabel = "${autoAlbum.items.size}",
+                            topIcon = Icons.Outlined.GridView,
+                            onClick = { onFilterClick(autoAlbum.filterKey) },
+                            modifier = Modifier.width(152.dp),
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(22.dp))
 
             SectionChevronHeader(
@@ -362,6 +423,16 @@ fun CollectionsScreen(
                         icon = Icons.Outlined.GridView,
                         label = "All (${mediaItems.size})",
                         onClick = onAllPhotosClick,
+                    )
+                    CollectionFilterPill(
+                        icon = Icons.Rounded.Face,
+                        label = "People ($faceClustersCount)",
+                        onClick = onPeopleClick,
+                    )
+                    CollectionFilterPill(
+                        icon = Icons.Outlined.AutoFixHigh,
+                        label = "Smart Cleanup ($smartCleanupCount)",
+                        onClick = onSmartCleanupClick,
                     )
                     CollectionFilterPill(
                         icon = Icons.Outlined.FavoriteBorder,

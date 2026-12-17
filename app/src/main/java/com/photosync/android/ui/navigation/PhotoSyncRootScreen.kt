@@ -37,12 +37,14 @@ import com.photosync.android.PhotoSyncApp
 import com.photosync.android.ai.AiMaskStroke
 import com.photosync.android.data.AiJobEntity
 import com.photosync.android.data.CustomAlbumSummary
+import com.photosync.android.data.FaceClusterEntity
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncSummaryCounts
 import com.photosync.android.editor.PhotoEditState
 import com.photosync.android.media.GpsCoordinateExtractor
 import com.photosync.android.search.MediaSearchEngine
 import com.photosync.android.search.MediaSearchQuery
+import com.photosync.android.smart.SmartCleanupEngine
 import com.photosync.android.sync.BackupProgressState
 import com.photosync.android.ui.ai.AiStudioScreen
 import com.photosync.android.ui.albums.AlbumDetailScreen
@@ -68,6 +70,8 @@ import com.photosync.android.ui.search.SearchScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
+import com.photosync.android.ui.smart.PeopleScreen
+import com.photosync.android.ui.smart.SmartCleanupScreen
 import com.photosync.android.ui.space.FreeUpSpaceScreen
 import com.photosync.android.ui.sync.SyncScreen
 import com.photosync.android.ui.theme.PhotoSyncTheme
@@ -93,6 +97,8 @@ private const val ROUTE_SHOT_TYPES = "shot_types"
 private const val ROUTE_STUDIO = "studio"
 private const val ROUTE_EDITOR = "editor/{mediaId}"
 private const val ROUTE_AI_STUDIO = "ai_studio/{mediaId}"
+private const val ROUTE_SMART_CLEANUP = "smart_cleanup"
+private const val ROUTE_PEOPLE = "people"
 private const val ROUTE_ALBUM_DETAIL = "album/{albumName}"
 private const val ROUTE_CUSTOM_ALBUM = "custom/{albumId}"
 private const val ROUTE_FILTER = "filter/{filterType}"
@@ -175,6 +181,10 @@ fun PhotoSyncRootScreen(
     onRetryAiJob: (Long) -> Unit = {},
     onClearFinishedAiJobs: () -> Unit = {},
     onSaveAiResultCopy: suspend (Long) -> Result<Unit> = { Result.success(Unit) },
+    faceClusters: List<FaceClusterEntity> = emptyList(),
+    personLabelsByMediaId: Map<Long, List<String>> = emptyMap(),
+    faceClusterMediaIds: Map<Long, Set<Long>> = emptyMap(),
+    onRenamePerson: (Long, String) -> Unit = { _, _ -> },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -378,6 +388,12 @@ fun PhotoSyncRootScreen(
                 )
             }
             composable(PhotoSyncDestination.Collections.route) {
+                val smartCleanupCount = remember(homeState.mediaItems) {
+                    val dupSavingsCount = SmartCleanupEngine.findDuplicateGroups(homeState.mediaItems)
+                        .sumOf { (it.items.size - 1).coerceAtLeast(0) }
+                    val blurryCount = SmartCleanupEngine.findBlurryPhotos(homeState.mediaItems).size
+                    dupSavingsCount + blurryCount
+                }
                 CollectionsScreen(
                     mediaItems = homeState.mediaItems,
                     summaryCounts = summaryCounts,
@@ -386,6 +402,8 @@ fun PhotoSyncRootScreen(
                     progressState = backupProgress,
                     trashCount = trashedItems.size,
                     locatedCount = locatedMedia.size,
+                    faceClustersCount = faceClusters.size,
+                    smartCleanupCount = smartCleanupCount,
                     onOpenSyncHub = openSyncHub,
                     onSyncNowClick = onSyncNowClick,
                     onPairClick = openPairing,
@@ -407,6 +425,12 @@ fun PhotoSyncRootScreen(
                     onLocationsClick = {
                         navController.navigate(ROUTE_LOCATIONS) { launchSingleTop = true }
                     },
+                    onSmartCleanupClick = {
+                        navController.navigate(ROUTE_SMART_CLEANUP) { launchSingleTop = true }
+                    },
+                    onPeopleClick = {
+                        navController.navigate(ROUTE_PEOPLE) { launchSingleTop = true }
+                    },
                     onAllPhotosClick = {
                         navigateToTab(PhotoSyncDestination.Photos)
                     },
@@ -416,6 +440,7 @@ fun PhotoSyncRootScreen(
                 SearchScreen(
                     allItems = homeState.mediaItems,
                     query = searchQuery,
+                    personLabelsByMediaId = personLabelsByMediaId,
                     onQueryChange = { searchQuery = it },
                     onBackClick = { navController.popBackStack() },
                     onPhotoClick = { item ->
@@ -482,7 +507,12 @@ fun PhotoSyncRootScreen(
                 arguments = listOf(navArgument("filterType") { type = NavType.StringType }),
             ) { entry ->
                 val filterType = Uri.decode(entry.arguments?.getString("filterType").orEmpty())
-                val (title, filtered) = filterMediaList(homeState.mediaItems, filterType)
+                val (title, filtered) = resolveFilterMediaList(
+                    items = homeState.mediaItems,
+                    filterType = filterType,
+                    faceClusters = faceClusters,
+                    faceClusterMediaIds = faceClusterMediaIds,
+                )
                 AlbumDetailScreen(
                     albumName = title,
                     items = filtered,
@@ -495,6 +525,28 @@ fun PhotoSyncRootScreen(
                             launchSingleTop = true
                         }
                     },
+                )
+            }
+            composable(ROUTE_SMART_CLEANUP) {
+                SmartCleanupScreen(
+                    allItems = homeState.mediaItems,
+                    onMoveToTrash = onMoveToTrash,
+                    onOpenPhoto = { item ->
+                        navController.navigate("viewer/${item.mediaStoreId}") { launchSingleTop = true }
+                    },
+                    onBackClick = { navController.popBackStack() },
+                )
+            }
+            composable(ROUTE_PEOPLE) {
+                PeopleScreen(
+                    clusters = faceClusters,
+                    onPersonClick = { cluster ->
+                        navController.navigate("filter/${Uri.encode("person_${cluster.id}")}") {
+                            launchSingleTop = true
+                        }
+                    },
+                    onRenamePerson = onRenamePerson,
+                    onBackClick = { navController.popBackStack() },
                 )
             }
             composable(
@@ -546,7 +598,11 @@ fun PhotoSyncRootScreen(
                             ?.items
                             .orEmpty()
                     }
-                    fromSearch -> MediaSearchEngine.filter(homeState.mediaItems, searchQuery)
+                    fromSearch -> MediaSearchEngine.filter(
+                        items = homeState.mediaItems,
+                        query = searchQuery,
+                        personLabelsByMediaId = personLabelsByMediaId,
+                    )
                     customAlbumId > 0L -> {
                         val ids = customAlbums.firstOrNull { it.albumId == customAlbumId }?.mediaIds.orEmpty()
                         homeState.mediaItems.filter { it.mediaStoreId in ids }
@@ -556,7 +612,12 @@ fun PhotoSyncRootScreen(
                         homeState.mediaItems.filter { it.albumName == decoded }
                     }
                     !encodedFilter.isNullOrBlank() -> {
-                        filterMediaList(homeState.mediaItems, Uri.decode(encodedFilter)).second
+                        resolveFilterMediaList(
+                            items = homeState.mediaItems,
+                            filterType = Uri.decode(encodedFilter),
+                            faceClusters = faceClusters,
+                            faceClusterMediaIds = faceClusterMediaIds,
+                        ).second
                     }
                     else -> homeState.mediaItems
                 }
@@ -940,10 +1001,21 @@ fun PhotoSyncRootScreen(
     }
 }
 
-private fun filterMediaList(
+private fun resolveFilterMediaList(
     items: List<SyncMediaEntity>,
     filterType: String,
-): Pair<String, List<SyncMediaEntity>> = MediaLibraryFilters.filter(items, filterType)
+    faceClusters: List<FaceClusterEntity> = emptyList(),
+    faceClusterMediaIds: Map<Long, Set<Long>> = emptyMap(),
+): Pair<String, List<SyncMediaEntity>> {
+    if (filterType.startsWith("person_")) {
+        val clusterId = filterType.removePrefix("person_").toLongOrNull()
+        val cluster = faceClusters.firstOrNull { it.id == clusterId }
+        val ids = faceClusterMediaIds[clusterId].orEmpty()
+        val title = cluster?.label ?: "Person"
+        return title to items.filter { it.mediaStoreId in ids }
+    }
+    return MediaLibraryFilters.filter(items, filterType)
+}
 
 private fun tabIndexForRoute(route: String?): Int = when (route) {
     PhotoSyncDestination.Photos.route -> 0

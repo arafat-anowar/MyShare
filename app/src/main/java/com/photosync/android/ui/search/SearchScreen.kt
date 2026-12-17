@@ -52,24 +52,32 @@ import com.photosync.android.search.DateRangeFilter
 import com.photosync.android.search.MediaSearchEngine
 import com.photosync.android.search.MediaSearchQuery
 import com.photosync.android.search.MediaTypeFilter
+import com.photosync.android.search.SmartCategoryFilter
 import com.photosync.android.ui.home.PhotoGridItemCell
 import com.photosync.android.ui.theme.PhotoSyncTheme
 
 /**
- * Full-library search screen with live query filtering, type/status/date chips,
- * and quick album suggestions in One UI Gallery style.
+ * Full-library search screen with live semantic query filtering (scenes, OCR text, people,
+ * filenames, dates), smart category chips, type/status/date chips, and album suggestions.
  */
 @Composable
 fun SearchScreen(
     allItems: List<SyncMediaEntity>,
     query: MediaSearchQuery,
+    personLabelsByMediaId: Map<Long, List<String>> = emptyMap(),
     onQueryChange: (MediaSearchQuery) -> Unit,
     onBackClick: () -> Unit,
     onPhotoClick: (SyncMediaEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val topAlbums = remember(allItems) { MediaSearchEngine.extractTopAlbums(allItems) }
-    val results = remember(allItems, query) { MediaSearchEngine.filter(allItems, query) }
+    val results = remember(allItems, query, personLabelsByMediaId) {
+        MediaSearchEngine.filter(
+            items = allItems,
+            query = query,
+            personLabelsByMediaId = personLabelsByMediaId,
+        )
+    }
 
     Column(
         modifier = modifier
@@ -105,7 +113,7 @@ fun SearchScreen(
             OutlinedTextField(
                 value = query.text,
                 onValueChange = { onQueryChange(query.copy(text = it)) },
-                placeholder = { Text("Search file, album, date...") },
+                placeholder = { Text("Search scenes, text, people, albums...") },
                 singleLine = true,
                 shape = RoundedCornerShape(26.dp),
                 leadingIcon = {
@@ -185,7 +193,33 @@ fun SearchScreen(
             )
         }
 
-        // Row 2: Date ranges + top album suggestion chips
+        // Row 2: Smart category & scene pills
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SmartCategoryFilter.entries
+                .filter { it != SmartCategoryFilter.ALL }
+                .forEach { category ->
+                    val selected = query.smartCategory == category
+                    SearchFilterChip(
+                        selected = selected,
+                        label = category.label,
+                        onClick = {
+                            onQueryChange(
+                                query.copy(
+                                    smartCategory = if (selected) SmartCategoryFilter.ALL else category,
+                                ),
+                            )
+                        },
+                    )
+                }
+        }
+
+        // Row 3: Date ranges + top album suggestion chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()

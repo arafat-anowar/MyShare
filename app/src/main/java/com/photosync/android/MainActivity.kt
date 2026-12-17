@@ -49,6 +49,7 @@ import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.shared.protocol.AiCapabilitiesResponse
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -71,6 +72,8 @@ class MainActivity : FragmentActivity() {
         val mediaRestoreManager = app.mediaRestoreManager
         val editorImageExporter = app.editorImageExporter
         val aiJobManager = app.aiJobManager
+        val faceClusterRepository = app.faceClusterRepository
+        val database = app.database
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
@@ -91,6 +94,17 @@ class MainActivity : FragmentActivity() {
             val aiJobs by remember {
                 aiJobManager.observeAllJobs()
             }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val faceClusters by remember {
+                faceClusterRepository.observeClusters()
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val personLabelsByMediaId by remember {
+                faceClusterRepository.observeMediaLabelsMap()
+            }.collectAsStateWithLifecycle(initialValue = emptyMap())
+            val faceClusterMediaIds by remember {
+                database.faceClusterDao().observeAllCrossRefs().map { refs ->
+                    refs.groupBy({ it.clusterId }, { it.mediaStoreId }).mapValues { it.value.toSet() }
+                }
+            }.collectAsStateWithLifecycle(initialValue = emptyMap())
             var pcGpuCapabilities by remember(credentials?.ip, credentials?.port) {
                 mutableStateOf<AiCapabilitiesResponse?>(null)
             }
@@ -617,6 +631,14 @@ class MainActivity : FragmentActivity() {
                                     backupEngine.scanLibrary(sinceModifiedSeconds = null)
                                 }
                                 .map { }
+                        }
+                    },
+                    faceClusters = faceClusters,
+                    personLabelsByMediaId = personLabelsByMediaId,
+                    faceClusterMediaIds = faceClusterMediaIds,
+                    onRenamePerson = { clusterId, newName ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            faceClusterRepository.renameCluster(clusterId, newName)
                         }
                     },
                     onVerifySyncedForFreeUpSpace = {

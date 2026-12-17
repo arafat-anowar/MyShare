@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.photosync.android.data.AiJobEntity
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.smart.MemoriesGenerator
 import com.photosync.shared.protocol.AiCapabilitiesResponse
 import com.photosync.shared.protocol.AiRemoteJobStatus
 import kotlin.math.roundToInt
@@ -93,7 +94,21 @@ object MediaLibraryFilters {
             it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.UPLOADING
         }
         "failed" -> "Failed Items" to items.filter { it.syncStatus == SyncStatus.FAILED }
-        else -> "All Media" to items
+        else -> {
+            val memories = MemoriesGenerator.generateMemories(items)
+            val matchedMemory = memories.firstOrNull { it.filterKey.equals(filterType, ignoreCase = true) }
+            if (matchedMemory != null) {
+                matchedMemory.title to matchedMemory.items
+            } else {
+                val autoAlbum = MemoriesGenerator.generateAutoAlbums(items)
+                    .firstOrNull { it.filterKey.equals(filterType, ignoreCase = true) }
+                if (autoAlbum != null) {
+                    autoAlbum.title to autoAlbum.items
+                } else {
+                    "All Media" to items
+                }
+            }
+        }
     }
 }
 
