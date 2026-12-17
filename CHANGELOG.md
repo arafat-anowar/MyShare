@@ -2,6 +2,11 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [1.4] - 2026-12-17
+- Added multi-select **Share** actions in `HomeScreen` and `CustomAlbumDetailScreen` alongside single-item viewer sharing using `MediaShareHelper` (`Intent.ACTION_SEND` / `ACTION_SEND_MULTIPLE` with `FLAG_GRANT_READ_URI_PERMISSION`, `versionCode` 45, `versionName` "1.4").
+- Added remote PC backup browsing, SHA-256 verified downloads, and atomic MediaStore restoration (`MediaRestoreManager`, `UploadClient.listRemoteMedia` / `downloadRemoteFile`, `GET /media/{id}/file` mock endpoint, and `RestoreScreen` wired from Collections & Settings, `versionCode` 46).
+- Added safe **Free up space** workflow (`FreeUpSpacePlanner` and `FreeUpSpaceScreen`, `versionCode` 47) that queries `/files/check` against the paired PC and permits local phone deletion via Android `MediaStore.createDeleteRequest` strictly for non-trashed `SYNCED` items verified present on the PC.
+
 ## [1.3] - 2026-12-17
 - Added Room v4 soft-delete trash tracking (`trashedAtMillis`) and `TrashRetentionPolicy` with 30-day local retention and automatic expired cleanup while keeping PC backups untouched (`versionCode` 44, `versionName` "1.3").
 - Added `TrashScreen` with countdown badges, multi-select **Restore**, **Empty** / **Delete forever** using Android's `MediaStore.createDeleteRequest` (`LocalMediaDeleter`), plus Move-to-Trash actions in `MediaViewerScreen`, `HomeScreen`, `CollectionsScreen`, and `GalleryMenuOverlay`.
