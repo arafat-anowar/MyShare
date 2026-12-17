@@ -36,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.DesktopAppConfig
 import com.photosync.desktop.data.LibraryMediaItem
+import com.photosync.desktop.data.MediaSearchEngine
+import com.photosync.desktop.data.MediaSearchFilter
+import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.storage.DesktopSettings
 import com.photosync.desktop.storage.StorageUsageStats
 import com.photosync.desktop.ui.components.PhotoSyncIcons
@@ -47,7 +50,8 @@ import com.photosync.desktop.ui.theme.ThemeMode
 import com.photosync.shared.design.PhotoSyncRadiusTokens
 
 data class PhotosScreenState(
-    val searchQuery: String = "",
+    val searchFilter: MediaSearchFilter = MediaSearchFilter(),
+    val filtersExpanded: Boolean = false,
     val thumbnailSizeDp: Float = GridSizeMetrics.DEFAULT_DP,
     val connectionStatus: PhoneConnectionStatus = PhoneConnectionStatus.NO_PHONE,
     val syncVisible: Boolean = false,
@@ -55,8 +59,19 @@ data class PhotosScreenState(
     val diskAlmostFull: Boolean = false,
     val photoCount: Int = 0,
 ) {
-    fun emptyMessage(): String = when (connectionStatus) {
-        PhoneConnectionStatus.NO_PHONE -> "Pair a phone to start your library."
+    val searchQuery: String
+        get() = searchFilter.query
+
+    fun emptyMessage(hasLibraryItems: Boolean = photoCount > 0): String = when {
+        hasLibraryItems && searchFilter.hasActiveCriteria -> {
+            val trimmed = searchFilter.query.trim()
+            if (trimmed.isNotEmpty()) {
+                "No photos matching \"$trimmed\" with the active filters."
+            } else {
+                "No photos match the active filters."
+            }
+        }
+        connectionStatus == PhoneConnectionStatus.NO_PHONE -> "Pair a phone to start your library."
         else -> "Backed up photos will appear here."
     }
 }
@@ -66,19 +81,28 @@ data class PhotosScreenState(
 fun PhotosHomeScreen(
     state: PhotosScreenState,
     mediaItems: List<LibraryMediaItem> = emptyList(),
+    pairedDevices: List<PairedDevice> = emptyList(),
     thumbnailLoader: ThumbnailBitmapLoader? = null,
     selectionState: SelectionState = SelectionState(),
     onSelectionChange: (SelectionState) -> Unit = {},
     onOpenItem: (LibraryMediaItem) -> Unit = {},
     onShowInFolder: (LibraryMediaItem) -> Unit = {},
     onShowInfo: (LibraryMediaItem) -> Unit = {},
-    onSearchQueryChange: (String) -> Unit,
+    onSearchFilterChange: (MediaSearchFilter) -> Unit,
+    onToggleFiltersExpanded: () -> Unit = {},
     onThumbnailSizeChange: (Float) -> Unit,
     onShowPairingQr: () -> Unit,
     onChangeBackupFolder: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val visibleItems = PhotoGridSelection.filterByFileName(mediaItems, state.searchQuery)
+    val deviceNamesById = pairedDevices.associate { it.deviceId to it.deviceName }
+    val availableAlbums = MediaSearchEngine.availableAlbums(mediaItems)
+    val availableDevices = MediaSearchEngine.availableDevices(mediaItems, pairedDevices)
+    val visibleItems = MediaSearchEngine.filter(
+        items = mediaItems,
+        filter = state.searchFilter,
+        deviceNamesById = deviceNamesById,
+    )
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -92,8 +116,14 @@ fun PhotosHomeScreen(
             },
     ) {
         HomeToolbar(
-            searchQuery = state.searchQuery,
-            onSearchQueryChange = onSearchQueryChange,
+            searchFilter = state.searchFilter,
+            onSearchFilterChange = onSearchFilterChange,
+            filtersExpanded = state.filtersExpanded,
+            onToggleFiltersExpanded = onToggleFiltersExpanded,
+            availableAlbums = availableAlbums,
+            availableDevices = availableDevices,
+            filteredCount = visibleItems.size,
+            totalCount = mediaItems.size,
             thumbnailSizeDp = state.thumbnailSizeDp,
             onThumbnailSizeChange = onThumbnailSizeChange,
             connectionStatus = state.connectionStatus,
@@ -120,15 +150,12 @@ fun PhotosHomeScreen(
         }
 
         if (visibleItems.isEmpty() || thumbnailLoader == null) {
-            val emptyMessage = if (mediaItems.isNotEmpty() && state.searchQuery.isNotBlank()) {
-                "No photos matching \"${state.searchQuery.trim()}\"."
-            } else {
-                state.emptyMessage()
-            }
             EmptyLibraryState(
-                message = emptyMessage,
+                message = state.emptyMessage(hasLibraryItems = mediaItems.isNotEmpty()),
                 showPairAction = mediaItems.isEmpty() && state.connectionStatus == PhoneConnectionStatus.NO_PHONE,
                 onShowPairingQr = onShowPairingQr,
+                showResetFiltersAction = mediaItems.isNotEmpty() && state.searchFilter.hasActiveCriteria,
+                onResetFilters = { onSearchFilterChange(MediaSearchFilter()) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         } else {
@@ -182,6 +209,8 @@ private fun EmptyLibraryState(
     message: String,
     showPairAction: Boolean,
     onShowPairingQr: () -> Unit,
+    showResetFiltersAction: Boolean = false,
+    onResetFilters: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -212,10 +241,10 @@ private fun EmptyLibraryState(
         )
         Spacer(modifier = Modifier.height(PhotoSyncSpacing.xs))
         Text(
-            text = if (showPairAction) {
-                "Open Devices to scan the pairing QR code from your Android phone."
-            } else {
-                "Photos and videos from your phone will organize by Year/Month."
+            text = when {
+                showPairAction -> "Open Devices to scan the pairing QR code from your Android phone."
+                showResetFiltersAction -> "Try clearing one or more active search filters."
+                else -> "Photos and videos from your phone will organize by Year/Month."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -224,6 +253,11 @@ private fun EmptyLibraryState(
             Spacer(modifier = Modifier.height(PhotoSyncSpacing.lg))
             Button(onClick = onShowPairingQr) {
                 Text("Show QR")
+            }
+        } else if (showResetFiltersAction) {
+            Spacer(modifier = Modifier.height(PhotoSyncSpacing.lg))
+            OutlinedButton(onClick = onResetFilters) {
+                Text("Clear filters")
             }
         }
     }

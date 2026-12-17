@@ -2,8 +2,11 @@ package com.photosync.desktop.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,20 +15,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import com.photosync.desktop.data.DateRangePreset
+import com.photosync.desktop.data.DeviceFilterOption
+import com.photosync.desktop.data.MediaSearchFilter
+import com.photosync.desktop.data.MediaTypeFilter
 import com.photosync.desktop.ui.components.PhotoSyncIcons
 import com.photosync.desktop.ui.theme.LocalSyncStatusColors
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
@@ -57,52 +73,298 @@ enum class PhoneConnectionStatus(val label: String) {
 
 @Composable
 fun HomeToolbar(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
+    searchFilter: MediaSearchFilter,
+    onSearchFilterChange: (MediaSearchFilter) -> Unit,
+    filtersExpanded: Boolean,
+    onToggleFiltersExpanded: () -> Unit,
+    availableAlbums: List<String>,
+    availableDevices: List<DeviceFilterOption>,
+    filteredCount: Int,
+    totalCount: Int,
     thumbnailSizeDp: Float,
     onThumbnailSizeChange: (Float) -> Unit,
     connectionStatus: PhoneConnectionStatus,
     modifier: Modifier = Modifier,
 ) {
+    val activeNonQueryCount = countNonQueryFilters(searchFilter)
+    val showFilterBar = filtersExpanded || searchFilter.hasNonQueryFilters
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.background,
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .padding(horizontal = PhotoSyncSpacing.lg),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md),
+            ) {
+                SearchField(
+                    query = searchFilter.query,
+                    onQueryChange = { onSearchFilterChange(searchFilter.copy(query = it)) },
+                    modifier = Modifier.weight(1f).widthIn(max = 360.dp),
+                )
+
+                FilterChip(
+                    selected = showFilterBar || activeNonQueryCount > 0,
+                    onClick = onToggleFiltersExpanded,
+                    label = {
+                        Text(
+                            if (activeNonQueryCount > 0) "Filters ($activeNonQueryCount)" else "Filters",
+                        )
+                    },
+                )
+
+                Spacer(modifier = Modifier.weight(0.2f))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                ) {
+                    Text(
+                        text = "${thumbnailSizeDp.toInt()} dp",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = thumbnailSizeDp,
+                        onValueChange = { onThumbnailSizeChange(GridSizeMetrics.clamp(it)) },
+                        valueRange = GridSizeMetrics.MIN_DP..GridSizeMetrics.MAX_DP,
+                        modifier = Modifier.width(128.dp),
+                    )
+                }
+
+                PhoneStatusPill(status = connectionStatus)
+            }
+
+            if (showFilterBar) {
+                SearchFilterBar(
+                    searchFilter = searchFilter,
+                    onSearchFilterChange = onSearchFilterChange,
+                    availableAlbums = availableAlbums,
+                    availableDevices = availableDevices,
+                    filteredCount = filteredCount,
+                    totalCount = totalCount,
+                )
+            }
+        }
+    }
+}
+
+private fun countNonQueryFilters(filter: MediaSearchFilter): Int {
+    var count = 0
+    if (filter.mediaType != MediaTypeFilter.ALL) count++
+    if (filter.datePreset != DateRangePreset.ANY_TIME) count++
+    if (!filter.albumName.isNullOrBlank()) count++
+    if (!filter.deviceId.isNullOrBlank()) count++
+    return count
+}
+
+@Composable
+private fun SearchFilterBar(
+    searchFilter: MediaSearchFilter,
+    onSearchFilterChange: (MediaSearchFilter) -> Unit,
+    availableAlbums: List<String>,
+    availableDevices: List<DeviceFilterOption>,
+    filteredCount: Int,
+    totalCount: Int,
+) {
+    var dateMenuExpanded by remember { mutableStateOf(false) }
+    var albumMenuExpanded by remember { mutableStateOf(false) }
+    var deviceMenuExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = PhotoSyncSpacing.lg,
+                end = PhotoSyncSpacing.lg,
+                bottom = PhotoSyncSpacing.md,
+            ),
+        verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .padding(horizontal = PhotoSyncSpacing.lg),
+                .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
         ) {
-            SearchField(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                modifier = Modifier.weight(1f).widthIn(max = 360.dp),
-            )
+            MediaTypeFilter.entries.forEach { mediaType ->
+                FilterChip(
+                    selected = searchFilter.mediaType == mediaType,
+                    onClick = { onSearchFilterChange(searchFilter.copy(mediaType = mediaType)) },
+                    label = { Text(mediaType.label) },
+                )
+            }
 
-            Spacer(modifier = Modifier.weight(0.2f))
+            Box {
+                FilterChip(
+                    selected = searchFilter.datePreset != DateRangePreset.ANY_TIME,
+                    onClick = { dateMenuExpanded = true },
+                    label = { Text(searchFilter.datePreset.label) },
+                )
+                DropdownMenu(
+                    expanded = dateMenuExpanded,
+                    onDismissRequest = { dateMenuExpanded = false },
+                ) {
+                    DateRangePreset.entries.forEach { preset ->
+                        DropdownMenuItem(
+                            text = { Text(preset.label) },
+                            onClick = {
+                                dateMenuExpanded = false
+                                onSearchFilterChange(searchFilter.copy(datePreset = preset))
+                            },
+                        )
+                    }
+                }
+            }
 
+            if (availableAlbums.isNotEmpty()) {
+                Box {
+                    FilterChip(
+                        selected = !searchFilter.albumName.isNullOrBlank(),
+                        onClick = { albumMenuExpanded = true },
+                        label = { Text(searchFilter.albumName ?: "All albums") },
+                    )
+                    DropdownMenu(
+                        expanded = albumMenuExpanded,
+                        onDismissRequest = { albumMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All albums") },
+                            onClick = {
+                                albumMenuExpanded = false
+                                onSearchFilterChange(searchFilter.copy(albumName = null))
+                            },
+                        )
+                        availableAlbums.forEach { album ->
+                            DropdownMenuItem(
+                                text = { Text(album) },
+                                onClick = {
+                                    albumMenuExpanded = false
+                                    onSearchFilterChange(searchFilter.copy(albumName = album))
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (availableDevices.isNotEmpty()) {
+                val activeDeviceLabel = availableDevices
+                    .firstOrNull { it.deviceId == searchFilter.deviceId }
+                    ?.displayName
+                    ?: "All phones"
+                Box {
+                    FilterChip(
+                        selected = !searchFilter.deviceId.isNullOrBlank(),
+                        onClick = { deviceMenuExpanded = true },
+                        label = { Text(activeDeviceLabel) },
+                    )
+                    DropdownMenu(
+                        expanded = deviceMenuExpanded,
+                        onDismissRequest = { deviceMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All phones") },
+                            onClick = {
+                                deviceMenuExpanded = false
+                                onSearchFilterChange(searchFilter.copy(deviceId = null))
+                            },
+                        )
+                        availableDevices.forEach { device ->
+                            DropdownMenuItem(
+                                text = { Text(device.displayName) },
+                                onClick = {
+                                    deviceMenuExpanded = false
+                                    onSearchFilterChange(searchFilter.copy(deviceId = device.deviceId))
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (searchFilter.hasActiveCriteria) {
+                Text(
+                    text = "$filteredCount of $totalCount",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = PhotoSyncSpacing.xs),
+                )
+                TextButton(
+                    onClick = { onSearchFilterChange(MediaSearchFilter()) },
+                ) {
+                    Text("Reset")
+                }
+            }
+        }
+
+        if (searchFilter.datePreset == DateRangePreset.CUSTOM) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
             ) {
+                CompactDateField(
+                    placeholder = "From (YYYY-MM-DD)",
+                    value = searchFilter.customStartDateText,
+                    onValueChange = { onSearchFilterChange(searchFilter.copy(customStartDateText = it)) },
+                    modifier = Modifier.width(172.dp),
+                )
                 Text(
-                    text = "${thumbnailSizeDp.toInt()} dp",
+                    text = "to",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Slider(
-                    value = thumbnailSizeDp,
-                    onValueChange = { onThumbnailSizeChange(GridSizeMetrics.clamp(it)) },
-                    valueRange = GridSizeMetrics.MIN_DP..GridSizeMetrics.MAX_DP,
-                    modifier = Modifier.width(128.dp),
+                CompactDateField(
+                    placeholder = "To (YYYY-MM-DD)",
+                    value = searchFilter.customEndDateText,
+                    onValueChange = { onSearchFilterChange(searchFilter.copy(customEndDateText = it)) },
+                    modifier = Modifier.width(172.dp),
                 )
             }
-
-            PhoneStatusPill(status = connectionStatus)
         }
+    }
+}
+
+@Composable
+private fun CompactDateField(
+    placeholder: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp)
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(horizontal = PhotoSyncSpacing.sm),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -132,7 +394,7 @@ private fun SearchField(
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Search by file name",
+                    text = "Search photos, albums, phones...",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -146,6 +408,17 @@ private fun SearchField(
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Text(
+                text = "Clear",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onQueryChange("") }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
     }

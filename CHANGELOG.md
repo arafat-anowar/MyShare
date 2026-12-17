@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [1.1] - 2026-12-17
+
+### Added
+- Full-library desktop search engine (`MediaSearchEngine`) supporting multi-token query matching (file name, relative path, album, and phone name), media type (`All`, `Photos`, `Videos`), date range presets (`Today`, `Last 7 days`, `Last 30 days`, `This year`, `Custom` YYYY-MM-DD bounds), album filter, and source phone filter.
+- Expandable desktop filter bar and filter chips (`HomeToolbar`, `PhotosHomeScreen`) with active-filter badge, match count, custom date fields, and one-click reset.
+
 ## [1.0] - 2026-12-17
 
 ### Released

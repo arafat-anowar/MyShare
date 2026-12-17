@@ -33,6 +33,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.photosync.desktop.data.DesktopDatabaseFactory
 import com.photosync.desktop.data.MediaRepository
+import com.photosync.desktop.data.MediaSearchEngine
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
@@ -290,14 +291,17 @@ fun PhotoSyncDesktopShell(
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         when (selectedDestination) {
                             DesktopDestination.PHOTOS -> {
-                                val filtered = PhotoGridSelection.filterByFileName(
-                                    libraryItems,
-                                    effectivePhotosState.searchQuery,
+                                val deviceNamesById = pairedDevices.associate { it.deviceId to it.deviceName }
+                                val filtered = MediaSearchEngine.filter(
+                                    items = libraryItems,
+                                    filter = effectivePhotosState.searchFilter,
+                                    deviceNamesById = deviceNamesById,
                                 )
                                 val orderedHomeItems = DateGrouping.groupByDate(filtered).flatMap { it.items }
                                 PhotosHomeScreen(
                                     state = effectivePhotosState,
                                     mediaItems = libraryItems,
+                                    pairedDevices = pairedDevices,
                                     thumbnailLoader = thumbnailLoader,
                                     selectionState = selectionState,
                                     onSelectionChange = { selectionState = it },
@@ -320,7 +324,10 @@ fun PhotoSyncDesktopShell(
                                             ),
                                         )
                                     },
-                                    onSearchQueryChange = { photosState = photosState.copy(searchQuery = it) },
+                                    onSearchFilterChange = { photosState = photosState.copy(searchFilter = it) },
+                                    onToggleFiltersExpanded = {
+                                        photosState = photosState.copy(filtersExpanded = !photosState.filtersExpanded)
+                                    },
                                     onThumbnailSizeChange = { photosState = photosState.copy(thumbnailSizeDp = it) },
                                     onShowPairingQr = {
                                         regenerateQr()

@@ -1,5 +1,7 @@
 package com.photosync.desktop.ui.screens
 
+import com.photosync.desktop.data.MediaSearchFilter
+import com.photosync.desktop.data.MediaTypeFilter
 import org.junit.Test
 import kotlin.test.assertEquals
 
@@ -17,11 +19,20 @@ class HomeScreenStateTest {
     }
 
     @Test
-    fun `photos empty message reflects pairing state`() {
+    fun `photos empty message reflects pairing and filter state`() {
         val unpaired = PhotosScreenState(connectionStatus = PhoneConnectionStatus.NO_PHONE)
         assertEquals("Pair a phone to start your library.", unpaired.emptyMessage())
 
         val pairedEmpty = PhotosScreenState(connectionStatus = PhoneConnectionStatus.ONLINE)
         assertEquals("Backed up photos will appear here.", pairedEmpty.emptyMessage())
+
+        val activeQueryEmpty = PhotosScreenState(
+            searchFilter = MediaSearchFilter(query = "sunset", mediaType = MediaTypeFilter.PHOTOS),
+            photoCount = 5,
+        )
+        assertEquals(
+            "No photos matching \"sunset\" with the active filters.",
+            activeQueryEmpty.emptyMessage(hasLibraryItems = true),
+        )
     }
 }
