@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [1.5] - 2026-12-17
+
+### Added
+- PIN/passcode App Lock (`AppLockManager`) storing salted PBKDF2-HMAC-SHA256 hashes (`100,000` iterations) with 5-attempt cooldown, automatic lock on minimize/hide to tray, and immediate background sync continuity.
+- Room schema v5 migration (`MIGRATION_4_5`) adding `isPrivate` to `media_items` so hidden photos stay excluded from main Photos, Search, Favorites, and Custom Albums.
+- Full-window `AppLockScreen` overlay, `Settings -> Privacy & App Lock` controls, and PIN-gated `Private` album with `"Hide in Private"` / `"Unhide from Private"` actions.
+
 ## [1.4] - 2026-12-17
 
 ### Added

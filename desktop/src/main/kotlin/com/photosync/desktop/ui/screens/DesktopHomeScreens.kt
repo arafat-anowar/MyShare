@@ -16,15 +16,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -40,6 +47,8 @@ import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.data.MediaSearchEngine
 import com.photosync.desktop.data.MediaSearchFilter
 import com.photosync.desktop.model.PairedDevice
+import com.photosync.desktop.security.AppLockState
+import com.photosync.desktop.security.PinSetupResult
 import com.photosync.desktop.storage.DesktopSettings
 import com.photosync.desktop.storage.StorageUsageStats
 import com.photosync.desktop.ui.components.PhotoSyncIcons
@@ -96,6 +105,7 @@ fun PhotosHomeScreen(
     onCreateAlbumWithSelection: ((albumName: String, mediaIds: Set<String>) -> Unit)? = null,
     onCopySelection: ((List<LibraryMediaItem>) -> Unit)? = null,
     onExportSelection: ((List<LibraryMediaItem>) -> Unit)? = null,
+    onSetSelectionPrivate: ((Set<String>) -> Unit)? = null,
     onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     onSearchFilterChange: (MediaSearchFilter) -> Unit,
     onToggleFiltersExpanded: () -> Unit = {},
@@ -184,6 +194,7 @@ fun PhotosHomeScreen(
                 onCreateAlbumWithSelection = onCreateAlbumWithSelection,
                 onCopySelection = onCopySelection,
                 onExportSelection = onExportSelection,
+                onSetSelectionPrivate = onSetSelectionPrivate,
                 onMoveSelectionToTrash = onMoveSelectionToTrash,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
@@ -293,9 +304,20 @@ fun SettingsScreenShell(
     onOpenBackupFolder: () -> Unit = {},
     onMinimizeToTrayChange: (Boolean) -> Unit = {},
     onAutoStartChange: (Boolean) -> Unit = {},
+    appLockState: AppLockState = AppLockState(),
+    onSetPin: (newPin: String, currentPin: String?) -> PinSetupResult = { _, _ -> PinSetupResult.Success },
+    onDisablePin: (currentPin: String) -> Boolean = { true },
+    onSetLockOnMinimize: (Boolean) -> Unit = {},
+    onLockAppNow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showDisablePinDialog by remember { mutableStateOf(false) }
+    var currentPinInput by remember { mutableStateOf("") }
+    var newPinInput by remember { mutableStateOf("") }
+    var confirmPinInput by remember { mutableStateOf("") }
+    var pinDialogError by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -481,6 +503,78 @@ fun SettingsScreenShell(
         ) {
             Column(
                 modifier = Modifier.padding(PhotoSyncSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md),
+            ) {
+                Text(
+                    text = "Privacy & App Lock",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = if (appLockState.isConfigured) {
+                        "App Lock PIN is enabled. Hidden items inside the Private album require your PIN."
+                    } else {
+                        "Protect PhotoSync and the Private album with a PIN or passcode."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                    Button(
+                        onClick = {
+                            currentPinInput = ""
+                            newPinInput = ""
+                            confirmPinInput = ""
+                            pinDialogError = null
+                            showPinDialog = true
+                        },
+                    ) {
+                        Text(if (appLockState.isConfigured) "Change PIN" else "Set PIN")
+                    }
+                    if (appLockState.isConfigured) {
+                        OutlinedButton(onClick = onLockAppNow) {
+                            Text("Lock now")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                currentPinInput = ""
+                                pinDialogError = null
+                                showDisablePinDialog = true
+                            },
+                        ) {
+                            Text("Disable PIN")
+                        }
+                    }
+                }
+                if (appLockState.isConfigured) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Lock automatically on minimize or close to tray", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Requires your PIN again when reopening PhotoSync.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = appLockState.lockOnMinimize,
+                            onCheckedChange = onSetLockOnMinimize,
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PhotoSyncSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
             ) {
                 Text(
@@ -494,6 +588,111 @@ fun SettingsScreenShell(
                 )
             }
         }
+    }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = { Text(if (appLockState.isConfigured) "Change App Lock PIN" else "Set App Lock PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                    if (appLockState.isConfigured) {
+                        OutlinedTextField(
+                            value = currentPinInput,
+                            onValueChange = { currentPinInput = it; pinDialogError = null },
+                            label = { Text("Current PIN") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = newPinInput,
+                        onValueChange = { newPinInput = it; pinDialogError = null },
+                        label = { Text("New PIN / Passcode (min 4 chars)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    OutlinedTextField(
+                        value = confirmPinInput,
+                        onValueChange = { confirmPinInput = it; pinDialogError = null },
+                        label = { Text("Confirm new PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    if (pinDialogError != null) {
+                        Text(
+                            text = pinDialogError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newPinInput != confirmPinInput) {
+                            pinDialogError = "New PIN entries do not match."
+                            return@Button
+                        }
+                        when (val res = onSetPin(newPinInput, if (appLockState.isConfigured) currentPinInput else null)) {
+                            PinSetupResult.Success -> showPinDialog = false
+                            is PinSetupResult.Error -> pinDialogError = res.message
+                        }
+                    },
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showPinDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (showDisablePinDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisablePinDialog = false },
+            title = { Text("Disable App Lock?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                    OutlinedTextField(
+                        value = currentPinInput,
+                        onValueChange = { currentPinInput = it; pinDialogError = null },
+                        label = { Text("Enter current PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                    if (pinDialogError != null) {
+                        Text(
+                            text = pinDialogError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (onDisablePin(currentPinInput)) {
+                            showDisablePinDialog = false
+                        } else {
+                            pinDialogError = "Incorrect PIN."
+                        }
+                    },
+                ) {
+                    Text("Disable")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showDisablePinDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 

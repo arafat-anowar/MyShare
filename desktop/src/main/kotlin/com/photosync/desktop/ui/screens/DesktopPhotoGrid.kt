@@ -131,6 +131,8 @@ fun DesktopPhotoGrid(
     onRemoveSelectionFromAlbum: ((Set<String>) -> Unit)? = null,
     onCopySelection: ((List<LibraryMediaItem>) -> Unit)? = null,
     onExportSelection: ((List<LibraryMediaItem>) -> Unit)? = null,
+    onSetSelectionPrivate: ((Set<String>) -> Unit)? = null,
+    privateActionLabel: String = "Hide in Private",
     onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -226,6 +228,10 @@ fun DesktopPhotoGrid(
                     onExport = onExportSelection?.let { callback ->
                         { callback(selectedItems) }
                     },
+                    onTogglePrivate = onSetSelectionPrivate?.let { callback ->
+                        { callback(selectionState.selectedIds) }
+                    },
+                    privateActionLabel = privateActionLabel,
                     onMoveToTrash = onMoveSelectionToTrash?.let { callback ->
                         { callback(selectionState.selectedIds) }
                     },
@@ -302,6 +308,10 @@ fun DesktopPhotoGrid(
                             onExport = onExportSelection?.let { callback ->
                                 { callback(listOf(item)) }
                             },
+                            onTogglePrivate = onSetSelectionPrivate?.let { callback ->
+                                { callback(setOf(item.record.id)) }
+                            },
+                            privateActionLabel = privateActionLabel,
                             onMoveToTrash = onMoveSelectionToTrash?.let { callback ->
                                 { callback(setOf(item.record.id)) }
                             },
@@ -324,6 +334,8 @@ private fun SelectionActionBar(
     onRemoveFromAlbum: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
     onExport: (() -> Unit)? = null,
+    onTogglePrivate: (() -> Unit)? = null,
+    privateActionLabel: String = "Hide in Private",
     onMoveToTrash: (() -> Unit)? = null,
     onClear: () -> Unit,
 ) {
@@ -399,6 +411,11 @@ private fun SelectionActionBar(
                         Text("Export...")
                     }
                 }
+                if (onTogglePrivate != null) {
+                    TextButton(onClick = onTogglePrivate) {
+                        Text(privateActionLabel)
+                    }
+                }
                 if (onMoveToTrash != null) {
                     TextButton(onClick = onMoveToTrash) {
                         Text("Move to Trash", color = MaterialTheme.colorScheme.error)
@@ -459,6 +476,8 @@ fun PhotoGridThumbnailTile(
     onRemoveFromAlbum: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
     onExport: (() -> Unit)? = null,
+    onTogglePrivate: (() -> Unit)? = null,
+    privateActionLabel: String = "Hide in Private",
     onMoveToTrash: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -638,6 +657,15 @@ fun PhotoGridThumbnailTile(
                     onClick = {
                         menuExpanded = false
                         onExport()
+                    },
+                )
+            }
+            if (onTogglePrivate != null) {
+                DropdownMenuItem(
+                    text = { Text(privateActionLabel) },
+                    onClick = {
+                        menuExpanded = false
+                        onTogglePrivate()
                     },
                 )
             }

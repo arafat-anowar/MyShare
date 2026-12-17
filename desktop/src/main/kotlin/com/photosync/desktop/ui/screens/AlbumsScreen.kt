@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.data.CustomAlbumRecord
 import com.photosync.desktop.data.LibraryMediaItem
+import com.photosync.desktop.security.AppLockState
+import com.photosync.desktop.security.UnlockResult
 import com.photosync.desktop.ui.components.PhotoSyncIcons
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
@@ -56,6 +58,7 @@ data class AlbumSummary(
 
 enum class AlbumKind(val badge: String) {
     FAVORITES("Smart"),
+    PRIVATE("Private"),
     CUSTOM("Custom"),
     DEVICE("Device"),
 }
@@ -66,14 +69,16 @@ data class AlbumCardModel(
     val kind: AlbumKind,
     val items: List<LibraryMediaItem>,
     val customAlbumId: String? = null,
+    val locked: Boolean = false,
 ) {
     val coverItem: LibraryMediaItem?
-        get() = items.firstOrNull()
+        get() = if (locked) null else items.firstOrNull()
 }
 
 object AlbumGrouping {
     const val DEFAULT_ALBUM_NAME = LibraryMediaItem.DEFAULT_ALBUM_NAME
     const val FAVORITES_KEY = "smart:favorites"
+    const val PRIVATE_KEY = "smart:private"
 
     fun groupByAlbum(items: List<LibraryMediaItem>): List<AlbumSummary> {
         if (items.isEmpty()) return emptyList()
@@ -97,6 +102,8 @@ object AlbumGrouping {
     fun buildAllAlbumCards(
         mediaItems: List<LibraryMediaItem>,
         customAlbums: List<CustomAlbumRecord>,
+        privateItems: List<LibraryMediaItem> = emptyList(),
+        privateLocked: Boolean = false,
     ): List<AlbumCardModel> {
         val result = mutableListOf<AlbumCardModel>()
         val itemsById = mediaItems.associateBy { it.record.id }
@@ -111,6 +118,18 @@ object AlbumGrouping {
                     name = "Favorites",
                     kind = AlbumKind.FAVORITES,
                     items = favorites,
+                ),
+            )
+        }
+
+        if (mediaItems.isNotEmpty() || privateItems.isNotEmpty()) {
+            result.add(
+                AlbumCardModel(
+                    key = PRIVATE_KEY,
+                    name = "Private",
+                    kind = AlbumKind.PRIVATE,
+                    items = if (privateLocked) emptyList() else privateItems.sortedByDescending { it.effectiveTimestampMillis },
+                    locked = privateLocked,
                 ),
             )
         }
@@ -147,6 +166,10 @@ object AlbumGrouping {
 @Composable
 fun AlbumsScreen(
     mediaItems: List<LibraryMediaItem>,
+    privateItems: List<LibraryMediaItem> = emptyList(),
+    appLockState: AppLockState = AppLockState(),
+    onUnlockPrivateAlbum: (String) -> UnlockResult = { UnlockResult.Unlocked },
+    onLockPrivateAlbum: () -> Unit = {},
     customAlbums: List<CustomAlbumRecord> = emptyList(),
     thumbnailLoader: ThumbnailBitmapLoader,
     thumbnailSizeDp: Float,
@@ -163,11 +186,18 @@ fun AlbumsScreen(
     onRemoveSelectionFromAlbum: ((albumId: String, mediaIds: Set<String>) -> Unit)? = null,
     onCopySelection: ((List<LibraryMediaItem>) -> Unit)? = null,
     onExportSelection: ((List<LibraryMediaItem>) -> Unit)? = null,
+    onSetSelectionPrivate: ((Set<String>, Boolean) -> Unit)? = null,
     onMoveSelectionToTrash: ((Set<String>) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val albumCards = remember(mediaItems, customAlbums) {
-        AlbumGrouping.buildAllAlbumCards(mediaItems, customAlbums)
+    val privateLocked = appLockState.isConfigured && !appLockState.isPrivateAlbumUnlocked
+    val albumCards = remember(mediaItems, customAlbums, privateItems, privateLocked) {
+        AlbumGrouping.buildAllAlbumCards(
+            mediaItems = mediaItems,
+            customAlbums = customAlbums,
+            privateItems = privateItems,
+            privateLocked = privateLocked,
+        )
     }
     var selectedAlbumKey by remember { mutableStateOf<String?>(null) }
     var albumSelection by remember { mutableStateOf(SelectionState()) }
@@ -205,9 +235,13 @@ fun AlbumsScreen(
                             style = MaterialTheme.typography.headlineSmall,
                         )
                         Text(
-                            text = "${selectedAlbum.kind.badge} - ${
-                                if (selectedAlbum.items.size == 1) "1 item" else "${selectedAlbum.items.size} items"
-                            }",
+                            text = if (selectedAlbum.locked) {
+                                "Private - Locked"
+                            } else {
+                                "${selectedAlbum.kind.badge} - ${
+                                    if (selectedAlbum.items.size == 1) "1 item" else "${selectedAlbum.items.size} items"
+                                }"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -215,7 +249,16 @@ fun AlbumsScreen(
                 }
 
                 val customId = selectedAlbum.customAlbumId
-                if (selectedAlbum.kind == AlbumKind.CUSTOM && customId != null) {
+                if (selectedAlbum.kind == AlbumKind.PRIVATE && appLockState.isConfigured && !selectedAlbum.locked) {
+                    OutlinedButton(
+                        onClick = {
+                            onLockPrivateAlbum()
+                            albumSelection = SelectionState()
+                        },
+                    ) {
+                        Text("Lock Private")
+                    }
+                } else if (selectedAlbum.kind == AlbumKind.CUSTOM && customId != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
                         if (onRenameCustomAlbum != null) {
                             OutlinedButton(
@@ -236,16 +279,31 @@ fun AlbumsScreen(
                 }
             }
 
-            if (selectedAlbum.items.isEmpty()) {
+            if (selectedAlbum.locked) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(PhotoSyncSpacing.xl),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PinUnlockPromptCard(
+                        title = "Unlock Private Album",
+                        subtitle = "Enter your PIN or passcode to view hidden photos.",
+                        onUnlock = onUnlockPrivateAlbum,
+                    )
+                }
+            } else if (selectedAlbum.items.isEmpty()) {
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (selectedAlbum.kind == AlbumKind.FAVORITES) {
-                            "No favorite photos yet. Mark photos with the heart action in the viewer or grid."
-                        } else {
-                            "This custom album is empty. Select photos in Photos and choose \"Add to album\"."
+                        text = when (selectedAlbum.kind) {
+                            AlbumKind.FAVORITES -> "No favorite photos yet. Mark photos with the heart action in the viewer or grid."
+                            AlbumKind.PRIVATE -> if (appLockState.isConfigured) {
+                                "No hidden photos yet. Select photos in Photos and choose \"Hide in Private\"."
+                            } else {
+                                "Private album is empty. Tip: set an App Lock PIN in Settings to lock Private and the app."
+                            }
+                            else -> "This custom album is empty. Select photos in Photos and choose \"Add to album\"."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,6 +311,7 @@ fun AlbumsScreen(
                 }
             } else {
                 val customId = selectedAlbum.customAlbumId
+                val isPrivateAlbum = selectedAlbum.kind == AlbumKind.PRIVATE
                 DesktopPhotoGrid(
                     items = selectedAlbum.items,
                     thumbnailSizeDp = thumbnailSizeDp,
@@ -277,6 +336,13 @@ fun AlbumsScreen(
                     },
                     onCopySelection = onCopySelection,
                     onExportSelection = onExportSelection,
+                    onSetSelectionPrivate = onSetSelectionPrivate?.let { callback ->
+                        { ids ->
+                            callback(ids, !isPrivateAlbum)
+                            albumSelection = SelectionState()
+                        }
+                    },
+                    privateActionLabel = if (isPrivateAlbum) "Unhide from Private" else "Hide in Private",
                     onMoveSelectionToTrash = onMoveSelectionToTrash?.let { callback ->
                         { ids ->
                             callback(ids)
@@ -523,10 +589,10 @@ private fun AlbumCoverCard(
                 )
             } else {
                 Icon(
-                    imageVector = if (album.kind == AlbumKind.FAVORITES) {
-                        PhotoSyncIcons.HeartFilled
-                    } else {
-                        PhotoSyncIcons.Albums
+                    imageVector = when (album.kind) {
+                        AlbumKind.FAVORITES -> PhotoSyncIcons.HeartFilled
+                        AlbumKind.PRIVATE -> PhotoSyncIcons.Lock
+                        else -> PhotoSyncIcons.Albums
                     },
                     contentDescription = album.name,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -544,7 +610,11 @@ private fun AlbumCoverCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = "${album.kind.badge} - ${if (album.items.size == 1) "1 item" else "${album.items.size} items"}",
+            text = if (album.locked) {
+                "Locked - PIN required"
+            } else {
+                "${album.kind.badge} - ${if (album.items.size == 1) "1 item" else "${album.items.size} items"}"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

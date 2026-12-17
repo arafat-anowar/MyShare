@@ -39,6 +39,7 @@ import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.data.MediaSearchEngine
 import com.photosync.desktop.data.SafeTrashManager
 import com.photosync.desktop.model.PairedDeviceStore
+import com.photosync.desktop.security.AppLockManager
 import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
 import com.photosync.desktop.server.PairingQrSession
@@ -61,6 +62,7 @@ import com.photosync.desktop.ui.components.SidebarStorageState
 import com.photosync.desktop.ui.components.SystemTrayController
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.screens.AlbumsScreen
+import com.photosync.desktop.ui.screens.AppLockScreen
 import com.photosync.desktop.ui.screens.DateGrouping
 import com.photosync.desktop.ui.screens.DesktopPhotoViewer
 import com.photosync.desktop.ui.screens.DevicesScreen
@@ -87,15 +89,24 @@ fun main(args: Array<String>) = application {
     )
     var viewerState by remember { mutableStateOf<ViewerState?>(null) }
     val settingsStore = remember { DesktopSettingsStore() }
+    val appLockManager = remember { AppLockManager() }
+    val appLockState by appLockManager.state.collectAsState()
     val desktopSettings by settingsStore.settings.collectAsState()
     var windowVisible by remember {
         mutableStateOf(!(startMinimized && java.awt.SystemTray.isSupported()))
+    }
+
+    LaunchedEffect(windowState.isMinimized, windowVisible) {
+        if (windowState.isMinimized || !windowVisible) {
+            appLockManager.onWindowMinimizedOrHidden()
+        }
     }
 
     Window(
         onCloseRequest = {
             if (desktopSettings.minimizeToTrayOnClose && java.awt.SystemTray.isSupported()) {
                 windowVisible = false
+                appLockManager.onWindowMinimizedOrHidden()
             } else {
                 exitApplication()
             }
@@ -104,6 +115,7 @@ fun main(args: Array<String>) = application {
         state = windowState,
         visible = windowVisible,
         onPreviewKeyEvent = { keyEvent ->
+            if (appLockState.isConfigured && appLockState.isAppLocked) return@Window false
             val active = viewerState ?: return@Window false
             if (keyEvent.type != KeyEventType.KeyDown) return@Window false
             when (keyEvent.key) {
@@ -133,6 +145,7 @@ fun main(args: Array<String>) = application {
         )
         PhotoSyncDesktopShell(
             settingsStore = settingsStore,
+            appLockManager = appLockManager,
             viewerState = viewerState,
             onViewerStateChange = { viewerState = it },
             onShowWindow = { windowVisible = true },
@@ -144,6 +157,7 @@ fun main(args: Array<String>) = application {
 @Composable
 fun PhotoSyncDesktopShell(
     settingsStore: DesktopSettingsStore = remember { DesktopSettingsStore() },
+    appLockManager: AppLockManager = remember { AppLockManager() },
     viewerState: ViewerState? = null,
     onViewerStateChange: (ViewerState?) -> Unit = {},
     onShowWindow: () -> Unit = {},
@@ -200,8 +214,16 @@ fun PhotoSyncDesktopShell(
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
+    val privateItems by mediaRepository.observePrivateMedia().collectAsState(initial = emptyList())
+    val appLockState by appLockManager.state.collectAsState()
     val trashedItems by mediaRepository.observeTrashedMedia().collectAsState(initial = emptyList())
     val customAlbums by mediaRepository.observeCustomAlbums().collectAsState(initial = emptyList())
+    val setSelectionPrivate: (Set<String>, Boolean) -> Unit = { ids, makePrivate ->
+        appScope.launch(Dispatchers.IO) {
+            mediaRepository.setPrivateBatch(ids.toList(), makePrivate)
+        }
+        selectionState = SelectionState()
+    }
     val moveToTrash: (Set<String>) -> Unit = { ids ->
         appScope.launch(Dispatchers.IO) {
             safeTrashManager.moveToTrash(ids)
@@ -430,6 +452,7 @@ fun PhotoSyncDesktopShell(
                                     onCreateAlbumWithSelection = createAlbumWithSelection,
                                     onCopySelection = copyMediaItems,
                                     onExportSelection = exportMediaItems,
+                                    onSetSelectionPrivate = { ids -> setSelectionPrivate(ids, true) },
                                     onMoveSelectionToTrash = moveToTrash,
                                     onSearchFilterChange = { photosState = photosState.copy(searchFilter = it) },
                                     onToggleFiltersExpanded = {
@@ -445,6 +468,10 @@ fun PhotoSyncDesktopShell(
                             }
                             DesktopDestination.ALBUMS -> AlbumsScreen(
                                 mediaItems = libraryItems,
+                                privateItems = privateItems,
+                                appLockState = appLockState,
+                                onUnlockPrivateAlbum = { pin -> appLockManager.unlockPrivateAlbum(pin) },
+                                onLockPrivateAlbum = { appLockManager.lockPrivateAlbum() },
                                 customAlbums = customAlbums,
                                 thumbnailLoader = thumbnailLoader,
                                 thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
@@ -475,6 +502,7 @@ fun PhotoSyncDesktopShell(
                                 onRemoveSelectionFromAlbum = removeSelectionFromAlbum,
                                 onCopySelection = copyMediaItems,
                                 onExportSelection = exportMediaItems,
+                                onSetSelectionPrivate = setSelectionPrivate,
                                 onMoveSelectionToTrash = moveToTrash,
                             )
                             DesktopDestination.TRASH -> TrashScreen(
@@ -529,13 +557,25 @@ fun PhotoSyncDesktopShell(
                                         autoStartMessage = err.message
                                     }
                                 },
+                                appLockState = appLockState,
+                                onSetPin = { newPin, currentPin -> appLockManager.setPin(newPin, currentPin) },
+                                onDisablePin = { currentPin -> appLockManager.disablePin(currentPin) },
+                                onSetLockOnMinimize = { enabled -> appLockManager.setLockOnMinimize(enabled) },
+                                onLockAppNow = { appLockManager.lockNow() },
                             )
                         }
                     }
                 }
             }
 
-            val libraryById = remember(libraryItems) { libraryItems.associateBy { it.record.id } }
+            val allVisiblePool = remember(libraryItems, privateItems, appLockState) {
+                if (!appLockState.isConfigured || appLockState.isPrivateAlbumUnlocked) {
+                    libraryItems + privateItems
+                } else {
+                    libraryItems
+                }
+            }
+            val libraryById = remember(allVisiblePool) { allVisiblePool.associateBy { it.record.id } }
             viewerState?.let { activeViewer ->
                 val liveItems = activeViewer.items.mapNotNull { item -> libraryById[item.record.id] }
                 if (liveItems.isEmpty()) {
@@ -629,6 +669,12 @@ fun PhotoSyncDesktopShell(
                             Text("Deny")
                         }
                     },
+                )
+            }
+
+            if (appLockState.isConfigured && appLockState.isAppLocked) {
+                AppLockScreen(
+                    onUnlock = { pin -> appLockManager.unlockApp(pin) },
                 )
             }
         }

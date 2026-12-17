@@ -50,11 +50,12 @@ class AlbumsGroupingTest {
     }
 
     @Test
-    fun `buildAllAlbumCards places Favorites, Custom albums, and Device albums in order`() {
+    fun `buildAllAlbumCards places Favorites, Private, Custom albums, and Device albums in order`() {
         val items = listOf(
             media("c1", "Camera", 100L, favorite = true),
             media("s1", "Screenshots", 500L, favorite = false),
         )
+        val hidden = listOf(media("h1", "Camera", 900L))
         val custom = listOf(
             CustomAlbumRecord(
                 id = "ca-1",
@@ -65,10 +66,29 @@ class AlbumsGroupingTest {
             ),
         )
 
-        val cards = AlbumGrouping.buildAllAlbumCards(items, custom)
-        assertEquals(listOf("Favorites", "Best Shots", "Camera", "Screenshots"), cards.map { it.name })
-        assertEquals(listOf(AlbumKind.FAVORITES, AlbumKind.CUSTOM, AlbumKind.DEVICE, AlbumKind.DEVICE), cards.map { it.kind })
+        val cards = AlbumGrouping.buildAllAlbumCards(
+            mediaItems = items,
+            customAlbums = custom,
+            privateItems = hidden,
+            privateLocked = false,
+        )
+        assertEquals(listOf("Favorites", "Private", "Best Shots", "Camera", "Screenshots"), cards.map { it.name })
+        assertEquals(
+            listOf(AlbumKind.FAVORITES, AlbumKind.PRIVATE, AlbumKind.CUSTOM, AlbumKind.DEVICE, AlbumKind.DEVICE),
+            cards.map { it.kind },
+        )
         assertEquals(listOf("c1"), cards[0].items.map { it.record.id })
-        assertEquals(listOf("s1", "c1"), cards[1].items.map { it.record.id })
+        assertEquals(listOf("h1"), cards[1].items.map { it.record.id })
+        assertEquals(listOf("s1", "c1"), cards[2].items.map { it.record.id })
+
+        val lockedCards = AlbumGrouping.buildAllAlbumCards(
+            mediaItems = items,
+            customAlbums = custom,
+            privateItems = hidden,
+            privateLocked = true,
+        )
+        val lockedPrivate = lockedCards.first { it.kind == AlbumKind.PRIVATE }
+        assertEquals(emptyList(), lockedPrivate.items)
+        assertEquals(null, lockedPrivate.coverItem)
     }
 }

@@ -281,6 +281,32 @@ object PhotoSyncIcons {
         }
     }
 
+    val Lock: ImageVector by lazy {
+        vectorIcon("Lock") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(6f, 10.5f)
+                lineTo(18f, 10.5f)
+                arcTo(2f, 2f, 0f, false, true, 20f, 12.5f)
+                lineTo(20f, 19f)
+                arcTo(2f, 2f, 0f, false, true, 18f, 21f)
+                lineTo(6f, 21f)
+                arcTo(2f, 2f, 0f, false, true, 4f, 19f)
+                lineTo(4f, 12.5f)
+                arcTo(2f, 2f, 0f, false, true, 6f, 10.5f)
+                close()
+                moveTo(8f, 10.5f)
+                lineTo(8f, 7.5f)
+                arcTo(4f, 4f, 0f, false, true, 16f, 7.5f)
+                lineTo(16f, 10.5f)
+            }
+        }
+    }
+
     private inline fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,
