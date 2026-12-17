@@ -5,6 +5,7 @@ import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.storage.ChunkWriteResult
+import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadCompleteResult
 import com.photosync.desktop.storage.UploadSessionManager
 import com.photosync.shared.protocol.ApiEndpoints
@@ -18,6 +19,7 @@ import com.photosync.shared.protocol.ProtocolConstants
 import com.photosync.shared.protocol.UploadChunkResponse
 import com.photosync.shared.protocol.UploadCompleteRequest
 import com.photosync.shared.protocol.UploadInitRequest
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.ApplicationCall
@@ -33,6 +35,7 @@ import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -64,7 +67,11 @@ class PhotoSyncServer(
     private val deviceStore: PairedDeviceStore = PairedDeviceStore(),
     private val pairingManager: PairingManager = PairingManager(),
     private val mediaRepository: MediaRepository? = null,
-    private val uploadSessionManager: UploadSessionManager = UploadSessionManager(mediaRepository = mediaRepository),
+    private val thumbnailGenerator: ThumbnailGenerator = ThumbnailGenerator(),
+    private val uploadSessionManager: UploadSessionManager = UploadSessionManager(
+        mediaRepository = mediaRepository,
+        thumbnailGenerator = thumbnailGenerator,
+    ),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val extraRoutes: Routing.() -> Unit = {},
 ) : AutoCloseable {
@@ -252,6 +259,30 @@ class PhotoSyncServer(
                     requireAuthorizedDevice(call) ?: return@get
                     val items = mediaRepository?.listAllMedia()?.map { it.toRemoteMediaItem() }.orEmpty()
                     call.respond(MediaListResponse(items = items))
+                }
+
+                get("/media/{id}/thumb") {
+                    requireAuthorizedDevice(call) ?: return@get
+                    val id = call.parameters["id"]
+                    if (id.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing media id"))
+                        return@get
+                    }
+                    val item = mediaRepository?.findMediaById(id)
+                    if (item == null) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "Media not found"))
+                        return@get
+                    }
+                    val bytes = thumbnailGenerator.readThumbnailBytes(
+                        mediaId = item.id,
+                        sourcePath = java.nio.file.Paths.get(item.storedFilePath),
+                        mimeType = item.mimeType,
+                    )
+                    if (bytes == null) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "Thumbnail unavailable"))
+                        return@get
+                    }
+                    call.respondBytes(bytes, ContentType.Image.JPEG)
                 }
                 extraRoutes()
             }

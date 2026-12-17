@@ -33,6 +33,7 @@ import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
 import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
+import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +78,13 @@ fun PhotoSyncDesktopShell() {
     val preferencesStore = remember { ThemePreferencesStore() }
     val deviceStore = remember { PairedDeviceStore() }
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
-    val uploadSessionManager = remember { UploadSessionManager(mediaRepository = mediaRepository) }
+    val thumbnailGenerator = remember { ThumbnailGenerator() }
+    val uploadSessionManager = remember {
+        UploadSessionManager(
+            mediaRepository = mediaRepository,
+            thumbnailGenerator = thumbnailGenerator,
+        )
+    }
     val pairingManager = remember { PairingManager() }
     val mdnsAdvertiser = remember { MdnsAdvertiser() }
     val server = remember {
@@ -85,6 +92,7 @@ fun PhotoSyncDesktopShell() {
             deviceStore = deviceStore,
             pairingManager = pairingManager,
             mediaRepository = mediaRepository,
+            thumbnailGenerator = thumbnailGenerator,
             uploadSessionManager = uploadSessionManager,
         )
     }

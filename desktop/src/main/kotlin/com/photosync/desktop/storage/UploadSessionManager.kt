@@ -103,6 +103,7 @@ class UploadSessionManager(
     private val backupRootProvider: () -> Path = { BackupFolderDefaults.defaultBackupRoot() },
     private val mediaRepository: MediaRepository? = null,
     private val destinationMover: UploadDestinationMover = YearMonthDestinationMover(),
+    private val thumbnailGenerator: ThumbnailGenerator = ThumbnailGenerator(),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
@@ -272,6 +273,11 @@ class UploadSessionManager(
             createdAtMillis = now,
         )
         mediaRepository?.saveMedia(record, albumName = session.init.albumName)
+        thumbnailGenerator.getOrCreateThumbnail(
+            mediaId = mediaId,
+            sourcePath = targetPath,
+            mimeType = session.init.mimeType,
+        )
         removeSession(uploadId, deleteTempFile = false)
 
         return UploadCompleteResult.Success(
