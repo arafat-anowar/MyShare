@@ -22,6 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -65,22 +69,52 @@ fun main() = application {
         width = DesktopAppConfig.DEFAULT_WINDOW_WIDTH.dp,
         height = DesktopAppConfig.DEFAULT_WINDOW_HEIGHT.dp,
     )
+    var viewerState by remember { mutableStateOf<ViewerState?>(null) }
 
     Window(
         onCloseRequest = ::exitApplication,
         title = DesktopAppConfig.APP_NAME,
         state = windowState,
+        onPreviewKeyEvent = { keyEvent ->
+            val active = viewerState ?: return@Window false
+            if (keyEvent.type != KeyEventType.KeyDown) return@Window false
+            when (keyEvent.key) {
+                Key.Escape -> {
+                    viewerState = null
+                    true
+                }
+                Key.DirectionLeft -> {
+                    viewerState = active.previous()
+                    true
+                }
+                Key.DirectionRight -> {
+                    viewerState = active.next()
+                    true
+                }
+                Key.I -> {
+                    viewerState = active.toggleInfo()
+                    true
+                }
+                else -> false
+            }
+        },
     ) {
         window.minimumSize = Dimension(
             DesktopAppConfig.MIN_WINDOW_WIDTH,
             DesktopAppConfig.MIN_WINDOW_HEIGHT,
         )
-        PhotoSyncDesktopShell()
+        PhotoSyncDesktopShell(
+            viewerState = viewerState,
+            onViewerStateChange = { viewerState = it },
+        )
     }
 }
 
 @Composable
-fun PhotoSyncDesktopShell() {
+fun PhotoSyncDesktopShell(
+    viewerState: ViewerState? = null,
+    onViewerStateChange: (ViewerState?) -> Unit = {},
+) {
     val preferencesStore = remember { ThemePreferencesStore() }
     val deviceStore = remember { PairedDeviceStore() }
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
@@ -108,7 +142,6 @@ fun PhotoSyncDesktopShell() {
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
     var selectionState by remember { mutableStateOf(SelectionState()) }
-    var viewerState by remember { mutableStateOf<ViewerState?>(null) }
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
@@ -202,13 +235,15 @@ fun PhotoSyncDesktopShell() {
                                     selectionState = selectionState,
                                     onSelectionChange = { selectionState = it },
                                     onOpenItem = { item ->
-                                        viewerState = ViewerState.openAt(orderedHomeItems, item.record.id)
+                                        onViewerStateChange(ViewerState.openAt(orderedHomeItems, item.record.id))
                                     },
                                     onShowInfo = { item ->
-                                        viewerState = ViewerState.openAt(
-                                            orderedHomeItems,
-                                            item.record.id,
-                                            showInfoPanel = true,
+                                        onViewerStateChange(
+                                            ViewerState.openAt(
+                                                orderedHomeItems,
+                                                item.record.id,
+                                                showInfoPanel = true,
+                                            ),
                                         )
                                     },
                                     onSearchQueryChange = { photosState = photosState.copy(searchQuery = it) },
@@ -226,12 +261,14 @@ fun PhotoSyncDesktopShell() {
                                 thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
                                 onOpenItem = { item, scopeItems ->
                                     val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
-                                    viewerState = ViewerState.openAt(ordered, item.record.id)
+                                    onViewerStateChange(ViewerState.openAt(ordered, item.record.id))
                                 },
                                 onShowInFolder = {},
                                 onShowInfo = { item, scopeItems ->
                                     val ordered = DateGrouping.groupByDate(scopeItems).flatMap { it.items }
-                                    viewerState = ViewerState.openAt(ordered, item.record.id, showInfoPanel = true)
+                                    onViewerStateChange(
+                                        ViewerState.openAt(ordered, item.record.id, showInfoPanel = true),
+                                    )
                                 },
                             )
                             DesktopDestination.DEVICES -> DevicesScreen(
@@ -258,12 +295,12 @@ fun PhotoSyncDesktopShell() {
             viewerState?.let { activeViewer ->
                 DesktopPhotoViewer(
                     state = activeViewer,
-                    onPrevious = { viewerState = activeViewer.previous() },
-                    onNext = { viewerState = activeViewer.next() },
-                    onToggleInfo = { viewerState = activeViewer.toggleInfo() },
+                    onPrevious = { onViewerStateChange(activeViewer.previous()) },
+                    onNext = { onViewerStateChange(activeViewer.next()) },
+                    onToggleInfo = { onViewerStateChange(activeViewer.toggleInfo()) },
                     onOpenExternally = {},
                     onShowInFolder = {},
-                    onClose = { viewerState = null },
+                    onClose = { onViewerStateChange(null) },
                 )
             }
 

@@ -5,8 +5,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,8 +39,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -115,70 +125,136 @@ fun DesktopPhotoGrid(
     modifier: Modifier = Modifier,
 ) {
     val dateGroups = remember(items) { DateGrouping.groupByDate(items) }
-    val orderedIds = remember(dateGroups) {
-        dateGroups.flatMap { group -> group.items.map { it.record.id } }
-    }
+    val orderedItems = remember(dateGroups) { dateGroups.flatMap { it.items } }
+    val orderedIds = remember(orderedItems) { orderedItems.map { it.record.id } }
+    val focusRequester = remember { FocusRequester() }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        if (selectionState.selectedIds.isNotEmpty()) {
-            SelectionActionBar(
-                selectedCount = selectionState.selectedIds.size,
-                onClear = { onSelectionChange(SelectionState()) },
-            )
-        }
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val gridContainerWidthDp = maxWidth.value
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusRequester(focusRequester)
+                .focusable()
+                .onKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown || orderedItems.isEmpty()) return@onKeyEvent false
+                    val columns = GridNavigationMath.estimateColumnCount(
+                        availableWidthDp = gridContainerWidthDp,
+                        minThumbnailDp = thumbnailSizeDp,
+                    )
+                    val activeId = selectionState.anchorId ?: selectionState.selectedIds.firstOrNull()
+                    val activeIndex = activeId?.let { orderedIds.indexOf(it) } ?: -1
 
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = thumbnailSizeDp.dp),
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(PhotoSyncSpacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
-            verticalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
-        ) {
-            dateGroups.forEach { group ->
-                item(
-                    key = "header_${group.date}",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = PhotoSyncSpacing.md, bottom = PhotoSyncSpacing.xs),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = group.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
+                    fun move(direction: GridNavDirection): Boolean {
+                        val nextIdx = GridNavigationMath.moveSelectionIndex(
+                            currentIndex = activeIndex,
+                            itemCount = orderedItems.size,
+                            columns = columns,
+                            direction = direction,
                         )
-                        Text(
-                            text = if (group.items.size == 1) "1 item" else "${group.items.size} items",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (nextIdx in orderedIds.indices) {
+                            val id = orderedIds[nextIdx]
+                            onSelectionChange(SelectionState(selectedIds = setOf(id), anchorId = id))
+                            return true
+                        }
+                        return false
                     }
-                }
 
-                items(items = group.items, key = { it.record.id }) { item ->
-                    PhotoGridThumbnailTile(
-                        item = item,
-                        selected = item.record.id in selectionState.selectedIds,
-                        thumbnailLoader = thumbnailLoader,
-                        onClick = { ctrl, shift ->
+                    when {
+                        keyEvent.isCtrlPressed && keyEvent.key == Key.A -> {
                             onSelectionChange(
-                                PhotoGridSelection.applyClick(
-                                    state = selectionState,
-                                    orderedIds = orderedIds,
-                                    clickedId = item.record.id,
-                                    ctrlPressed = ctrl,
-                                    shiftPressed = shift,
+                                SelectionState(
+                                    selectedIds = orderedIds.toSet(),
+                                    anchorId = orderedIds.firstOrNull(),
                                 ),
                             )
-                        },
-                        onDoubleClick = { onOpenItem(item) },
-                        onShowInFolder = { onShowInFolder(item) },
-                        onShowInfo = { onShowInfo(item) },
-                    )
+                            true
+                        }
+                        keyEvent.key == Key.DirectionLeft -> move(GridNavDirection.LEFT)
+                        keyEvent.key == Key.DirectionRight -> move(GridNavDirection.RIGHT)
+                        keyEvent.key == Key.DirectionUp -> move(GridNavDirection.UP)
+                        keyEvent.key == Key.DirectionDown -> move(GridNavDirection.DOWN)
+                        keyEvent.key == Key.Enter -> {
+                            val target = orderedItems.getOrNull(activeIndex) ?: orderedItems.firstOrNull()
+                            if (target != null) {
+                                onOpenItem(target)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        keyEvent.key == Key.Escape && selectionState.selectedIds.isNotEmpty() -> {
+                            onSelectionChange(SelectionState())
+                            true
+                        }
+                        else -> false
+                    }
+                },
+        ) {
+            if (selectionState.selectedIds.isNotEmpty()) {
+                SelectionActionBar(
+                    selectedCount = selectionState.selectedIds.size,
+                    onClear = { onSelectionChange(SelectionState()) },
+                )
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = thumbnailSizeDp.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(PhotoSyncSpacing.lg),
+                horizontalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
+                verticalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
+            ) {
+                dateGroups.forEach { group ->
+                    item(
+                        key = "header_${group.date}",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = PhotoSyncSpacing.md, bottom = PhotoSyncSpacing.xs),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = group.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = if (group.items.size == 1) "1 item" else "${group.items.size} items",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    items(items = group.items, key = { it.record.id }) { item ->
+                        PhotoGridThumbnailTile(
+                            item = item,
+                            selected = item.record.id in selectionState.selectedIds,
+                            thumbnailLoader = thumbnailLoader,
+                            onClick = { ctrl, shift ->
+                                focusRequester.requestFocus()
+                                onSelectionChange(
+                                    PhotoGridSelection.applyClick(
+                                        state = selectionState,
+                                        orderedIds = orderedIds,
+                                        clickedId = item.record.id,
+                                        ctrlPressed = ctrl,
+                                        shiftPressed = shift,
+                                    ),
+                                )
+                            },
+                            onDoubleClick = {
+                                focusRequester.requestFocus()
+                                onOpenItem(item)
+                            },
+                            onShowInFolder = { onShowInFolder(item) },
+                            onShowInfo = { onShowInfo(item) },
+                        )
+                    }
                 }
             }
         }
