@@ -424,20 +424,23 @@ private fun PicturesTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
     ) {
         PcStatusChip(
             status = pcStatus,
             onClick = onCloudClick,
         )
-        IconButton(onClick = onSearchClick) {
+        IconButton(
+            onClick = onSearchClick,
+            modifier = Modifier.size(34.dp),
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = "Search photos",
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(21.dp),
             )
         }
     }
@@ -495,7 +498,7 @@ private fun DateSectionHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
