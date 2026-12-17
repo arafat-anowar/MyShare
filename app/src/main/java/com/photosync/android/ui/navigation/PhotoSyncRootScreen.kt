@@ -34,6 +34,7 @@ import com.photosync.android.ui.pairing.PairingScreen
 import com.photosync.android.ui.settings.SettingsScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
+import com.photosync.android.ui.sync.SyncConnectionShellScreen
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.shared.protocol.PairingQrPayload
 import kotlinx.coroutines.launch
@@ -49,6 +50,8 @@ fun PhotoSyncRootScreen(
     navController: NavHostController = rememberNavController(),
     homeState: HomeUiState = HomeUiState(),
     settingsState: SettingsUiState = SettingsUiState(),
+    isCheckingConnection: Boolean = false,
+    onRetryConnectionClick: () -> Unit = {},
     onWifiOnlyChange: (Boolean) -> Unit = {},
     onChargingOnlyChange: (Boolean) -> Unit = {},
     onBackupVideosChange: (Boolean) -> Unit = {},
@@ -107,7 +110,7 @@ fun PhotoSyncRootScreen(
                     state = homeState,
                     onStatusClick = { navigateToTab(PhotoSyncDestination.Sync) },
                     onScanQrClick = openPairing,
-                    onRetryClick = {},
+                    onRetryClick = onRetryConnectionClick,
                     onOpenSettingsClick = { navigateToTab(PhotoSyncDestination.Settings) },
                 )
             }
@@ -118,9 +121,13 @@ fun PhotoSyncRootScreen(
                 )
             }
             composable(PhotoSyncDestination.Sync.route) {
-                DestinationPlaceholder(
-                    title = "Sync",
-                    subtitle = "Backup progress and queue status.",
+                SyncConnectionShellScreen(
+                    status = homeState.pcStatus,
+                    pairedPcName = settingsState.pairedPcName,
+                    pairedPcAddress = settingsState.pairedPcAddress,
+                    isChecking = isCheckingConnection,
+                    onCheckConnectionClick = onRetryConnectionClick,
+                    onPairOrUpdateIpClick = openPairing,
                 )
             }
             composable(PhotoSyncDestination.Settings.route) {

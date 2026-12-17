@@ -2,14 +2,19 @@ package com.photosync.android
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.photosync.android.network.LocalNetworkPermission
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.home.HomeBodyState
 import com.photosync.android.ui.home.HomeUiState
@@ -17,6 +22,7 @@ import com.photosync.android.ui.navigation.PhotoSyncRootScreen
 import com.photosync.android.ui.settings.SettingsUiState
 import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import kotlinx.coroutines.launch
 
 /**
  * Main activity hosting the PhotoSync Compose UI.
@@ -25,19 +31,50 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val pairingRepository = (application as PhotoSyncApp).pairingRepository
+        val app = application as PhotoSyncApp
+        val pairingRepository = app.pairingRepository
+        val connectionMonitor = app.connectionMonitor
 
         setContent {
             val credentials by pairingRepository.credentials.collectAsStateWithLifecycle()
+            val connectionStatus by connectionMonitor.status.collectAsStateWithLifecycle()
+            val isCheckingConnection by connectionMonitor.isChecking.collectAsStateWithLifecycle()
+            val coroutineScope = rememberCoroutineScope()
             var settingsState by remember { mutableStateOf(SettingsUiState()) }
+
+            val localNetLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+            ) { granted ->
+                if (granted && credentials != null) {
+                    coroutineScope.launch { connectionMonitor.refreshStatus() }
+                }
+            }
+
+            LaunchedEffect(credentials) {
+                if (credentials != null) {
+                    val requiredPerm = LocalNetworkPermission.requiredRuntimePermission()
+                    if (requiredPerm != null && !LocalNetworkPermission.isGranted(this@MainActivity)) {
+                        localNetLauncher.launch(requiredPerm)
+                    } else {
+                        connectionMonitor.refreshStatus()
+                    }
+                } else {
+                    connectionMonitor.markUnpaired()
+                }
+            }
 
             val mergedSettings = settingsState.copy(
                 pairedPcName = credentials?.serverName,
                 pairedPcAddress = credentials?.let { "${it.ip}:${it.port}" },
             )
+            val bodyState = when {
+                credentials == null -> HomeBodyState.NotPaired
+                connectionStatus == PcConnectionStatus.Offline -> HomeBodyState.PcOffline
+                else -> HomeBodyState.Ready
+            }
             val homeState = HomeUiState(
-                pcStatus = if (credentials != null) PcConnectionStatus.Online else PcConnectionStatus.NotPaired,
-                bodyState = if (credentials != null) HomeBodyState.Ready else HomeBodyState.NotPaired,
+                pcStatus = connectionStatus,
+                bodyState = bodyState,
                 pairedPcName = credentials?.serverName,
             )
 
@@ -51,14 +88,27 @@ class MainActivity : ComponentActivity() {
                 PhotoSyncRootScreen(
                     homeState = homeState,
                     settingsState = mergedSettings,
+                    isCheckingConnection = isCheckingConnection,
+                    onRetryConnectionClick = {
+                        coroutineScope.launch { connectionMonitor.refreshStatus() }
+                    },
                     onWifiOnlyChange = { settingsState = settingsState.copy(wifiOnly = it) },
                     onChargingOnlyChange = { settingsState = settingsState.copy(chargingOnly = it) },
                     onBackupVideosChange = { settingsState = settingsState.copy(backupVideos = it) },
                     onThemeModeChange = { settingsState = settingsState.copy(themeMode = it) },
-                    onUnpairClick = { pairingRepository.unpair() },
-                    onPairWithQr = { qr -> pairingRepository.pairWithQr(qr).map { } },
+                    onUnpairClick = {
+                        pairingRepository.unpair()
+                        connectionMonitor.markUnpaired()
+                    },
+                    onPairWithQr = { qr ->
+                        pairingRepository.pairWithQr(qr).map {
+                            connectionMonitor.markPairedOnline()
+                        }
+                    },
                     onReconnectManual = { host, port ->
-                        pairingRepository.reconnectManual(host, port).map { }
+                        pairingRepository.reconnectManual(host, port).map {
+                            connectionMonitor.markPairedOnline()
+                        }
                     },
                 )
             }
