@@ -2,6 +2,11 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [0.9] - 2026-12-17
+- Updated version to `0.9` (`versionCode` 38–39) and updated gallery navigation/date header tests alongside the One UI-style floating pill navigation bar, 4-column Pictures timeline, 3-column rounded Albums grid, Collections view, Menu sheet, and viewer filmstrip scrubber.
+- Added end-to-end pairing integration suite against `MockPhotoSyncServer` covering QR payload parsing, certificate fingerprint rejection, expired tokens, manual endpoint validation, mDNS endpoint rediscovery, and unpairing (`PairingIntegrationTest`).
+- Added disconnect/recovery integration suite covering mid-batch network drops, offline windows, pause/resume checkpointing, duplicate-free completion verification, and server restart recovery (`ResumeAfterDisconnectTest`).
+
 ## [0.6] - 2026-12-17
 - Added 3-column Photos grid on the Home screen backed by `SyncMediaDao` (`versionCode` 30–37, `versionName` "0.6").
 - Grouped timeline photos and videos by date (`Today`, `Yesterday`, or formatted date) with sticky section headers (`DateGrouping`).
