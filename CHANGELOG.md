@@ -2,6 +2,11 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [1.5] - 2026-12-17
+- Added `BiometricPrompt` app lock and lock-on-background preference (`AppLockPolicy`, `BiometricAuthenticator`, `AppLockScreen`, `SyncPreferences`, `FLAG_SECURE`, and **Privacy** group in `SettingsScreen`, `versionCode` 48, `versionName` "1.5").
+- Added Room v5 `isHidden` tracking (`PhotoSyncDatabase` `MIGRATION_4_5`) keeping hidden photos/videos out of Pictures, Albums, Favorites, and Search while preserving backup status (`SyncRepository.moveToPrivate` / `removeFromPrivate`, `PrivateAlbumTest`, `versionCode` 49).
+- Added biometric-gated `PrivateAlbumScreen` with **Hide** / **Unhide** / **Share** / **Trash** actions in Pictures selection bar, `MediaViewerScreen` menu, and `GalleryMenuOverlay` (**Private**, **Restore**, and **Free up** tiles).
+
 ## [1.4] - 2026-12-17
 - Added multi-select **Share** actions in `HomeScreen` and `CustomAlbumDetailScreen` alongside single-item viewer sharing using `MediaShareHelper` (`Intent.ACTION_SEND` / `ACTION_SEND_MULTIPLE` with `FLAG_GRANT_READ_URI_PERMISSION`, `versionCode` 45, `versionName` "1.4").
 - Added remote PC backup browsing, SHA-256 verified downloads, and atomic MediaStore restoration (`MediaRestoreManager`, `UploadClient.listRemoteMedia` / `downloadRemoteFile`, `GET /media/{id}/file` mock endpoint, and `RestoreScreen` wired from Collections & Settings, `versionCode` 46).
