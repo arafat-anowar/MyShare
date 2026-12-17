@@ -2,6 +2,11 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [1.6] - 2026-12-17
+- Added Room v6 GPS coordinate indexing (`latitude`, `longitude`, `locationIndexed`, `MIGRATION_5_6`) and `GpsCoordinateExtractor` using `androidx.exifinterface` + video ISO-6709 parsing (`BackupEngine.indexPendingLocations`, `GpsCoordinateExtractorTest`, `versionCode` 50, `versionName` "1.6").
+- Added right-edge draggable month/year `TimelineFastScrubber` (`TimelineIndex` with exact sticky-header offsets, `TimelineIndexTest`) on the **Pictures** grid (`HomeScreen`, `versionCode` 51).
+- Added offline-capable `LocationsScreen` plotting spatial photo clusters, area drill-down grid, `?locationKey=` viewer swiping, external **Open in Maps** intent, and entry points in `CollectionsScreen` & `GalleryMenuOverlay`.
+
 ## [1.5] - 2026-12-17
 - Added `BiometricPrompt` app lock and lock-on-background preference (`AppLockPolicy`, `BiometricAuthenticator`, `AppLockScreen`, `SyncPreferences`, `FLAG_SECURE`, and **Privacy** group in `SettingsScreen`, `versionCode` 48, `versionName` "1.5").
 - Added Room v5 `isHidden` tracking (`PhotoSyncDatabase` `MIGRATION_4_5`) keeping hidden photos/videos out of Pictures, Albums, Favorites, and Search while preserving backup status (`SyncRepository.moveToPrivate` / `removeFromPrivate`, `PrivateAlbumTest`, `versionCode` 49).
