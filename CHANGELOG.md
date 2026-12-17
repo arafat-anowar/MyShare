@@ -2,6 +2,15 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [0.7] - 2026-12-17
+
+### Added
+- Cached JPEG thumbnail generation (`ThumbnailGenerator`, `ThumbnailBitmapLoader`) and authenticated `GET /media/{id}/thumb` endpoint.
+- Adaptive `DesktopPhotoGrid` (`120–280dp` thumbnails, `4dp` gap, filename search filter, `Click` / `Ctrl+click` / `Shift+click` selection, right-click `Open` / `Show in folder` / `Info` menu, video badge).
+- `DateGrouping` organizing grid items newest-first under `Today`, `Yesterday`, and calendar date headers.
+- Adaptive `AlbumsScreen` with square covers, album name/count below each card, and drill-down album grid.
+- Full-window `DesktopPhotoViewer` with previous/next arrow controls, `DesktopMediaLauncher` for opening videos in the Windows default player and revealing files in Explorer, keyboard navigation (`Arrow` keys, `Enter`, `Esc`, `I`, `Ctrl+A`), and collapsible right-hand `PhotoInfoPanel`.
+
 ## [0.4] - 2026-12-17
 
 ### Added
