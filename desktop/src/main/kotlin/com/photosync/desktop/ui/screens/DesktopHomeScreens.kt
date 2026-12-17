@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -32,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.DesktopAppConfig
 import com.photosync.desktop.data.LibraryMediaItem
+import com.photosync.desktop.storage.DesktopSettings
 import com.photosync.desktop.ui.components.PhotoSyncIcons
 import com.photosync.desktop.ui.components.SyncThreadBar
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
@@ -269,11 +273,16 @@ fun HistoryScreenShell(modifier: Modifier = Modifier) {
 fun SettingsScreenShell(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
+    desktopSettings: DesktopSettings = DesktopSettings(),
+    onPickBackupFolder: () -> Unit = {},
+    onOpenBackupFolder: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val scrollState = rememberScrollState()
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(scrollState)
             .padding(PhotoSyncSpacing.xl),
         verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
     ) {
@@ -281,6 +290,43 @@ fun SettingsScreenShell(
             text = "Settings",
             style = MaterialTheme.typography.headlineSmall,
         )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PhotoSyncSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+            ) {
+                Text(
+                    text = "Backup folder",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = "New uploads organize into Year/Month subfolders here without overwriting existing files.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SelectionContainer {
+                    Text(
+                        text = desktopSettings.backupFolder.toAbsolutePath().toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                    Button(onClick = onPickBackupFolder) {
+                        Text("Change folder")
+                    }
+                    OutlinedButton(onClick = onOpenBackupFolder) {
+                        Text("Open folder")
+                    }
+                }
+            }
+        }
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -322,15 +368,9 @@ fun SettingsScreenShell(
                 verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
             ) {
                 Text(
-                    text = "Backup folder & Windows integration",
+                    text = "About",
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Text(
-                    text = "Backup folder selection, system tray, and auto-start are scheduled for upcoming releases.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(PhotoSyncSpacing.xs))
                 Text(
                     text = "${DesktopAppConfig.APP_NAME} v${DesktopAppConfig.APP_VERSION} · Protocol v${DesktopAppConfig.protocolVersion}",
                     style = MaterialTheme.typography.bodySmall,

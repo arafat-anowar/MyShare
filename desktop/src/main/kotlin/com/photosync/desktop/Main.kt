@@ -38,6 +38,7 @@ import com.photosync.desktop.server.PairingManager
 import com.photosync.desktop.server.PairingQrSession
 import com.photosync.desktop.server.PhotoSyncServer
 import com.photosync.desktop.storage.DesktopMediaLauncher
+import com.photosync.desktop.storage.DesktopSettingsStore
 import com.photosync.desktop.storage.ThumbnailGenerator
 import com.photosync.desktop.storage.UploadSessionManager
 import kotlinx.coroutines.CoroutineScope
@@ -118,12 +119,14 @@ fun PhotoSyncDesktopShell(
     onViewerStateChange: (ViewerState?) -> Unit = {},
 ) {
     val preferencesStore = remember { ThemePreferencesStore() }
+    val settingsStore = remember { DesktopSettingsStore() }
     val deviceStore = remember { PairedDeviceStore() }
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
     val thumbnailGenerator = remember { ThumbnailGenerator() }
     val thumbnailLoader = remember { ThumbnailBitmapLoader(thumbnailGenerator) }
     val uploadSessionManager = remember {
         UploadSessionManager(
+            backupRootProvider = { settingsStore.settings.value.backupFolder },
             mediaRepository = mediaRepository,
             thumbnailGenerator = thumbnailGenerator,
         )
@@ -147,6 +150,7 @@ fun PhotoSyncDesktopShell(
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
+    val desktopSettings by settingsStore.settings.collectAsState()
     val pairedDevices by deviceStore.devices.collectAsState()
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
@@ -300,6 +304,19 @@ fun PhotoSyncDesktopShell(
                                 onThemeModeChange = { mode ->
                                     themeMode = mode
                                     preferencesStore.saveThemeMode(mode)
+                                },
+                                desktopSettings = desktopSettings,
+                                onPickBackupFolder = {
+                                    CoroutineScope(Dispatchers.IO).launch {
+                                        val picked = DesktopSettingsStore.pickFolderDialog(desktopSettings.backupFolder)
+                                        if (picked != null) {
+                                            settingsStore.updateBackupFolder(picked)
+                                        }
+                                    }
+                                },
+                                onOpenBackupFolder = {
+                                    java.nio.file.Files.createDirectories(desktopSettings.backupFolder)
+                                    DesktopMediaLauncher.showInExplorer(desktopSettings.backupFolder.toString())
                                 },
                             )
                         }
