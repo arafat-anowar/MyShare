@@ -2,6 +2,16 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [6.0] - 2026-12-17
+- Marked PhotoSync Android **V6.0 (Smart Gallery)** ready for release (`versionCode` 60, `versionName` "6.0"), completing milestones **5.1 – 6.0**:
+  - Upgraded Room database schema to v9 (`MIGRATION_8_9`) adding `perceptualHash`, `blurScore`, `faceCount`, `sceneTags`, `ocrText`, and `smartIndexed` columns on `sync_media` alongside `face_clusters` and `face_cluster_media` (`FaceClusterEntity`, `FaceClusterDao`, `FaceClusterRepository`).
+  - Added on-device `SmartMediaAnalyzer` (64-bit `dHash` perceptual hashing, 3×3 Laplacian sharpness scoring, `android.media.FaceDetector` face signature clustering, visual color/scene auto-tagging, and EXIF/document OCR text snapshot indexing) integrated cleanly into `BackupEngine.scanLibrary` (`updateSmartMetadataBatch`).
+  - Upgraded `MediaSearchEngine` & `SearchScreen` with natural-language semantic queries across OCR text, scene keywords, detected face attributes, and user-named People labels, plus smart category pills (`Documents & Text`, `People`, `Scenic & Sky`, `Studio Edits`, `Blurry`).
+  - Added `SmartCleanupEngine` & `SmartCleanupScreen` to group exact SHA-256 and near-duplicate `dHash` photo clusters (marking best/sharpest shot to keep) alongside blurry shot review with safe local Trash actions.
+  - Added `PeopleScreen` for browsing face clusters and naming people, and added copyable **Detected text** & **Smart tags** to `PhotoInfoBottomSheet` in `MediaViewerScreen`.
+  - Added `MemoriesGenerator` generating **Memories & Stories** carousels and **Smart Auto Albums** wired directly into `CollectionsScreen`.
+- Verified across `46` test suites (`112` tests, 0 failures, `SmartGalleryV6Test`), Android Lint, benchmark APK, and R8-minified release APK builds.
+
 ## [5.0] - 2026-12-17
 - Marked PhotoSync Android **V5.0 (Generative AI Studio — Processed on PC)** ready for release (`versionCode` 59, `versionName` "5.0"), completing milestones **4.1 – 4.9**:
   - Added PC GPU capability verification (`GET /ai/capabilities`, `AiCapabilitiesResponse`, GPU/VRAM status badges in `AiStudioScreen` and `StudioScreen`) with clean V5 lock guards when PC GPU is absent.

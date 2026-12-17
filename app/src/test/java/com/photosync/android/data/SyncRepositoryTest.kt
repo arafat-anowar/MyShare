@@ -256,6 +256,58 @@ internal class FakeSyncMediaDao : SyncMediaDao {
         if (changed) publish()
     }
 
+    override suspend fun getUnindexedSmartItems(limit: Int): List<SyncMediaEntity> =
+        flow.value
+            .filter { !it.smartIndexed && it.trashedAtMillis == null }
+            .take(limit)
+
+    override suspend fun updateSmartMetadata(
+        mediaStoreId: Long,
+        perceptualHash: String?,
+        blurScore: Float?,
+        faceCount: Int,
+        sceneTags: String?,
+        ocrText: String?,
+        smartIndexed: Boolean,
+        updatedAtMillis: Long,
+    ) {
+        rows[mediaStoreId]?.let { current ->
+            rows[mediaStoreId] = current.copy(
+                perceptualHash = perceptualHash,
+                blurScore = blurScore,
+                faceCount = faceCount,
+                sceneTags = sceneTags,
+                ocrText = ocrText,
+                smartIndexed = smartIndexed,
+                updatedAtMillis = updatedAtMillis,
+            )
+            publish()
+        }
+    }
+
+    override suspend fun updateSmartMetadataBatch(
+        updates: List<SmartMetadataUpdate>,
+        updatedAtMillis: Long,
+    ) {
+        if (updates.isEmpty()) return
+        var changed = false
+        updates.forEach { update ->
+            rows[update.mediaStoreId]?.let { current ->
+                rows[update.mediaStoreId] = current.copy(
+                    perceptualHash = update.perceptualHash,
+                    blurScore = update.blurScore,
+                    faceCount = update.faceCount,
+                    sceneTags = update.sceneTags,
+                    ocrText = update.ocrText,
+                    smartIndexed = update.smartIndexed,
+                    updatedAtMillis = updatedAtMillis,
+                )
+                changed = true
+            }
+        }
+        if (changed) publish()
+    }
+
     override suspend fun deleteByIds(mediaStoreIds: List<Long>) {
         mediaStoreIds.forEach { rows.remove(it) }
         publish()
