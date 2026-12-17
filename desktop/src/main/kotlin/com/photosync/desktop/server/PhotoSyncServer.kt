@@ -79,6 +79,12 @@ class PhotoSyncServer(
     private var engine: EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>? = null
     private val _status = MutableStateFlow(ServerStatus())
     val status: StateFlow<ServerStatus> = _status.asStateFlow()
+    private val _syncPaused = MutableStateFlow(false)
+    val syncPaused: StateFlow<Boolean> = _syncPaused.asStateFlow()
+
+    fun setSyncPaused(paused: Boolean) {
+        _syncPaused.value = paused
+    }
 
     val tlsMaterial: ServerTlsMaterial by lazy {
         tlsCertificateManager.loadOrCreate(extraDomains = listOf(host))
@@ -168,6 +174,7 @@ class PhotoSyncServer(
 
                 post(ApiEndpoints.FILES_CHECK) {
                     requireAuthorizedDevice(call) ?: return@post
+                    if (!ensureSyncActive(call)) return@post
                     val req = runCatching { call.receive<FilesCheckRequest>() }.getOrNull()
                     if (req == null) {
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid files check request"))
@@ -179,6 +186,7 @@ class PhotoSyncServer(
 
                 post(ApiEndpoints.UPLOAD_INIT) {
                     val device = requireAuthorizedDevice(call) ?: return@post
+                    if (!ensureSyncActive(call)) return@post
                     val req = runCatching { call.receive<UploadInitRequest>() }.getOrNull()
                     if (req == null) {
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid upload init request"))
@@ -195,6 +203,7 @@ class PhotoSyncServer(
 
                 put("/upload/{id}/chunk") {
                     requireAuthorizedDevice(call) ?: return@put
+                    if (!ensureSyncActive(call)) return@put
                     val id = call.parameters["id"]
                     if (id.isNullOrBlank()) {
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing upload id"))
@@ -235,6 +244,7 @@ class PhotoSyncServer(
 
                 post("/upload/{id}/complete") {
                     requireAuthorizedDevice(call) ?: return@post
+                    if (!ensureSyncActive(call)) return@post
                     val id = call.parameters["id"]
                     if (id.isNullOrBlank()) {
                         call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Missing upload id"))
@@ -298,6 +308,14 @@ class PhotoSyncServer(
             certFingerprintFormatted = tls.certFingerprintFormatted,
         )
         return resolvedPort
+    }
+
+    private suspend fun ensureSyncActive(call: ApplicationCall): Boolean {
+        if (_syncPaused.value) {
+            call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "Sync is paused on PC"))
+            return false
+        }
+        return true
     }
 
     suspend fun requireAuthorizedDevice(call: ApplicationCall): PairedDevice? {

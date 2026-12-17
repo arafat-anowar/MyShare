@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import com.photosync.desktop.server.PhotoSyncServer
 import com.photosync.desktop.storage.DesktopMediaLauncher
 import com.photosync.desktop.storage.DesktopSettingsStore
 import com.photosync.desktop.storage.ThumbnailGenerator
+import com.photosync.desktop.storage.UploadOutcomeEvent
 import com.photosync.desktop.storage.UploadSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +50,7 @@ import com.photosync.desktop.ui.components.DesktopDestination
 import com.photosync.desktop.ui.components.DesktopSidebar
 import com.photosync.desktop.ui.components.SidebarLayoutMetrics
 import com.photosync.desktop.ui.components.SidebarStorageState
+import com.photosync.desktop.ui.components.SystemTrayController
 import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.screens.AlbumsScreen
 import com.photosync.desktop.ui.screens.DateGrouping
@@ -67,17 +70,30 @@ import com.photosync.desktop.ui.theme.ThemePreferencesStore
 import com.photosync.desktop.ui.theme.resolveIsDarkTheme
 import java.awt.Dimension
 
-fun main() = application {
+fun main(args: Array<String>) = application {
+    val startMinimized = args.any { it.equals("--minimized", ignoreCase = true) }
     val windowState = rememberWindowState(
         width = DesktopAppConfig.DEFAULT_WINDOW_WIDTH.dp,
         height = DesktopAppConfig.DEFAULT_WINDOW_HEIGHT.dp,
     )
     var viewerState by remember { mutableStateOf<ViewerState?>(null) }
+    val settingsStore = remember { DesktopSettingsStore() }
+    val desktopSettings by settingsStore.settings.collectAsState()
+    var windowVisible by remember {
+        mutableStateOf(!(startMinimized && java.awt.SystemTray.isSupported()))
+    }
 
     Window(
-        onCloseRequest = ::exitApplication,
+        onCloseRequest = {
+            if (desktopSettings.minimizeToTrayOnClose && java.awt.SystemTray.isSupported()) {
+                windowVisible = false
+            } else {
+                exitApplication()
+            }
+        },
         title = DesktopAppConfig.APP_NAME,
         state = windowState,
+        visible = windowVisible,
         onPreviewKeyEvent = { keyEvent ->
             val active = viewerState ?: return@Window false
             if (keyEvent.type != KeyEventType.KeyDown) return@Window false
@@ -107,19 +123,24 @@ fun main() = application {
             DesktopAppConfig.MIN_WINDOW_HEIGHT,
         )
         PhotoSyncDesktopShell(
+            settingsStore = settingsStore,
             viewerState = viewerState,
             onViewerStateChange = { viewerState = it },
+            onShowWindow = { windowVisible = true },
+            onExitApp = ::exitApplication,
         )
     }
 }
 
 @Composable
 fun PhotoSyncDesktopShell(
+    settingsStore: DesktopSettingsStore = remember { DesktopSettingsStore() },
     viewerState: ViewerState? = null,
     onViewerStateChange: (ViewerState?) -> Unit = {},
+    onShowWindow: () -> Unit = {},
+    onExitApp: () -> Unit = {},
 ) {
     val preferencesStore = remember { ThemePreferencesStore() }
-    val settingsStore = remember { DesktopSettingsStore() }
     val deviceStore = remember { PairedDeviceStore() }
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
     val thumbnailGenerator = remember { ThumbnailGenerator() }
@@ -150,6 +171,7 @@ fun PhotoSyncDesktopShell(
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
+    val syncPaused by server.syncPaused.collectAsState()
     val desktopSettings by settingsStore.settings.collectAsState()
     val pairedDevices by deviceStore.devices.collectAsState()
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
@@ -158,6 +180,7 @@ fun PhotoSyncDesktopShell(
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
     val nowMillis = System.currentTimeMillis()
     val connectionStatus = when {
+        syncPaused -> PhoneConnectionStatus.PAUSED
         liveProgress.visible -> PhoneConnectionStatus.SYNCING
         pairedDevices.isEmpty() -> PhoneConnectionStatus.NO_PHONE
         pairedDevices.any { (it.lastSeenMillis ?: 0L) >= nowMillis - 120_000L } -> PhoneConnectionStatus.ONLINE
@@ -165,10 +188,36 @@ fun PhotoSyncDesktopShell(
     }
     val effectivePhotosState = photosState.copy(
         connectionStatus = connectionStatus,
-        syncVisible = liveProgress.visible,
+        syncVisible = !syncPaused && liveProgress.visible,
         syncProgress = liveProgress.fraction,
         photoCount = libraryItems.size,
     )
+
+    val trayController = remember {
+        SystemTrayController(
+            onOpen = onShowWindow,
+            onTogglePause = { server.setSyncPaused(!server.syncPaused.value) },
+            onExit = onExitApp,
+        )
+    }
+
+    DisposableEffect(trayController) {
+        trayController.install(initialPaused = server.syncPaused.value)
+        onDispose { trayController.close() }
+    }
+
+    LaunchedEffect(syncPaused) {
+        trayController.updatePausedState(syncPaused)
+    }
+
+    LaunchedEffect(uploadSessionManager) {
+        uploadSessionManager.events.collect { event ->
+            when (event) {
+                is UploadOutcomeEvent.Finished -> trayController.notifyBackupFinished(event.fileName)
+                is UploadOutcomeEvent.Failed -> trayController.notifyBackupFailed(event.fileName, event.reason)
+            }
+        }
+    }
 
     val regenerateQr: () -> Unit = {
         if (server.actualPort > 0) {
@@ -306,6 +355,8 @@ fun PhotoSyncDesktopShell(
                                     preferencesStore.saveThemeMode(mode)
                                 },
                                 desktopSettings = desktopSettings,
+                                syncPaused = syncPaused,
+                                onToggleSyncPaused = { paused -> server.setSyncPaused(paused) },
                                 onPickBackupFolder = {
                                     CoroutineScope(Dispatchers.IO).launch {
                                         val picked = DesktopSettingsStore.pickFolderDialog(desktopSettings.backupFolder)
@@ -318,6 +369,7 @@ fun PhotoSyncDesktopShell(
                                     java.nio.file.Files.createDirectories(desktopSettings.backupFolder)
                                     DesktopMediaLauncher.showInExplorer(desktopSettings.backupFolder.toString())
                                 },
+                                onMinimizeToTrayChange = { enabled -> settingsStore.updateMinimizeToTray(enabled) },
                             )
                         }
                     }

@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -274,8 +275,11 @@ fun SettingsScreenShell(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     desktopSettings: DesktopSettings = DesktopSettings(),
+    syncPaused: Boolean = false,
+    onToggleSyncPaused: (Boolean) -> Unit = {},
     onPickBackupFolder: () -> Unit = {},
     onOpenBackupFolder: () -> Unit = {},
+    onMinimizeToTrayChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -354,6 +358,58 @@ fun SettingsScreenShell(
                             label = { Text(mode.label) },
                         )
                     }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PhotoSyncSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md),
+            ) {
+                Text(
+                    text = "System tray & sync",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Keep running in system tray on close", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Minimizes to the Windows notification area so phone backups stay active.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = desktopSettings.minimizeToTrayOnClose,
+                        onCheckedChange = onMinimizeToTrayChange,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Pause incoming sync", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Temporarily pause uploads from paired phones.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = syncPaused,
+                        onCheckedChange = onToggleSyncPaused,
+                    )
                 }
             }
         }

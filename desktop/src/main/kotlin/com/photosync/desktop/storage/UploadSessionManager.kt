@@ -6,8 +6,11 @@ import com.photosync.shared.protocol.ProtocolConstants
 import com.photosync.shared.protocol.UploadCompleteResponse
 import com.photosync.shared.protocol.UploadInitRequest
 import com.photosync.shared.protocol.UploadInitResponse
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -47,6 +50,11 @@ data class LiveUploadProgress(
     val visible: Boolean get() = activeCount > 0 && totalBytes > 0L
     val fraction: Float
         get() = if (totalBytes <= 0L) 0f else (bytesReceived.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+}
+
+sealed class UploadOutcomeEvent {
+    data class Finished(val fileName: String, val relativePath: String) : UploadOutcomeEvent()
+    data class Failed(val fileName: String, val reason: String) : UploadOutcomeEvent()
 }
 
 sealed class ChunkWriteResult {
@@ -110,6 +118,8 @@ class UploadSessionManager(
     private val sessions = ConcurrentHashMap<String, ActiveUploadSession>()
     private val _liveProgress = MutableStateFlow(LiveUploadProgress())
     val liveProgress: StateFlow<LiveUploadProgress> = _liveProgress.asStateFlow()
+    private val _events = MutableSharedFlow<UploadOutcomeEvent>(extraBufferCapacity = 32)
+    val events: SharedFlow<UploadOutcomeEvent> = _events.asSharedFlow()
 
     init {
         restorePersistedSessions()
@@ -230,17 +240,20 @@ class UploadSessionManager(
         val expectedHex = FileHashing.normalizeHex(requestedSha256)
         if (expectedHex == null || !expectedHex.equals(session.init.sha256, ignoreCase = true)) {
             removeSession(uploadId, deleteTempFile = true)
+            _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "Declared SHA-256 mismatch"))
             return UploadCompleteResult.HashMismatch("Declared SHA-256 does not match upload session")
         }
 
         if (!Files.isRegularFile(session.tempFile)) {
             removeSession(uploadId, deleteTempFile = true)
+            _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "Staged upload file missing"))
             return UploadCompleteResult.HashMismatch("Staged upload file missing")
         }
 
         val actualSize = Files.size(session.tempFile)
         if (actualSize != session.init.fileSize) {
             removeSession(uploadId, deleteTempFile = true)
+            _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "Uploaded size mismatch"))
             return UploadCompleteResult.HashMismatch(
                 "Uploaded size $actualSize does not match expected ${session.init.fileSize}",
             )
@@ -249,6 +262,7 @@ class UploadSessionManager(
         val actualHash = FileHashing.sha256(session.tempFile)
         if (!actualHash.equals(expectedHex, ignoreCase = true)) {
             removeSession(uploadId, deleteTempFile = true)
+            _events.tryEmit(UploadOutcomeEvent.Failed(session.init.fileName, "SHA-256 mismatch after upload"))
             return UploadCompleteResult.HashMismatch("SHA-256 mismatch after upload")
         }
 
@@ -279,6 +293,7 @@ class UploadSessionManager(
             mimeType = session.init.mimeType,
         )
         removeSession(uploadId, deleteTempFile = false)
+        _events.tryEmit(UploadOutcomeEvent.Finished(record.fileName, relativePath))
 
         return UploadCompleteResult.Success(
             UploadCompleteResponse(

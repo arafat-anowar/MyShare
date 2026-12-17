@@ -52,6 +52,7 @@ enum class PhoneConnectionStatus(val label: String) {
     OFFLINE("Phone offline"),
     ONLINE("Phone connected"),
     SYNCING("Syncing"),
+    PAUSED("Sync paused"),
 }
 
 @Composable
@@ -157,6 +158,7 @@ private fun PhoneStatusPill(status: PhoneConnectionStatus) {
         PhoneConnectionStatus.ONLINE -> statusColors.synced
         PhoneConnectionStatus.SYNCING -> MaterialTheme.colorScheme.primary
         PhoneConnectionStatus.OFFLINE -> statusColors.pending
+        PhoneConnectionStatus.PAUSED -> statusColors.pending
         PhoneConnectionStatus.NO_PHONE -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
