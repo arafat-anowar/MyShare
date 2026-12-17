@@ -1,0 +1,107 @@
+package com.photosync.android.data
+
+import com.photosync.android.media.LocalMediaItem
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Coordinates MediaStore discoveries with persistent Room sync tracking.
+ */
+class SyncRepository(
+    private val syncMediaDao: SyncMediaDao,
+    private val albumSelectionDao: AlbumSelectionDao,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+) {
+    fun observeAllMedia(): Flow<List<SyncMediaEntity>> = syncMediaDao.observeAll()
+
+    fun observeSummaryCounts(): Flow<SyncSummaryCounts> = syncMediaDao.observeSummaryCounts()
+
+    fun observeAlbumSelections(): Flow<List<AlbumSelectionEntity>> = albumSelectionDao.observeAll()
+
+    /**
+     * Inserts newly discovered MediaStore items without overwriting existing sync progress
+     * or SYNCED records. Returns the number of newly inserted records.
+     */
+    suspend fun ingestDiscoveredMedia(items: List<LocalMediaItem>): Int {
+        if (items.isEmpty()) return 0
+        val now = clockMillis()
+        val albums = items.map { it.albumName }.distinct().map { name ->
+            AlbumSelectionEntity(albumName = name, enabled = true, updatedAtMillis = now)
+        }
+        albumSelectionDao.insertMissing(albums)
+
+        val entities = items.map { SyncMediaEntity.fromLocalMedia(it, nowMillis = now) }
+        val rowIds = syncMediaDao.insertMissing(entities)
+        return rowIds.count { it != -1L }
+    }
+
+    suspend fun getQueuedItems(limit: Int = 100): List<SyncMediaEntity> =
+        syncMediaDao.getQueuedItems(limit)
+
+    suspend fun getById(mediaStoreId: Long): SyncMediaEntity? =
+        syncMediaDao.getById(mediaStoreId)
+
+    suspend fun updateUploadSession(
+        mediaStoreId: Long,
+        sha256: String,
+        uploadId: String?,
+        uploadedBytes: Long,
+        status: SyncStatus = SyncStatus.UPLOADING,
+    ) {
+        syncMediaDao.updateUploadSession(
+            mediaStoreId = mediaStoreId,
+            sha256 = sha256,
+            uploadId = uploadId,
+            uploadedBytes = uploadedBytes,
+            status = status,
+            updatedAtMillis = clockMillis(),
+        )
+    }
+
+    suspend fun updateUploadProgress(
+        mediaStoreId: Long,
+        uploadedBytes: Long,
+        status: SyncStatus = SyncStatus.UPLOADING,
+    ) {
+        syncMediaDao.updateUploadProgress(
+            mediaStoreId = mediaStoreId,
+            uploadedBytes = uploadedBytes,
+            status = status,
+            updatedAtMillis = clockMillis(),
+        )
+    }
+
+    suspend fun markSynced(
+        mediaStoreId: Long,
+        sha256: String,
+        remoteMediaId: String,
+    ) {
+        syncMediaDao.markSynced(
+            mediaStoreId = mediaStoreId,
+            sha256 = sha256,
+            remoteMediaId = remoteMediaId,
+            updatedAtMillis = clockMillis(),
+        )
+    }
+
+    suspend fun markFailed(mediaStoreId: Long, errorMessage: String) {
+        syncMediaDao.markFailed(
+            mediaStoreId = mediaStoreId,
+            errorMessage = errorMessage,
+            updatedAtMillis = clockMillis(),
+        )
+    }
+
+    suspend fun retryAllFailed() {
+        syncMediaDao.resetFailedToPending(updatedAtMillis = clockMillis())
+    }
+
+    suspend fun setAlbumEnabled(albumName: String, enabled: Boolean) {
+        albumSelectionDao.upsert(
+            AlbumSelectionEntity(
+                albumName = albumName,
+                enabled = enabled,
+                updatedAtMillis = clockMillis(),
+            ),
+        )
+    }
+}

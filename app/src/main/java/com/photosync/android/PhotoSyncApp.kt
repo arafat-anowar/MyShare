@@ -1,6 +1,9 @@
 package com.photosync.android
 
 import android.app.Application
+import com.photosync.android.data.PhotoSyncDatabase
+import com.photosync.android.data.SyncRepository
+import com.photosync.android.media.MediaStoreScanner
 import com.photosync.android.network.MdnsDiscoveryManager
 import com.photosync.android.pairing.ConnectionMonitor
 import com.photosync.android.pairing.PairingRepository
@@ -27,5 +30,20 @@ class PhotoSyncApp : Application() {
 
     val connectionMonitor: ConnectionMonitor by lazy {
         ConnectionMonitor(pairingRepository = pairingRepository)
+    }
+
+    val database: PhotoSyncDatabase by lazy {
+        PhotoSyncDatabase.getInstance(this)
+    }
+
+    val mediaStoreScanner: MediaStoreScanner by lazy {
+        MediaStoreScanner(this)
+    }
+
+    val syncRepository: SyncRepository by lazy {
+        SyncRepository(
+            syncMediaDao = database.syncMediaDao(),
+            albumSelectionDao = database.albumSelectionDao(),
+        )
     }
 }

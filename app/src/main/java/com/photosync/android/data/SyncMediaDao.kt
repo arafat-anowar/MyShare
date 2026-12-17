@@ -1,0 +1,140 @@
+package com.photosync.android.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+data class SyncSummaryCounts(
+    val totalCount: Int = 0,
+    val syncedCount: Int = 0,
+    val pendingCount: Int = 0,
+    val uploadingCount: Int = 0,
+    val failedCount: Int = 0,
+) {
+    val activeOrPendingCount: Int
+        get() = pendingCount + uploadingCount
+}
+
+@Dao
+interface SyncMediaDao {
+    @Query("SELECT * FROM sync_media ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC")
+    fun observeAll(): Flow<List<SyncMediaEntity>>
+
+    @Query(
+        """
+        SELECT
+            COUNT(*) AS totalCount,
+            COALESCE(SUM(CASE WHEN syncStatus = 'SYNCED' THEN 1 ELSE 0 END), 0) AS syncedCount,
+            COALESCE(SUM(CASE WHEN syncStatus = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingCount,
+            COALESCE(SUM(CASE WHEN syncStatus = 'UPLOADING' THEN 1 ELSE 0 END), 0) AS uploadingCount,
+            COALESCE(SUM(CASE WHEN syncStatus = 'FAILED' THEN 1 ELSE 0 END), 0) AS failedCount
+        FROM sync_media
+        """,
+    )
+    fun observeSummaryCounts(): Flow<SyncSummaryCounts>
+
+    @Query("SELECT * FROM sync_media WHERE mediaStoreId = :mediaStoreId LIMIT 1")
+    suspend fun getById(mediaStoreId: Long): SyncMediaEntity?
+
+    @Query("SELECT mediaStoreId FROM sync_media")
+    suspend fun getAllIds(): List<Long>
+
+    @Query(
+        """
+        SELECT * FROM sync_media
+        WHERE syncStatus IN ('PENDING', 'UPLOADING', 'FAILED')
+        ORDER BY COALESCE(takenAtMillis, modifiedAtMillis) DESC, mediaStoreId DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getQueuedItems(limit: Int = 100): List<SyncMediaEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(items: List<SyncMediaEntity>): List<Long>
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET sha256 = :sha256,
+            uploadId = :uploadId,
+            uploadedBytes = :uploadedBytes,
+            syncStatus = :status,
+            lastError = NULL,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun updateUploadSession(
+        mediaStoreId: Long,
+        sha256: String,
+        uploadId: String?,
+        uploadedBytes: Long,
+        status: SyncStatus,
+        updatedAtMillis: Long,
+    )
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET uploadedBytes = :uploadedBytes,
+            syncStatus = :status,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun updateUploadProgress(
+        mediaStoreId: Long,
+        uploadedBytes: Long,
+        status: SyncStatus,
+        updatedAtMillis: Long,
+    )
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET sha256 = :sha256,
+            remoteMediaId = :remoteMediaId,
+            uploadedBytes = sizeBytes,
+            uploadId = NULL,
+            syncStatus = 'SYNCED',
+            lastError = NULL,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun markSynced(
+        mediaStoreId: Long,
+        sha256: String,
+        remoteMediaId: String,
+        updatedAtMillis: Long,
+    )
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET syncStatus = 'FAILED',
+            lastError = :errorMessage,
+            retryCount = retryCount + 1,
+            updatedAtMillis = :updatedAtMillis
+        WHERE mediaStoreId = :mediaStoreId
+        """,
+    )
+    suspend fun markFailed(
+        mediaStoreId: Long,
+        errorMessage: String,
+        updatedAtMillis: Long,
+    )
+
+    @Query(
+        """
+        UPDATE sync_media
+        SET syncStatus = 'PENDING',
+            lastError = NULL,
+            updatedAtMillis = :updatedAtMillis
+        WHERE syncStatus = 'FAILED'
+        """,
+    )
+    suspend fun resetFailedToPending(updatedAtMillis: Long)
+}
