@@ -2,6 +2,16 @@
 
 All notable changes to PhotoSync Android are documented in this file.
 
+## [0.6] - 2026-12-17
+- Added 3-column Photos grid on the Home screen backed by `SyncMediaDao` (`versionCode` 30–37, `versionName` "0.6").
+- Grouped timeline photos and videos by date (`Today`, `Yesterday`, or formatted date) with sticky section headers (`DateGrouping`).
+- Added album detail grid screen (`album/{albumName}`) navigated from clickable album cards on the Albums tab (`AlbumDetailScreen`).
+- Added full-screen media viewer (`viewer/{mediaId}?album={albumName}`) with edge-to-edge layout, tap-to-toggle overlay bars, share, and info actions (`MediaViewerScreen`).
+- Added pinch-to-zoom, double-tap zoom, pan, and horizontal swipe paging across photos and videos (`ZoomableMediaImage`).
+- Added inline Media3 ExoPlayer video playback (`media3-exoplayer` / `media3-ui` `1.10.0`) inside the full-screen viewer (`VideoPlayerView`).
+- Added modal photo/video info bottom sheet displaying filename, date, dimensions/duration, file size, MIME type, path, album, and sync status (`PhotoInfoSheet`).
+- Added subtle pending, uploading, and failed sync status badges on gallery thumbnails while hiding badges for synced items (`ThumbnailSyncBadge`).
+
 ## [0.5] - 2026-12-17
 
 ### Added
