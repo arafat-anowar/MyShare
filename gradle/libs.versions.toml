@@ -26,6 +26,11 @@ androidx-room-compiler = { group = "androidx.room", name = "room-compiler", vers
 
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 
+compose-desktop = { group = "org.jetbrains.compose.desktop", name = "desktop", version.ref = "composeMultiplatform" }
+compose-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "composeMultiplatform" }
+compose-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "composeMultiplatform" }
+compose-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
+
 jmdns = { group = "org.jmdns", name = "jmdns", version.ref = "jmdns" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 

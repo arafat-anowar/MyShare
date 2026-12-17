@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "PhotoSync"
 include(":shared")
+include(":desktop")
