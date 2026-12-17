@@ -7,6 +7,17 @@ import kotlinx.coroutines.flow.map
 import java.nio.file.Files
 import java.nio.file.Paths
 
+data class LibraryMediaItem(
+    val record: MediaItemRecord,
+    val albumName: String? = null,
+) {
+    val isVideo: Boolean
+        get() = record.mimeType.startsWith("video/", ignoreCase = true)
+
+    val effectiveTimestampMillis: Long
+        get() = record.takenAtMillis ?: record.modifiedAtMillis
+}
+
 /**
  * Coordinates Room persistence for backed-up media and sync history on the PC.
  */
@@ -19,6 +30,11 @@ class MediaRepository(
 
     fun observeMedia(): Flow<List<MediaItemRecord>> =
         mediaDao.observeAll().map { entities -> entities.map { it.toRecord() } }
+
+    fun observeLibraryMedia(): Flow<List<LibraryMediaItem>> =
+        mediaDao.observeAll().map { entities ->
+            entities.map { entity -> LibraryMediaItem(record = entity.toRecord(), albumName = entity.albumName) }
+        }
 
     fun observeSessions(): Flow<List<SyncSessionRecord>> =
         sessionDao.observeAll().map { entities -> entities.map { it.toRecord() } }

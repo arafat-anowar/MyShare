@@ -1,0 +1,328 @@
+package com.photosync.desktop.ui.screens
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.photosync.desktop.data.LibraryMediaItem
+import com.photosync.desktop.ui.components.PhotoSyncIcons
+import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
+import com.photosync.desktop.ui.theme.PhotoSyncSpacing
+import com.photosync.shared.design.PhotoSyncRadiusTokens
+
+data class SelectionState(
+    val selectedIds: Set<String> = emptySet(),
+    val anchorId: String? = null,
+)
+
+object PhotoGridSelection {
+
+    fun filterByFileName(
+        items: List<LibraryMediaItem>,
+        query: String,
+    ): List<LibraryMediaItem> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return items
+        return items.filter { item ->
+            item.record.fileName.contains(trimmed, ignoreCase = true) ||
+                item.record.relativePath.contains(trimmed, ignoreCase = true)
+        }
+    }
+
+    fun applyClick(
+        state: SelectionState,
+        orderedIds: List<String>,
+        clickedId: String,
+        ctrlPressed: Boolean,
+        shiftPressed: Boolean,
+    ): SelectionState {
+        if (shiftPressed && state.anchorId != null) {
+            val anchorIdx = orderedIds.indexOf(state.anchorId)
+            val targetIdx = orderedIds.indexOf(clickedId)
+            if (anchorIdx >= 0 && targetIdx >= 0) {
+                val range = if (anchorIdx <= targetIdx) anchorIdx..targetIdx else targetIdx..anchorIdx
+                val rangeIds = range.map { orderedIds[it] }.toSet()
+                val next = if (ctrlPressed) state.selectedIds + rangeIds else rangeIds
+                return SelectionState(selectedIds = next, anchorId = state.anchorId)
+            }
+        }
+        if (ctrlPressed) {
+            val next = if (clickedId in state.selectedIds) {
+                state.selectedIds - clickedId
+            } else {
+                state.selectedIds + clickedId
+            }
+            return SelectionState(selectedIds = next, anchorId = clickedId)
+        }
+        return SelectionState(selectedIds = setOf(clickedId), anchorId = clickedId)
+    }
+}
+
+@Composable
+fun DesktopPhotoGrid(
+    items: List<LibraryMediaItem>,
+    thumbnailSizeDp: Float,
+    thumbnailLoader: ThumbnailBitmapLoader,
+    selectionState: SelectionState,
+    onSelectionChange: (SelectionState) -> Unit,
+    onOpenItem: (LibraryMediaItem) -> Unit,
+    onShowInFolder: (LibraryMediaItem) -> Unit,
+    onShowInfo: (LibraryMediaItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val orderedIds = remember(items) { items.map { it.record.id } }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        if (selectionState.selectedIds.isNotEmpty()) {
+            SelectionActionBar(
+                selectedCount = selectionState.selectedIds.size,
+                onClear = { onSelectionChange(SelectionState()) },
+            )
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = thumbnailSizeDp.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(PhotoSyncSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(GridSizeMetrics.GAP_DP.dp),
+        ) {
+            items(items = items, key = { it.record.id }) { item ->
+                PhotoGridThumbnailTile(
+                    item = item,
+                    selected = item.record.id in selectionState.selectedIds,
+                    thumbnailLoader = thumbnailLoader,
+                    onClick = { ctrl, shift ->
+                        onSelectionChange(
+                            PhotoGridSelection.applyClick(
+                                state = selectionState,
+                                orderedIds = orderedIds,
+                                clickedId = item.record.id,
+                                ctrlPressed = ctrl,
+                                shiftPressed = shift,
+                            ),
+                        )
+                    },
+                    onDoubleClick = { onOpenItem(item) },
+                    onShowInFolder = { onShowInFolder(item) },
+                    onShowInfo = { onShowInfo(item) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionActionBar(
+    selectedCount: Int,
+    onClear: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "$selectedCount selected",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(onClick = onClear) {
+                Text("Clear selection")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
+@Composable
+fun PhotoGridThumbnailTile(
+    item: LibraryMediaItem,
+    selected: Boolean,
+    thumbnailLoader: ThumbnailBitmapLoader,
+    onClick: (ctrlPressed: Boolean, shiftPressed: Boolean) -> Unit,
+    onDoubleClick: () -> Unit,
+    onShowInFolder: () -> Unit,
+    onShowInfo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = item.record.id,
+        key2 = item.record.storedFilePath,
+    ) {
+        value = thumbnailLoader.loadThumbnail(
+            mediaId = item.record.id,
+            storedFilePath = item.record.storedFilePath,
+            mimeType = item.record.mimeType,
+        )
+    }
+
+    var ctrlDown by remember { mutableStateOf(false) }
+    var shiftDown by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(PhotoSyncRadiusTokens.THUMBNAIL.dp)
+
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .onPointerEvent(PointerEventType.Press) { event ->
+                ctrlDown = event.keyboardModifiers.isCtrlPressed
+                shiftDown = event.keyboardModifiers.isShiftPressed
+                if (event.buttons.isSecondaryPressed) {
+                    menuExpanded = true
+                }
+            }
+            .combinedClickable(
+                onClick = { onClick(ctrlDown, shiftDown) },
+                onDoubleClick = onDoubleClick,
+            ),
+    ) {
+        val loaded = bitmap
+        if (loaded != null) {
+            Image(
+                bitmap = loaded,
+                contentDescription = item.record.fileName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(PhotoSyncSpacing.sm),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = PhotoSyncIcons.Photos,
+                    contentDescription = item.record.fileName,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(
+                    text = item.record.fileName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (item.isVideo) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "VIDEO",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .border(1.5.dp, Color.White, RoundedCornerShape(9.dp)),
+            )
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("Open") },
+                onClick = {
+                    menuExpanded = false
+                    onDoubleClick()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Show in folder") },
+                onClick = {
+                    menuExpanded = false
+                    onShowInFolder()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Info") },
+                onClick = {
+                    menuExpanded = false
+                    onShowInfo()
+                },
+            )
+        }
+    }
+}

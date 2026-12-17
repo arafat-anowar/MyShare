@@ -31,8 +31,10 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.DesktopAppConfig
+import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.ui.components.PhotoSyncIcons
 import com.photosync.desktop.ui.components.SyncThreadBar
+import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.theme.LocalSyncStatusColors
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import com.photosync.desktop.ui.theme.ThemeMode
@@ -57,12 +59,20 @@ data class PhotosScreenState(
 @Composable
 fun PhotosHomeScreen(
     state: PhotosScreenState,
+    mediaItems: List<LibraryMediaItem> = emptyList(),
+    thumbnailLoader: ThumbnailBitmapLoader? = null,
+    selectionState: SelectionState = SelectionState(),
+    onSelectionChange: (SelectionState) -> Unit = {},
+    onOpenItem: (LibraryMediaItem) -> Unit = {},
+    onShowInFolder: (LibraryMediaItem) -> Unit = {},
+    onShowInfo: (LibraryMediaItem) -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onThumbnailSizeChange: (Float) -> Unit,
     onShowPairingQr: () -> Unit,
     onChangeBackupFolder: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val visibleItems = PhotoGridSelection.filterByFileName(mediaItems, state.searchQuery)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -103,11 +113,28 @@ fun PhotosHomeScreen(
             )
         }
 
-        if (state.photoCount == 0) {
+        if (visibleItems.isEmpty() || thumbnailLoader == null) {
+            val emptyMessage = if (mediaItems.isNotEmpty() && state.searchQuery.isNotBlank()) {
+                "No photos matching \"${state.searchQuery.trim()}\"."
+            } else {
+                state.emptyMessage()
+            }
             EmptyLibraryState(
-                message = state.emptyMessage(),
-                showPairAction = state.connectionStatus == PhoneConnectionStatus.NO_PHONE,
+                message = emptyMessage,
+                showPairAction = mediaItems.isEmpty() && state.connectionStatus == PhoneConnectionStatus.NO_PHONE,
                 onShowPairingQr = onShowPairingQr,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        } else {
+            DesktopPhotoGrid(
+                items = visibleItems,
+                thumbnailSizeDp = state.thumbnailSizeDp,
+                thumbnailLoader = thumbnailLoader,
+                selectionState = selectionState,
+                onSelectionChange = onSelectionChange,
+                onOpenItem = onOpenItem,
+                onShowInFolder = onShowInFolder,
+                onShowInfo = onShowInfo,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }

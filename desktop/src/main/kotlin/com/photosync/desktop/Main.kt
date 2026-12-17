@@ -42,12 +42,14 @@ import com.photosync.desktop.ui.components.DesktopDestination
 import com.photosync.desktop.ui.components.DesktopSidebar
 import com.photosync.desktop.ui.components.SidebarLayoutMetrics
 import com.photosync.desktop.ui.components.SidebarStorageState
+import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.screens.AlbumsScreenShell
 import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreenShell
 import com.photosync.desktop.ui.screens.PhoneConnectionStatus
 import com.photosync.desktop.ui.screens.PhotosHomeScreen
 import com.photosync.desktop.ui.screens.PhotosScreenState
+import com.photosync.desktop.ui.screens.SelectionState
 import com.photosync.desktop.ui.screens.SettingsScreenShell
 import com.photosync.desktop.ui.theme.PhotoSyncTheme
 import com.photosync.desktop.ui.theme.ThemePreferencesStore
@@ -79,6 +81,7 @@ fun PhotoSyncDesktopShell() {
     val deviceStore = remember { PairedDeviceStore() }
     val mediaRepository = remember { MediaRepository(DesktopDatabaseFactory.open()) }
     val thumbnailGenerator = remember { ThumbnailGenerator() }
+    val thumbnailLoader = remember { ThumbnailBitmapLoader(thumbnailGenerator) }
     val uploadSessionManager = remember {
         UploadSessionManager(
             mediaRepository = mediaRepository,
@@ -100,12 +103,14 @@ fun PhotoSyncDesktopShell() {
     var themeMode by remember { mutableStateOf(preferencesStore.loadThemeMode()) }
     var selectedDestination by remember { mutableStateOf(DesktopDestination.PHOTOS) }
     var photosState by remember { mutableStateOf(PhotosScreenState()) }
+    var selectionState by remember { mutableStateOf(SelectionState()) }
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
     val pairedDevices by deviceStore.devices.collectAsState()
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
+    val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
     val isDark = resolveIsDarkTheme(themeMode, isSystemInDarkTheme())
     val nowMillis = System.currentTimeMillis()
     val connectionStatus = when {
@@ -118,6 +123,7 @@ fun PhotoSyncDesktopShell() {
         connectionStatus = connectionStatus,
         syncVisible = liveProgress.visible,
         syncProgress = liveProgress.fraction,
+        photoCount = libraryItems.size,
     )
 
     val regenerateQr: () -> Unit = {
@@ -180,6 +186,10 @@ fun PhotoSyncDesktopShell() {
                         when (selectedDestination) {
                             DesktopDestination.PHOTOS -> PhotosHomeScreen(
                                 state = effectivePhotosState,
+                                mediaItems = libraryItems,
+                                thumbnailLoader = thumbnailLoader,
+                                selectionState = selectionState,
+                                onSelectionChange = { selectionState = it },
                                 onSearchQueryChange = { photosState = photosState.copy(searchQuery = it) },
                                 onThumbnailSizeChange = { photosState = photosState.copy(thumbnailSizeDp = it) },
                                 onShowPairingQr = {
