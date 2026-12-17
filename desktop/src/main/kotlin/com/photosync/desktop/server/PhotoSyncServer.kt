@@ -1,5 +1,9 @@
 package com.photosync.desktop.server
 
+import com.photosync.desktop.DesktopAppConfig
+import com.photosync.shared.protocol.ApiEndpoints
+import com.photosync.shared.protocol.PingResponse
+import com.photosync.shared.protocol.ProtocolConstants
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
@@ -9,7 +13,9 @@ import io.ktor.server.engine.sslConnector
 import io.ktor.server.netty.Netty
 import io.ktor.server.netty.NettyApplicationEngine
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
+import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +80,16 @@ class PhotoSyncServer(
                 json(Json { ignoreUnknownKeys = true })
             }
             routing {
+                get(ApiEndpoints.PING) {
+                    call.respond(
+                        PingResponse(
+                            ok = true,
+                            serverName = serverName,
+                            serverVersion = DesktopAppConfig.APP_VERSION,
+                            protocolVersion = ProtocolConstants.PROTOCOL_VERSION,
+                        ),
+                    )
+                }
                 extraRoutes()
             }
         }.start(wait = false)
