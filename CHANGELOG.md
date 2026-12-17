@@ -2,6 +2,16 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [0.8] - 2026-12-17
+
+### Added
+- Persistent backup folder picker and settings store (`DesktopSettingsStore`) allowing users to change and open the backup root folder from `Settings`.
+- Windows system tray integration (`SystemTrayController`) with `Open`, `Pause sync` / `Resume sync` (returning `503 Service Unavailable` on upload routes while paused), `Exit`, minimize-to-tray on close, and backup completion/failure balloon notifications.
+- Windows per-user auto-start (`WindowsAutoStartManager`) registering `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\PhotoSync` with `--minimized` support.
+- Live drive and library storage usage monitor (`StorageUsageMonitor`) feeding the sidebar `Storage` bar and `Settings` summary.
+- Low disk space warnings (`< 2 GB` or `< 5%` free) surfacing the `"Backup drive is almost full."` banner + `"Change folder"` action, plus `507 Insufficient Storage` upload protection.
+- Sync session tracking (`UploadSessionManager`) and `HistoryScreen` table displaying `Date`, `Device`, `Files`, `Size`, and `Status`.
+
 ## [0.7] - 2026-12-17
 
 ### Added
