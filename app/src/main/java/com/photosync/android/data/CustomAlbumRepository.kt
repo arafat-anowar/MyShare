@@ -189,6 +189,31 @@ class CustomAlbumRepository(
         customAlbumDao.removeMembersFromGroup(groupId, memberKeys.toList())
     }
 
+    /**
+     * Nests [groupId] inside [newParentGroupId] (or promotes to root when `null`),
+     * guarding against self-nesting and circular ancestor loops.
+     */
+    suspend fun moveGroupToParent(groupId: Long, newParentGroupId: Long?): Boolean {
+        if (groupId == newParentGroupId) return false
+        var cursor = newParentGroupId
+        val visited = HashSet<Long>()
+        while (cursor != null) {
+            if (cursor == groupId || !visited.add(cursor)) return false
+            cursor = customAlbumDao.getGroupById(cursor)?.parentGroupId
+        }
+        customAlbumDao.updateGroupParent(groupId, newParentGroupId, clockMillis())
+        return true
+    }
+
+    /**
+     * Moves [memberKey] from [fromGroupId] into [toGroupId].
+     */
+    suspend fun moveMemberBetweenGroups(fromGroupId: Long, toGroupId: Long, memberKey: String) {
+        if (fromGroupId == toGroupId) return
+        addMembersToGroup(toGroupId, setOf(memberKey))
+        removeMembersFromGroup(fromGroupId, setOf(memberKey))
+    }
+
     companion object {
         fun deviceMemberKey(albumName: String): String = "device:$albumName"
         fun customMemberKey(albumId: Long): String = "custom:$albumId"

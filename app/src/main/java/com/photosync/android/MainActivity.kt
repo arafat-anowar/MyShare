@@ -300,6 +300,10 @@ class MainActivity : FragmentActivity() {
                     } finally {
                         isInitialScanActive = false
                     }
+                    // Pre-index recent unanalyzed photos in background for fast duplicate detection
+                    coroutineScope.launch(Dispatchers.IO) {
+                        runCatching { backupEngine.indexPendingSmartMetadata(batchLimit = 120) }
+                    }
                 } else {
                     isInitialScanActive = false
                 }
@@ -557,6 +561,16 @@ class MainActivity : FragmentActivity() {
                             customAlbumRepository.createSubGroup(parentGroupId, name, initialKeys)
                         }
                     },
+                    onMoveGroupToParent = { groupId, targetParentGroupId ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.moveGroupToParent(groupId, targetParentGroupId)
+                        }
+                    },
+                    onMoveAlbumBetweenGroups = { fromGroupId, toGroupId, memberKey ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.moveMemberBetweenGroups(fromGroupId, toGroupId, memberKey)
+                        }
+                    },
                     onRenameAlbumGroup = { groupId, newName ->
                         coroutineScope.launch(Dispatchers.IO) {
                             customAlbumRepository.renameGroup(groupId, newName)
@@ -731,6 +745,17 @@ class MainActivity : FragmentActivity() {
                     onRenamePerson = { clusterId, newName ->
                         coroutineScope.launch(Dispatchers.IO) {
                             faceClusterRepository.renameCluster(clusterId, newName)
+                        }
+                    },
+                    onScanDuplicates = {
+                        withContext(Dispatchers.IO) {
+                            var totalIndexed = 0
+                            while (true) {
+                                val batch = backupEngine.indexPendingSmartMetadata(batchLimit = 200)
+                                totalIndexed += batch
+                                if (batch < 200) break
+                            }
+                            totalIndexed
                         }
                     },
                     onVerifySyncedForFreeUpSpace = {

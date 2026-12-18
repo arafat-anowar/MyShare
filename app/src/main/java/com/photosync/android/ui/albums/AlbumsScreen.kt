@@ -155,6 +155,7 @@ fun AlbumsScreen(
     onCreateCustomAlbum: (String) -> Unit = {},
     onCreateAlbumGroup: (String, Set<String>) -> Unit = { _, _ -> },
     onAddAlbumsToGroup: (Long, Set<String>) -> Unit = { _, _ -> },
+    onMoveGroupToParent: (Long, Long?) -> Unit = { _, _ -> },
     onToggleAlbumBackup: (albumName: String, enabled: Boolean) -> Unit,
     onPairPcClick: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
@@ -175,7 +176,6 @@ fun AlbumsScreen(
     var showPickExistingGroupSheet by remember { mutableStateOf(false) }
 
     val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
     var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     val cardBounds = remember { mutableStateMapOf<String, Rect>() }
     var draggedOption by remember { mutableStateOf<GroupableAlbumOption?>(null) }
@@ -222,6 +222,9 @@ fun AlbumsScreen(
     }
     val groupsByParent = remember(albumGroups) {
         albumGroups.groupBy { it.parentGroupId }
+    }
+    val groupById = remember(albumGroups) {
+        albumGroups.associateBy { it.groupId }
     }
     val filteredGroups = remember(albumGroups, topLevelGroups, searchQuery) {
         val q = searchQuery.trim()
@@ -551,6 +554,7 @@ fun AlbumsScreen(
         }
 
             if (draggedOption != null) {
+                val isDraggingGroup = draggedOption?.memberKey?.startsWith("group:") == true
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
@@ -560,9 +564,24 @@ fun AlbumsScreen(
                 ) {
                     Text(
                         text = when {
-                            hoveredTargetKey?.startsWith("group:") == true -> "Release to add \"${draggedOption?.title}\" to group"
-                            hoveredTargetKey != null -> "Release to group with \"${optionByMemberKey[hoveredTargetKey]?.title ?: "album"}\""
-                            else -> "Drop \"${draggedOption?.title}\" onto a group or another album"
+                            isDraggingGroup && hoveredTargetKey?.startsWith("group:") == true -> {
+                                val targetName = hoveredTargetKey
+                                    ?.removePrefix("group:")
+                                    ?.toLongOrNull()
+                                    ?.let { groupById[it]?.name } ?: "group"
+                                "Release to nest \"${draggedOption?.title}\" inside \"$targetName\""
+                            }
+                            isDraggingGroup && hoveredTargetKey != null -> {
+                                "Release to add \"${optionByMemberKey[hoveredTargetKey]?.title ?: "album"}\" into \"${draggedOption?.title}\""
+                            }
+                            hoveredTargetKey?.startsWith("group:") == true ->
+                                "Release to add \"${draggedOption?.title}\" to group"
+                            hoveredTargetKey != null ->
+                                "Release to group with \"${optionByMemberKey[hoveredTargetKey]?.title ?: "album"}\""
+                            isDraggingGroup ->
+                                "Drop \"${draggedOption?.title}\" onto another group to create a sub-group"
+                            else ->
+                                "Drop \"${draggedOption?.title}\" onto a group or another album"
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
@@ -647,19 +666,78 @@ fun AlbumsScreen(
                             }
                             val subGroupCount = groupsByParent[group.groupId]?.size ?: 0
                             val albumMemberCount = group.memberKeys.count { it in optionByMemberKey }
+                            val groupDragOption = remember(group, nestedCovers, albumMemberCount) {
+                                GroupableAlbumOption(
+                                    memberKey = targetKey,
+                                    title = group.name,
+                                    count = albumMemberCount,
+                                    coverUri = nestedCovers.firstOrNull(),
+                                    isCustom = true,
+                                )
+                            }
                             DisposableEffect(targetKey) {
                                 onDispose { cardBounds.remove(targetKey) }
+                            }
+                            val groupDragMod = if (!isBackupSelectMode && !isAlbumSelectMode) {
+                                Modifier.albumDragToGroupSource(
+                                    option = groupDragOption,
+                                    cardBounds = cardBounds,
+                                    activeTargetKeys = activeDropTargetKeys,
+                                    onDragStarted = { pointer ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        draggedOption = groupDragOption
+                                        dragPointerInRoot = pointer
+                                        hoveredTargetKey = null
+                                    },
+                                    onDragMoved = { pointer, hitKey ->
+                                        dragPointerInRoot = pointer
+                                        if (hitKey != hoveredTargetKey) {
+                                            if (hitKey != null) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            hoveredTargetKey = hitKey
+                                        }
+                                    },
+                                    onDragCompleted = { target ->
+                                        draggedOption = null
+                                        hoveredTargetKey = null
+                                        if (target != null) {
+                                            if (target.startsWith("group:")) {
+                                                val targetGroupId = target.removePrefix("group:").toLongOrNull()
+                                                if (targetGroupId != null && targetGroupId != group.groupId) {
+                                                    onMoveGroupToParent(group.groupId, targetGroupId)
+                                                }
+                                            } else {
+                                                onAddAlbumsToGroup(group.groupId, setOf(target))
+                                            }
+                                        }
+                                    },
+                                    onDragCancelled = {
+                                        draggedOption = null
+                                        hoveredTargetKey = null
+                                    },
+                                )
+                            } else {
+                                Modifier
                             }
                             AlbumGroupGridCard(
                                 group = group,
                                 coverUris = nestedCovers,
                                 resolvedAlbumCount = albumMemberCount,
                                 subGroupCount = subGroupCount,
+                                isDraggingThis = draggedOption?.memberKey == targetKey,
                                 isDropTargetHovered = hoveredTargetKey == targetKey,
-                                onClick = { onAlbumGroupClick(group.groupId) },
-                                modifier = Modifier.onGloballyPositioned { coords ->
-                                    cardBounds[targetKey] = coords.boundsInRoot()
+                                dropOverlayLabel = if (draggedOption?.memberKey?.startsWith("group:") == true) {
+                                    "Nest here"
+                                } else {
+                                    "Add here"
                                 },
+                                onClick = { onAlbumGroupClick(group.groupId) },
+                                modifier = Modifier
+                                    .onGloballyPositioned { coords ->
+                                        cardBounds[targetKey] = coords.boundsInRoot()
+                                    }
+                                    .then(groupDragMod),
                             )
                         }
                     }
@@ -892,67 +970,12 @@ fun AlbumsScreen(
 
         val activeDragged = draggedOption
         if (activeDragged != null) {
-            val previewW = 104.dp
-            val previewH = 124.dp
-            val halfW = with(density) { (previewW / 2).toPx() }
-            val halfH = with(density) { (previewH / 2).toPx() }
-            val relX = (dragPointerInRoot.x - rootOriginInRoot.x - halfW).roundToInt()
-            val relY = (dragPointerInRoot.y - rootOriginInRoot.y - halfH).roundToInt()
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                shadowElevation = 18.dp,
-                border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .offset { IntOffset(relX, relY) }
-                    .size(width = previewW, height = previewH)
-                    .graphicsLayer {
-                        scaleX = 1.06f
-                        scaleY = 1.06f
-                    },
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (activeDragged.coverUri != null) {
-                        AsyncImage(
-                            model = rememberThumbnailRequest(
-                                context = LocalContext.current,
-                                contentUri = activeDragged.coverUri,
-                                targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
-                            ),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .align(Alignment.Center),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = activeDragged.title,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
+            DraggedCardPreviewOverlay(
+                title = activeDragged.title,
+                coverUri = activeDragged.coverUri,
+                dragPointerInRoot = dragPointerInRoot,
+                rootOriginInRoot = rootOriginInRoot,
+            )
         }
 
         AnimatedVisibility(
@@ -1161,7 +1184,78 @@ private fun AlbumDockButton(
     }
 }
 
-private fun Modifier.albumDragToGroupSource(
+@Composable
+internal fun DraggedCardPreviewOverlay(
+    title: String,
+    coverUri: String?,
+    dragPointerInRoot: Offset,
+    rootOriginInRoot: Offset,
+) {
+    val density = LocalDensity.current
+    val previewW = 104.dp
+    val previewH = 124.dp
+    val halfW = with(density) { (previewW / 2).toPx() }
+    val halfH = with(density) { (previewH / 2).toPx() }
+    val relX = (dragPointerInRoot.x - rootOriginInRoot.x - halfW).roundToInt()
+    val relY = (dragPointerInRoot.y - rootOriginInRoot.y - halfH).roundToInt()
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 18.dp,
+        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .offset { IntOffset(relX, relY) }
+            .size(width = previewW, height = previewH)
+            .graphicsLayer {
+                scaleX = 1.06f
+                scaleY = 1.06f
+            },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (coverUri != null) {
+                AsyncImage(
+                    model = rememberThumbnailRequest(
+                        context = LocalContext.current,
+                        contentUri = coverUri,
+                        targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
+                    ),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.FolderCopy,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .align(Alignment.Center),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+internal fun Modifier.albumDragToGroupSource(
     option: GroupableAlbumOption,
     cardBounds: Map<String, Rect>,
     activeTargetKeys: Set<String>,
@@ -1230,7 +1324,9 @@ internal fun AlbumGroupGridCard(
     resolvedAlbumCount: Int,
     subGroupCount: Int = 0,
     onClick: () -> Unit,
+    isDraggingThis: Boolean = false,
     isDropTargetHovered: Boolean = false,
+    dropOverlayLabel: String = "Add here",
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1243,6 +1339,7 @@ internal fun AlbumGroupGridCard(
             .fillMaxWidth()
             .aspectRatio(0.84f)
             .graphicsLayer {
+                alpha = if (isDraggingThis) 0.35f else 1f
                 scaleX = scale
                 scaleY = scale
             }
@@ -1425,7 +1522,7 @@ internal fun AlbumGroupGridCard(
                     color = MaterialTheme.colorScheme.primary,
                 ) {
                     Text(
-                        text = "Add here",
+                        text = dropOverlayLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimary,

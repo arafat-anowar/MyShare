@@ -158,6 +158,8 @@ fun PhotoSyncRootScreen(
     onRemoveFromCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
     onCreateAlbumGroup: (String, Set<String>) -> Unit = { _, _ -> },
     onCreateSubGroup: (Long, String, Set<String>) -> Unit = { _, _, _ -> },
+    onMoveGroupToParent: (Long, Long?) -> Unit = { _, _ -> },
+    onMoveAlbumBetweenGroups: (Long, Long, String) -> Unit = { _, _, _ -> },
     onRenameAlbumGroup: (Long, String) -> Unit = { _, _ -> },
     onDeleteAlbumGroup: (Long) -> Unit = {},
     onAddAlbumsToGroup: (Long, Set<String>) -> Unit = { _, _ -> },
@@ -199,6 +201,7 @@ fun PhotoSyncRootScreen(
     personLabelsByMediaId: Map<Long, List<String>> = emptyMap(),
     faceClusterMediaIds: Map<Long, Set<Long>> = emptyMap(),
     onRenamePerson: (Long, String) -> Unit = { _, _ -> },
+    onScanDuplicates: suspend () -> Int = { 0 },
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -410,6 +413,7 @@ fun PhotoSyncRootScreen(
                     },
                     onCreateAlbumGroup = onCreateAlbumGroup,
                     onAddAlbumsToGroup = onAddAlbumsToGroup,
+                    onMoveGroupToParent = onMoveGroupToParent,
                     onToggleAlbumBackup = onToggleAlbumBackup,
                     onPairPcClick = openPairing,
                     onSyncNowClick = onSyncNowClick,
@@ -601,6 +605,10 @@ fun PhotoSyncRootScreen(
                         onCreateSubGroup = { subName, chosenKeys ->
                             onCreateSubGroup(groupId, subName, chosenKeys)
                         },
+                        onMoveGroupToParent = onMoveGroupToParent,
+                        onMoveAlbumToSubGroup = { subGroupId, memberKey ->
+                            onMoveAlbumBetweenGroups(groupId, subGroupId, memberKey)
+                        },
                         onAddMembers = { keys -> onAddAlbumsToGroup(groupId, keys) },
                         onRemoveMembers = { keys -> onRemoveAlbumsFromGroup(groupId, keys) },
                         onRenameGroup = { newName -> onRenameAlbumGroup(groupId, newName) },
@@ -640,6 +648,8 @@ fun PhotoSyncRootScreen(
                 SmartCleanupScreen(
                     allItems = homeState.mediaItems,
                     onMoveToTrash = onMoveToTrash,
+                    onDeleteForever = onDeleteForeverFromTrash,
+                    onScanForDuplicates = onScanDuplicates,
                     onOpenPhoto = { item ->
                         navController.navigate("viewer/${item.mediaStoreId}") { launchSingleTop = true }
                     },

@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 internal class FakeCustomAlbumDao : CustomAlbumDao {
@@ -99,6 +101,20 @@ internal class FakeCustomAlbumDao : CustomAlbumDao {
             }
         }
         publish()
+    }
+
+    override suspend fun updateGroupParent(
+        groupId: Long,
+        parentGroupId: Long?,
+        updatedAtMillis: Long,
+    ) {
+        groups[groupId]?.let { existing ->
+            groups[groupId] = existing.copy(
+                parentGroupId = parentGroupId,
+                updatedAtMillis = updatedAtMillis,
+            )
+            publish()
+        }
     }
 
     override suspend fun addMembersToGroup(members: List<AlbumGroupMemberEntity>) {
@@ -240,6 +256,27 @@ class CustomAlbumRepositoryTest {
         assertEquals(1, allGroups.size)
         assertEquals(subId, allGroups.first().groupId)
         assertNull(allGroups.first().parentGroupId)
+    }
+
+    @Test
+    fun `moves group inside another group and rejects cycles`() = runTest {
+        val dao = FakeCustomAlbumDao()
+        var now = 4_000L
+        val repo = CustomAlbumRepository(dao, clockMillis = { now++ })
+
+        val groupA = repo.createGroup("Travel")
+        val groupB = repo.createGroup("2026")
+        assertTrue(repo.moveGroupToParent(groupB, groupA))
+
+        var groups = repo.observeAlbumGroups().first()
+        assertEquals(groupA, groups.first { it.groupId == groupB }.parentGroupId)
+
+        // Prevent nesting parent into its own descendant or self
+        assertFalse(repo.moveGroupToParent(groupA, groupB))
+        assertFalse(repo.moveGroupToParent(groupA, groupA))
+
+        groups = repo.observeAlbumGroups().first()
+        assertNull(groups.first { it.groupId == groupA }.parentGroupId)
     }
 
     private fun sampleMedia(id: Long, uri: String) = SyncMediaEntity(

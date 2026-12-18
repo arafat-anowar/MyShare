@@ -54,6 +54,13 @@ interface CustomAlbumDao {
         updatedAtMillis: Long,
     )
 
+    @Query("UPDATE album_groups SET parentGroupId = :parentGroupId, updatedAtMillis = :updatedAtMillis WHERE id = :groupId")
+    suspend fun updateGroupParent(
+        groupId: Long,
+        parentGroupId: Long?,
+        updatedAtMillis: Long,
+    )
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun addMembersToGroup(members: List<AlbumGroupMemberEntity>)
 
