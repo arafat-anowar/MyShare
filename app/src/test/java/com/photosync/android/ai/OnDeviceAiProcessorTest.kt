@@ -11,14 +11,31 @@ class OnDeviceAiProcessorTest {
     @Test
     fun `reports exact set of offline on-device supported operations`() {
         assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.ENHANCE))
+        assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.ERASE_OBJECT))
         assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.BLUR_BACKGROUND))
+        assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.REMOVE_BACKGROUND))
         assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.DEBLUR))
         assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.RESTORE))
         assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.UPSCALE_2X))
+        assertTrue(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.STYLE_TRANSFER))
 
-        assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.ERASE_OBJECT))
         assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.GENERATIVE_ADD))
+        assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.GENERATIVE_REPLACE))
+        assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.EXPAND_CANVAS))
         assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.SKY_REPLACE))
+        assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.PROMPT_EDIT))
+        assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.COLORIZE))
+        assertFalse(OnDeviceAiProcessor.isSupportedOnDevice(AiOperationType.UPSCALE_4X))
+    }
+
+    @Test
+    fun `catmull-rom cubic weights satisfy cardinal interpolation nodes`() {
+        assertEquals(1f, OnDeviceAiProcessor.cubicWeight(0f), 1e-4f)
+        assertEquals(0f, OnDeviceAiProcessor.cubicWeight(1f), 1e-4f)
+        assertEquals(0f, OnDeviceAiProcessor.cubicWeight(-1f), 1e-4f)
+        assertEquals(0f, OnDeviceAiProcessor.cubicWeight(2f), 1e-4f)
+        assertTrue(OnDeviceAiProcessor.cubicWeight(0.5f) > 0.5f)
+        assertTrue(OnDeviceAiProcessor.cubicWeight(1.5f) < 0f)
     }
 
     @Test

@@ -69,7 +69,7 @@ class AiJobManager(
         preferOnDevice: Boolean = false,
     ): Result<Long> = withContext(Dispatchers.IO) {
         val runOnDevice = preferOnDevice && OnDeviceAiProcessor.isSupportedOnDevice(operation)
-        if (!runOnDevice && operation.requiresMask && maskStrokes.isEmpty()) {
+        if (operation.requiresMask && maskStrokes.isEmpty()) {
             return@withContext Result.failure(
                 IllegalArgumentException("Paint over the area for ${operation.displayName} first."),
             )
@@ -123,6 +123,7 @@ class AiJobManager(
                 operation = operation,
                 maskStrokes = maskStrokes,
                 intensity = intensity.coerceIn(0f, 1f),
+                stylePreset = entity.stylePreset ?: cleanPrompt,
             )
             return@withContext Result.success(localId)
         }
@@ -150,6 +151,7 @@ class AiJobManager(
         operation: AiOperationType,
         maskStrokes: List<AiMaskStroke>,
         intensity: Float,
+        stylePreset: String? = null,
     ) {
         activeRunners.remove(localId)?.cancel()
         val runner = coroutineScope.launch(Dispatchers.Default) {
@@ -173,6 +175,7 @@ class AiJobManager(
                         operation = operation,
                         strokes = maskStrokes,
                         intensity = intensity,
+                        stylePreset = stylePreset,
                     )
                 } finally {
                     if (!source.isRecycled) source.recycle()
@@ -214,8 +217,29 @@ class AiJobManager(
         item: SyncMediaEntity,
         credentials: PairedPcCredentials?,
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        aiJobDao.getById(localJobId)
+        val job = aiJobDao.getById(localJobId)
             ?: return@withContext Result.failure(IllegalArgumentException("AI job not found"))
+        val masks = cachedMasks[localJobId].orEmpty()
+        if (credentials == null && OnDeviceAiProcessor.isSupportedOnDevice(job.operation)) {
+            aiJobDao.updateProgress(
+                id = localJobId,
+                remoteJobId = null,
+                status = AiRemoteJobStatus.QUEUED,
+                progressPercent = 0,
+                statusMessage = "Retrying on device...",
+                errorMessage = null,
+                updatedAtMillis = System.currentTimeMillis(),
+            )
+            launchOnDeviceRunner(
+                localId = localJobId,
+                item = item,
+                operation = job.operation,
+                maskStrokes = masks,
+                intensity = job.intensity,
+                stylePreset = job.stylePreset ?: job.prompt,
+            )
+            return@withContext Result.success(Unit)
+        }
         if (credentials == null) {
             aiJobDao.updateProgress(
                 id = localJobId,
@@ -237,7 +261,6 @@ class AiJobManager(
             errorMessage = null,
             updatedAtMillis = System.currentTimeMillis(),
         )
-        val masks = cachedMasks[localJobId].orEmpty()
         launchJobRunner(localId = localJobId, item = item, maskStrokes = masks, creds = credentials)
         Result.success(Unit)
     }

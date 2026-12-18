@@ -164,10 +164,13 @@ private enum class AiExecutionMode(val label: String) {
 
 private val OnDeviceOperations = listOf(
     AiOperationType.ENHANCE,
+    AiOperationType.ERASE_OBJECT,
     AiOperationType.BLUR_BACKGROUND,
+    AiOperationType.REMOVE_BACKGROUND,
     AiOperationType.DEBLUR,
     AiOperationType.RESTORE,
     AiOperationType.UPSCALE_2X,
+    AiOperationType.STYLE_TRANSFER,
 )
 
 private val PcStudioOperations = listOf(
@@ -414,6 +417,11 @@ fun AiStudioScreen(
                     draftMaskPoints = emptyList()
                 },
                 onRunClick = {
+                    if (selectedOperation.requiresMask && maskStrokes.isEmpty()) {
+                        isActionError = true
+                        actionMessage = "Paint over the area for ${selectedOperation.displayName} first."
+                        return@AiStudioBottomDock
+                    }
                     if (!isOnDeviceMode) {
                         if (!isPaired || !isPcOnline) {
                             onPairOrConnectClick()
@@ -424,16 +432,16 @@ fun AiStudioScreen(
                             actionMessage = gpuBlockedReason
                             return@AiStudioBottomDock
                         }
-                        if (selectedOperation.requiresMask && maskStrokes.isEmpty()) {
-                            isActionError = true
-                            actionMessage = "Paint over the area for ${selectedOperation.displayName} first."
-                            return@AiStudioBottomDock
-                        }
                         if (selectedOperation.requiresPrompt && promptText.trim().isEmpty()) {
                             isActionError = true
                             actionMessage = "Enter a text prompt for ${selectedOperation.displayName}."
                             return@AiStudioBottomDock
                         }
+                    }
+                    val resolvedStyle = if (selectedOperation == AiOperationType.STYLE_TRANSFER) {
+                        selectedStylePreset ?: StylePresetOptions.first().first
+                    } else {
+                        selectedStylePreset
                     }
                     isSubmitting = true
                     actionMessage = null
@@ -445,7 +453,7 @@ fun AiStudioScreen(
                             intensity,
                             promptText.trim().takeIf { it.isNotEmpty() },
                             if (selectedOperation == AiOperationType.EXPAND_CANVAS) selectedExpandDirection else null,
-                            selectedStylePreset,
+                            resolvedStyle,
                             isOnDeviceMode,
                         )
                             .onFailure { err ->
@@ -1313,6 +1321,7 @@ private fun AiStudioBottomDock(
                         Text(
                             text = when {
                                 selectedOperation == AiOperationType.BLUR_BACKGROUND && !hasMask -> "Auto focus (or brush subject)"
+                                selectedOperation == AiOperationType.REMOVE_BACKGROUND && !hasMask -> "Auto cutout (or brush subject)"
                                 selectedOperation == AiOperationType.GENERATIVE_ADD && !hasMask -> "Brush where to add"
                                 selectedOperation == AiOperationType.GENERATIVE_REPLACE && !hasMask -> "Brush object to replace"
                                 selectedOperation.requiresMask && !hasMask -> "Brush over area"
@@ -1429,7 +1438,7 @@ private fun AiStudioBottomDock(
                     }
                 }
 
-                if (!isOnDevice && selectedOperation == AiOperationType.STYLE_TRANSFER) {
+                if (selectedOperation == AiOperationType.STYLE_TRANSFER) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
