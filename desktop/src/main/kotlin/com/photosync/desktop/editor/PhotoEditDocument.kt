@@ -88,9 +88,44 @@ data class PhotoTransformState(
         copy(flipVertical = !flipVertical)
 }
 
+data class ColorAdjustments(
+    val brightness: Float = 0f,
+    val contrast: Float = 0f,
+    val saturation: Float = 0f,
+    val warmth: Float = 0f,
+) {
+    val hasAdjustments: Boolean
+        get() = abs(brightness) > 0.001f ||
+            abs(contrast) > 0.001f ||
+            abs(saturation) > 0.001f ||
+            abs(warmth) > 0.001f
+
+    fun clamped(): ColorAdjustments = ColorAdjustments(
+        brightness = brightness.coerceIn(-1f, 1f),
+        contrast = contrast.coerceIn(-1f, 1f),
+        saturation = saturation.coerceIn(-1f, 1f),
+        warmth = warmth.coerceIn(-1f, 1f),
+    )
+}
+
+enum class PhotoFilterPreset(val label: String) {
+    ORIGINAL("Original"),
+    VIVID("Vivid"),
+    WARM("Warm"),
+    COOL("Cool"),
+    MONO("B&W"),
+    SEPIA("Sepia"),
+    FADE("Fade"),
+    DRAMATIC("Dramatic"),
+}
+
 data class PhotoEditRecipe(
     val transform: PhotoTransformState = PhotoTransformState(),
+    val adjustments: ColorAdjustments = ColorAdjustments(),
+    val filterPreset: PhotoFilterPreset = PhotoFilterPreset.ORIGINAL,
 ) {
     val hasChanges: Boolean
-        get() = transform.hasTransform
+        get() = transform.hasTransform ||
+            adjustments.hasAdjustments ||
+            filterPreset != PhotoFilterPreset.ORIGINAL
 }

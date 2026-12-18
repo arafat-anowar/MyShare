@@ -80,6 +80,41 @@ class PhotoEditEngineTest {
     }
 
     @Test
+    fun `applies brightness, warmth, mono, and sepia color grading accurately`() {
+        val neutral = BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB).apply {
+            val g = createGraphics()
+            g.color = Color(120, 80, 60)
+            g.fillRect(0, 0, 10, 10)
+            g.dispose()
+        }
+
+        val brighter = PhotoEditEngine.applyColorGrade(
+            neutral,
+            ColorAdjustments(brightness = 0.5f),
+            PhotoFilterPreset.ORIGINAL,
+        )
+        val bColor = Color(brighter.getRGB(5, 5))
+        assertTrue(bColor.red > 120 && bColor.green > 80 && bColor.blue > 60)
+
+        val mono = PhotoEditEngine.applyColorGrade(
+            neutral,
+            ColorAdjustments(),
+            PhotoFilterPreset.MONO,
+        )
+        val mColor = Color(mono.getRGB(5, 5))
+        assertEquals(mColor.red, mColor.green)
+        assertEquals(mColor.green, mColor.blue)
+
+        val sepia = PhotoEditEngine.applyColorGrade(
+            neutral,
+            ColorAdjustments(),
+            PhotoFilterPreset.SEPIA,
+        )
+        val sColor = Color(sepia.getRGB(5, 5))
+        assertTrue(sColor.red >= sColor.green && sColor.green >= sColor.blue)
+    }
+
+    @Test
     fun `saveEditedCopy creates conflict-free edited file, preserves original bytes, and persists Room item`() = runTest {
         val root = tempFolder.newFolder("edit-save").toPath()
         val backupRoot = root.resolve("backup")

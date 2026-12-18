@@ -41,7 +41,130 @@ object PhotoEditEngine {
         recipe: PhotoEditRecipe,
     ): BufferedImage {
         val oriented = applyOrientation(source, recipe.transform)
-        return applyCrop(oriented, recipe.transform.cropRect)
+        val cropped = applyCrop(oriented, recipe.transform.cropRect)
+        return applyColorGrade(cropped, recipe.adjustments, recipe.filterPreset)
+    }
+
+    fun applyColorGrade(
+        source: BufferedImage,
+        adjustments: ColorAdjustments,
+        filterPreset: PhotoFilterPreset,
+    ): BufferedImage {
+        val clamped = adjustments.clamped()
+        if (!clamped.hasAdjustments && filterPreset == PhotoFilterPreset.ORIGINAL) {
+            return source
+        }
+        val rgbSource = ensureRgb(source)
+        val width = rgbSource.width
+        val height = rgbSource.height
+        val out = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        val srcPixels = rgbSource.getRGB(0, 0, width, height, null, 0, width)
+        val dstPixels = IntArray(srcPixels.size)
+
+        val brightnessOffset = clamped.brightness * 90f
+        val contrastFactor = if (clamped.contrast >= 0f) {
+            1f + clamped.contrast * 1.4f
+        } else {
+            1f + clamped.contrast * 0.7f
+        }
+        val saturationScale = (1f + clamped.saturation).coerceAtLeast(0f)
+        val warmthShift = clamped.warmth * 42f
+
+        for (i in srcPixels.indices) {
+            val argb = srcPixels[i]
+            var r = ((argb ushr 16) and 0xFF).toFloat()
+            var g = ((argb ushr 8) and 0xFF).toFloat()
+            var b = (argb and 0xFF).toFloat()
+
+            // Preset filter pass first
+            when (filterPreset) {
+                PhotoFilterPreset.ORIGINAL -> Unit
+                PhotoFilterPreset.VIVID -> {
+                    val luma = 0.299f * r + 0.587f * g + 0.114f * b
+                    r = luma + (r - luma) * 1.38f
+                    g = luma + (g - luma) * 1.38f
+                    b = luma + (b - luma) * 1.38f
+                    r = (r - 128f) * 1.12f + 128f
+                    g = (g - 128f) * 1.12f + 128f
+                    b = (b - 128f) * 1.12f + 128f
+                }
+                PhotoFilterPreset.WARM -> {
+                    r += 24f
+                    g += 6f
+                    b -= 18f
+                }
+                PhotoFilterPreset.COOL -> {
+                    r -= 16f
+                    g += 4f
+                    b += 24f
+                }
+                PhotoFilterPreset.MONO -> {
+                    val luma = 0.299f * r + 0.587f * g + 0.114f * b
+                    r = luma; g = luma; b = luma
+                }
+                PhotoFilterPreset.SEPIA -> {
+                    val sr = 0.393f * r + 0.769f * g + 0.189f * b
+                    val sg = 0.349f * r + 0.686f * g + 0.168f * b
+                    val sb = 0.272f * r + 0.534f * g + 0.131f * b
+                    r = sr; g = sg; b = sb
+                }
+                PhotoFilterPreset.FADE -> {
+                    val luma = 0.299f * r + 0.587f * g + 0.114f * b
+                    r = luma + (r - luma) * 0.72f
+                    g = luma + (g - luma) * 0.72f
+                    b = luma + (b - luma) * 0.72f
+                    r = r * 0.86f + 28f
+                    g = g * 0.86f + 26f
+                    b = b * 0.86f + 30f
+                }
+                PhotoFilterPreset.DRAMATIC -> {
+                    val luma = 0.299f * r + 0.587f * g + 0.114f * b
+                    r = luma + (r - luma) * 0.85f
+                    g = luma + (g - luma) * 0.85f
+                    b = luma + (b - luma) * 0.85f
+                    r = (r - 128f) * 1.32f + 122f
+                    g = (g - 128f) * 1.32f + 122f
+                    b = (b - 128f) * 1.32f + 122f
+                }
+            }
+
+            // Contrast + Brightness
+            if (clamped.contrast != 0f || clamped.brightness != 0f) {
+                r = (r - 128f) * contrastFactor + 128f + brightnessOffset
+                g = (g - 128f) * contrastFactor + 128f + brightnessOffset
+                b = (b - 128f) * contrastFactor + 128f + brightnessOffset
+            }
+
+            // Saturation
+            if (clamped.saturation != 0f && filterPreset != PhotoFilterPreset.MONO) {
+                val luma = 0.299f * r + 0.587f * g + 0.114f * b
+                r = luma + (r - luma) * saturationScale
+                g = luma + (g - luma) * saturationScale
+                b = luma + (b - luma) * saturationScale
+            }
+
+            // Warmth
+            if (clamped.warmth != 0f) {
+                r += warmthShift
+                b -= warmthShift
+            }
+
+            val ir = r.roundToInt().coerceIn(0, 255)
+            val ig = g.roundToInt().coerceIn(0, 255)
+            val ib = b.roundToInt().coerceIn(0, 255)
+            dstPixels[i] = (0xFF shl 24) or (ir shl 16) or (ig shl 8) or ib
+        }
+        out.setRGB(0, 0, width, height, dstPixels, 0, width)
+        return out
+    }
+
+    fun renderFilterThumbnail(
+        source: BufferedImage,
+        preset: PhotoFilterPreset,
+        thumbEdgePx: Int = 88,
+    ): BufferedImage {
+        val tiny = scaleDownIfLarger(source, thumbEdgePx)
+        return applyColorGrade(tiny, ColorAdjustments(), preset)
     }
 
     fun renderPreview(
