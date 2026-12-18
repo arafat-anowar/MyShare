@@ -1,5 +1,6 @@
 package com.photosync.android.ui.albums
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -216,9 +217,29 @@ fun AlbumsScreen(
     val groupedMemberKeys = remember(albumGroups) {
         albumGroups.flatMap { it.memberKeys }.toSet()
     }
-    val filteredGroups = remember(albumGroups, searchQuery) {
+    val topLevelGroups = remember(albumGroups) {
+        albumGroups.filter { it.parentGroupId == null }
+    }
+    val groupsByParent = remember(albumGroups) {
+        albumGroups.groupBy { it.parentGroupId }
+    }
+    val filteredGroups = remember(albumGroups, topLevelGroups, searchQuery) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) albumGroups else albumGroups.filter { it.name.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) topLevelGroups else albumGroups.filter { it.name.contains(q, ignoreCase = true) }
+    }
+
+    BackHandler(enabled = isAlbumSelectMode || isBackupSelectMode || isSearchVisible) {
+        when {
+            isAlbumSelectMode -> {
+                isAlbumSelectMode = false
+                selectedAlbumKeys = emptySet()
+            }
+            isBackupSelectMode -> isBackupSelectMode = false
+            isSearchVisible -> {
+                searchQuery = ""
+                isSearchVisible = false
+            }
+        }
     }
     val filteredAlbums = remember(albums, searchQuery, isBackupSelectMode, groupedMemberKeys) {
         val q = searchQuery.trim()
@@ -621,15 +642,19 @@ fun AlbumsScreen(
                             contentType = { "album_group" },
                         ) { group ->
                             val targetKey = "group:${group.groupId}"
-                            val resolvedMembers = remember(group.memberKeys, optionByMemberKey) {
-                                group.memberKeys.mapNotNull { optionByMemberKey[it] }
+                            val nestedCovers = remember(group, groupsByParent, optionByMemberKey) {
+                                collectGroupPreviewCovers(group, groupsByParent, optionByMemberKey)
                             }
+                            val subGroupCount = groupsByParent[group.groupId]?.size ?: 0
+                            val albumMemberCount = group.memberKeys.count { it in optionByMemberKey }
                             DisposableEffect(targetKey) {
                                 onDispose { cardBounds.remove(targetKey) }
                             }
                             AlbumGroupGridCard(
                                 group = group,
-                                memberOptions = resolvedMembers,
+                                coverUris = nestedCovers,
+                                resolvedAlbumCount = albumMemberCount,
+                                subGroupCount = subGroupCount,
                                 isDropTargetHovered = hoveredTargetKey == targetKey,
                                 onClick = { onAlbumGroupClick(group.groupId) },
                                 modifier = Modifier.onGloballyPositioned { coords ->
@@ -1175,18 +1200,40 @@ private fun Modifier.albumDragToGroupSource(
     )
 }
 
-@Composable
-private fun AlbumGroupGridCard(
+internal fun collectGroupPreviewCovers(
     group: AlbumGroupSummary,
-    memberOptions: List<GroupableAlbumOption>,
+    groupsByParent: Map<Long?, List<AlbumGroupSummary>>,
+    optionByMemberKey: Map<String, GroupableAlbumOption>,
+    visited: MutableSet<Long> = HashSet(),
+): List<String> {
+    if (!visited.add(group.groupId)) return emptyList()
+    val covers = ArrayList<String>(4)
+    for (key in group.memberKeys) {
+        optionByMemberKey[key]?.coverUri?.let { uri ->
+            covers += uri
+            if (covers.size >= 4) return covers
+        }
+    }
+    for (child in groupsByParent[group.groupId].orEmpty()) {
+        for (uri in collectGroupPreviewCovers(child, groupsByParent, optionByMemberKey, visited)) {
+            covers += uri
+            if (covers.size >= 4) return covers
+        }
+    }
+    return covers
+}
+
+@Composable
+internal fun AlbumGroupGridCard(
+    group: AlbumGroupSummary,
+    coverUris: List<String>,
+    resolvedAlbumCount: Int,
+    subGroupCount: Int = 0,
     onClick: () -> Unit,
     isDropTargetHovered: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val coverUris = remember(memberOptions) {
-        memberOptions.mapNotNull { it.coverUri }.take(4)
-    }
     val scale by animateFloatAsState(
         targetValue = if (isDropTargetHovered) 1.04f else 1f,
         label = "group_drop_scale",
@@ -1348,13 +1395,20 @@ private fun AlbumGroupGridCard(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-            val resolvedCount = memberOptions.size
             Text(
-                text = "$resolvedCount ${if (resolvedCount == 1) "album" else "albums"}",
+                text = when {
+                    subGroupCount > 0 && resolvedAlbumCount > 0 ->
+                        "$resolvedAlbumCount ${if (resolvedAlbumCount == 1) "album" else "albums"} • $subGroupCount sub"
+                    subGroupCount > 0 ->
+                        "$subGroupCount ${if (subGroupCount == 1) "sub-group" else "sub-groups"}"
+                    else ->
+                        "$resolvedAlbumCount ${if (resolvedAlbumCount == 1) "album" else "albums"}"
+                },
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
                 color = countColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
         }

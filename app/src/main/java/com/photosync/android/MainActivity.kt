@@ -552,6 +552,11 @@ class MainActivity : FragmentActivity() {
                             customAlbumRepository.createGroup(name, initialKeys)
                         }
                     },
+                    onCreateSubGroup = { parentGroupId, name, initialKeys ->
+                        coroutineScope.launch(Dispatchers.IO) {
+                            customAlbumRepository.createSubGroup(parentGroupId, name, initialKeys)
+                        }
+                    },
                     onRenameAlbumGroup = { groupId, newName ->
                         coroutineScope.launch(Dispatchers.IO) {
                             customAlbumRepository.renameGroup(groupId, newName)

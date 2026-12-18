@@ -1,29 +1,48 @@
 package com.photosync.android.ui.albums
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.MoreVert
@@ -32,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,19 +84,26 @@ import coil3.compose.AsyncImage
 import com.photosync.android.data.AlbumGroupSummary
 import com.photosync.android.ui.components.ThumbnailRequests
 import com.photosync.android.ui.components.rememberThumbnailRequest
+import com.photosync.android.ui.home.lazyGridDragToSelect
+import com.photosync.android.ui.theme.LocalGalleryChromeColors
 
 /**
- * Detail screen for an [AlbumGroupSummary] displaying grouped albums with
- * Add albums, Remove from group, Rename group, and Ungroup controls.
+ * Detail screen for an [AlbumGroupSummary] displaying nested sub-groups and grouped albums
+ * with Create sub-group, drag/multi-select to sub-group, Add albums, Remove, Rename, and Ungroup controls.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun AlbumGroupDetailScreen(
     group: AlbumGroupSummary,
+    subGroups: List<AlbumGroupSummary> = emptyList(),
+    groupsByParent: Map<Long?, List<AlbumGroupSummary>> = emptyMap(),
+    optionByMemberKey: Map<String, GroupableAlbumOption> = emptyMap(),
     memberAlbums: List<GroupableAlbumOption>,
     availableCandidates: List<GroupableAlbumOption>,
     onBackClick: () -> Unit,
+    onOpenSubGroup: (Long) -> Unit = {},
     onOpenMemberAlbum: (GroupableAlbumOption) -> Unit,
+    onCreateSubGroup: (name: String, memberKeys: Set<String>) -> Unit = { _, _ -> },
     onAddMembers: (Set<String>) -> Unit,
     onRemoveMembers: (Set<String>) -> Unit,
     onRenameGroup: (String) -> Unit,
@@ -84,9 +112,23 @@ fun AlbumGroupDetailScreen(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
+    var showCreateSubGroupSheet by remember { mutableStateOf(false) }
+    var showNameSelectedSubGroupDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showUngroupConfirm by remember { mutableStateOf(false) }
     var removingMode by remember { mutableStateOf(false) }
+    var isSubGroupSelectMode by rememberSaveable { mutableStateOf(false) }
+    var selectedMemberKeys by rememberSaveable { mutableStateOf(emptySet<String>()) }
+
+    BackHandler(enabled = removingMode || isSubGroupSelectMode) {
+        removingMode = false
+        isSubGroupSelectMode = false
+        selectedMemberKeys = emptySet()
+    }
+
+    val subGroupPickerCandidates = remember(memberAlbums, availableCandidates) {
+        memberAlbums + availableCandidates
+    }
 
     Scaffold(
         modifier = modifier
@@ -95,229 +137,496 @@ fun AlbumGroupDetailScreen(
             .navigationBarsPadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (isSubGroupSelectMode) {
+                val allSelected = memberAlbums.isNotEmpty() &&
+                    memberAlbums.all { it.memberKey in selectedMemberKeys }
+                TopAppBar(
+                    title = {
                         Text(
-                            text = if (removingMode) {
-                                "Tap - on any album to remove from group"
+                            text = if (selectedMemberKeys.isEmpty()) {
+                                "Select albums for sub-group"
                             } else {
-                                "${memberAlbums.size} albums"
+                                "${selectedMemberKeys.size} selected"
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "Back",
-                        )
-                    }
-                },
-                actions = {
-                    if (removingMode) {
-                        TextButton(onClick = { removingMode = false }) {
-                            Text("Done")
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                isSubGroupSelectMode = false
+                                selectedMemberKeys = emptySet()
+                            },
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Cancel")
                         }
-                    } else {
-                        IconButton(onClick = { showAddSheet = true }) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Add albums")
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                selectedMemberKeys = if (allSelected) {
+                                    emptySet()
+                                } else {
+                                    memberAlbums.mapTo(HashSet(memberAlbums.size)) { it.memberKey }
+                                }
+                            },
+                        ) {
+                            Text(if (allSelected) "Deselect all" else "Select all")
                         }
-                        Box {
-                            IconButton(onClick = { showMenu = true }) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "Group options")
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = when {
+                                    removingMode -> "Tap - on any album to remove from group"
+                                    subGroups.isNotEmpty() && memberAlbums.isNotEmpty() ->
+                                        "${subGroups.size} sub-groups • ${memberAlbums.size} albums"
+                                    subGroups.isNotEmpty() ->
+                                        "${subGroups.size} ${if (subGroups.size == 1) "sub-group" else "sub-groups"}"
+                                    else ->
+                                        "${memberAlbums.size} ${if (memberAlbums.size == 1) "album" else "albums"}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBackClick) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                            )
+                        }
+                    },
+                    actions = {
+                        if (removingMode) {
+                            TextButton(onClick = { removingMode = false }) {
+                                Text("Done")
                             }
-                            DropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Add albums") },
-                                    onClick = {
-                                        showMenu = false
-                                        showAddSheet = true
-                                    },
+                        } else {
+                            IconButton(onClick = { showCreateSubGroupSheet = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CreateNewFolder,
+                                    contentDescription = "Create sub-group",
                                 )
-                                if (memberAlbums.isNotEmpty()) {
+                            }
+                            IconButton(onClick = { showAddSheet = true }) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add albums")
+                            }
+                            Box {
+                                IconButton(onClick = { showMenu = true }) {
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = "Group options")
+                                }
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false },
+                                ) {
                                     DropdownMenuItem(
-                                        text = { Text("Remove albums from group") },
+                                        text = { Text("Create sub-group") },
                                         onClick = {
                                             showMenu = false
-                                            removingMode = true
+                                            showCreateSubGroupSheet = true
+                                        },
+                                    )
+                                    if (memberAlbums.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Select albums for sub-group") },
+                                            onClick = {
+                                                showMenu = false
+                                                isSubGroupSelectMode = true
+                                                selectedMemberKeys = emptySet()
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Add albums") },
+                                        onClick = {
+                                            showMenu = false
+                                            showAddSheet = true
+                                        },
+                                    )
+                                    if (memberAlbums.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Remove albums from group") },
+                                            onClick = {
+                                                showMenu = false
+                                                removingMode = true
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Rename group") },
+                                        onClick = {
+                                            showMenu = false
+                                            showRenameDialog = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Ungroup albums", color = MaterialTheme.colorScheme.error) },
+                                        onClick = {
+                                            showMenu = false
+                                            showUngroupConfirm = true
                                         },
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("Rename group") },
-                                    onClick = {
-                                        showMenu = false
-                                        showRenameDialog = true
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Ungroup albums", color = MaterialTheme.colorScheme.error) },
-                                    onClick = {
-                                        showMenu = false
-                                        showUngroupConfirm = true
-                                    },
-                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            if (memberAlbums.isEmpty() && subGroups.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FolderCopy,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp),
+                        )
+                        Text("No albums in \"${group.name}\" yet", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Add device or custom albums, or organize them into sub-groups.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FilledTonalButton(
+                                onClick = { showCreateSubGroupSheet = true },
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text("Sub-group")
+                            }
+                            Button(
+                                onClick = { showAddSheet = true },
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text("Add albums")
                             }
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { innerPadding ->
-        if (memberAlbums.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(28.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderCopy,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp),
-                    )
-                    Text("No albums in \"${group.name}\"", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Add device or custom albums here to keep your Albums grid tidy.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Button(
-                        onClick = { showAddSheet = true },
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text("Add albums")
-                    }
                 }
-            }
-        } else {
-            val context = LocalContext.current
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                items(memberAlbums, key = { it.memberKey }) { member ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(0.84f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .combinedClickable(
-                                onClick = {
-                                    if (removingMode) {
-                                        onRemoveMembers(setOf(member.memberKey))
-                                    } else {
-                                        onOpenMemberAlbum(member)
-                                    }
-                                },
-                                onLongClick = { removingMode = !removingMode },
-                            ),
-                    ) {
-                        if (member.coverUri != null) {
-                            val req = rememberThumbnailRequest(
-                                context = context,
-                                contentUri = member.coverUri,
-                                targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
-                            )
-                            AsyncImage(
-                                model = req,
-                                contentDescription = member.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .drawWithCache {
-                                        val gradient = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                Color.Black.copy(alpha = 0.08f),
-                                                Color.Black.copy(alpha = 0.65f),
-                                            ),
-                                        )
-                                        onDrawWithContent {
-                                            drawContent()
-                                            drawRect(gradient)
-                                        }
-                                    },
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (member.isCustom) Icons.Rounded.CollectionsBookmark else Icons.Rounded.Folder,
-                                contentDescription = member.title,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .align(Alignment.Center),
+            } else {
+                val context = LocalContext.current
+                val gridState = rememberLazyGridState()
+                val orderedMemberKeys = remember(memberAlbums) {
+                    memberAlbums.map { it.memberKey }
+                }
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 12.dp,
+                        bottom = if (isSubGroupSelectMode) 96.dp else 16.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .lazyGridDragToSelect(
+                            gridState = gridState,
+                            orderedSelectableKeys = orderedMemberKeys,
+                            selectedKeys = selectedMemberKeys,
+                            isSelectionMode = isSubGroupSelectMode,
+                            enabled = !removingMode && memberAlbums.isNotEmpty(),
+                            enableHorizontalQuickSwipe = true,
+                            startContentPadding = 12.dp,
+                            onSelectedKeysChange = { updated ->
+                                selectedMemberKeys = updated
+                                isSubGroupSelectMode = updated.isNotEmpty()
+                            },
+                        ),
+                ) {
+                    if (subGroups.isNotEmpty() && !isSubGroupSelectMode) {
+                        item(
+                            key = "header_subgroups",
+                            span = { GridItemSpan(3) },
+                            contentType = "section_header",
+                        ) {
+                            Text(
+                                text = "Sub-groups",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                             )
                         }
+                        items(subGroups, key = { "subgroup_${it.groupId}" }) { childGroup ->
+                            val childCovers = remember(childGroup, groupsByParent, optionByMemberKey) {
+                                collectGroupPreviewCovers(childGroup, groupsByParent, optionByMemberKey)
+                            }
+                            val nestedCount = groupsByParent[childGroup.groupId]?.size ?: 0
+                            val albumMemberCount = childGroup.memberKeys.count { it in optionByMemberKey }
+                            AlbumGroupGridCard(
+                                group = childGroup,
+                                coverUris = childCovers,
+                                resolvedAlbumCount = albumMemberCount,
+                                subGroupCount = nestedCount,
+                                onClick = { onOpenSubGroup(childGroup.groupId) },
+                            )
+                        }
+                    }
 
-                        if (removingMode) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(24.dp),
+                    if (memberAlbums.isNotEmpty()) {
+                        if (subGroups.isNotEmpty() && !isSubGroupSelectMode) {
+                            item(
+                                key = "header_member_albums",
+                                span = { GridItemSpan(3) },
+                                contentType = "section_header",
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Albums",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        items(memberAlbums, key = { it.memberKey }) { member ->
+                            val isSelected = isSubGroupSelectMode && member.memberKey in selectedMemberKeys
+                            val selectInset by animateDpAsState(
+                                targetValue = if (isSelected) 3.dp else 0.dp,
+                                label = "subgroup_member_inset",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(0.84f)
+                                    .padding(selectInset)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(
+                                                width = 2.5.dp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = RoundedCornerShape(16.dp),
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .combinedClickable(
+                                        onClick = {
+                                            when {
+                                                isSubGroupSelectMode -> {
+                                                    selectedMemberKeys = if (member.memberKey in selectedMemberKeys) {
+                                                        selectedMemberKeys - member.memberKey
+                                                    } else {
+                                                        selectedMemberKeys + member.memberKey
+                                                    }
+                                                }
+                                                removingMode -> onRemoveMembers(setOf(member.memberKey))
+                                                else -> onOpenMemberAlbum(member)
+                                            }
+                                        },
+                                        onLongClick = {},
+                                    ),
+                            ) {
+                                if (member.coverUri != null) {
+                                    val req = rememberThumbnailRequest(
+                                        context = context,
+                                        contentUri = member.coverUri,
+                                        targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
+                                    )
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = member.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .drawWithCache {
+                                                val gradient = Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color.Transparent,
+                                                        Color.Black.copy(alpha = 0.08f),
+                                                        Color.Black.copy(alpha = 0.65f),
+                                                    ),
+                                                )
+                                                onDrawWithContent {
+                                                    drawContent()
+                                                    drawRect(gradient)
+                                                }
+                                            },
+                                    )
+                                } else {
                                     Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Remove from group",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp),
+                                        imageVector = if (member.isCustom) {
+                                            Icons.Rounded.CollectionsBookmark
+                                        } else {
+                                            Icons.Rounded.Folder
+                                        },
+                                        contentDescription = member.title,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .align(Alignment.Center),
+                                    )
+                                }
+
+                                if (isSubGroupSelectMode) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(7.dp)
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    Color.Black.copy(alpha = 0.36f)
+                                                },
+                                            )
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = Color.White.copy(alpha = if (isSelected) 0.95f else 0.78f),
+                                                shape = CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                } else if (removingMode) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(24.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Remove from group",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = member.title,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        text = "${member.count}",
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        maxLines = 1,
                                     )
                                 }
                             }
                         }
+                    }
+                }
+            }
 
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+            AnimatedVisibility(
+                visible = isSubGroupSelectMode,
+                enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 },
+                exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                    slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 2 },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                val chrome = LocalGalleryChromeColors.current
+                Surface(
+                    shape = RoundedCornerShape(32.dp),
+                    color = chrome.pillBackground,
+                    border = BorderStroke(1.dp, chrome.pillBorder),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .widthIn(max = 360.dp)
+                        .fillMaxWidth()
+                        .height(64.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = { showNameSelectedSubGroupDialog = true },
+                            enabled = selectedMemberKeys.isNotEmpty(),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Text(
-                                text = member.title,
-                                fontSize = 13.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                text = "Create sub-group (${selectedMemberKeys.size})",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(start = 6.dp),
                             )
-                            Text(
-                                text = "${member.count}",
-                                fontSize = 11.sp,
-                                lineHeight = 13.sp,
-                                color = Color.White.copy(alpha = 0.85f),
-                                maxLines = 1,
-                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                isSubGroupSelectMode = false
+                                selectedMemberKeys = emptySet()
+                            },
+                        ) {
+                            Text("Cancel")
                         }
                     }
                 }
@@ -333,6 +642,35 @@ fun AlbumGroupDetailScreen(
             onAddSelected = { keys ->
                 showAddSheet = false
                 onAddMembers(keys)
+            },
+        )
+    }
+
+    if (showCreateSubGroupSheet) {
+        CreateGroupSheet(
+            availableAlbums = subGroupPickerCandidates,
+            onDismiss = { showCreateSubGroupSheet = false },
+            onCreateGroup = { name, chosenKeys ->
+                showCreateSubGroupSheet = false
+                onCreateSubGroup(name, chosenKeys)
+            },
+        )
+    }
+
+    if (showNameSelectedSubGroupDialog && selectedMemberKeys.isNotEmpty()) {
+        val keys = selectedMemberKeys
+        AlbumNameDialog(
+            title = "Create sub-group",
+            placeholder = "Sub-group name",
+            subtitle = "Move ${keys.size} chosen ${if (keys.size == 1) "album" else "albums"} into a sub-group inside \"${group.name}\"",
+            confirmLabel = "Create",
+            isGroupDialog = true,
+            onDismiss = { showNameSelectedSubGroupDialog = false },
+            onConfirm = { subName ->
+                showNameSelectedSubGroupDialog = false
+                onCreateSubGroup(subName, keys)
+                isSubGroupSelectMode = false
+                selectedMemberKeys = emptySet()
             },
         )
     }
@@ -356,7 +694,7 @@ fun AlbumGroupDetailScreen(
         AlertDialog(
             onDismissRequest = { showUngroupConfirm = false },
             title = { Text("Ungroup \"${group.name}\"?") },
-            text = { Text("All albums and photos inside this group will stay safe and appear back in All albums.") },
+            text = { Text("Albums and sub-groups inside will stay safe and move up one level.") },
             confirmButton = {
                 TextButton(
                     onClick = {

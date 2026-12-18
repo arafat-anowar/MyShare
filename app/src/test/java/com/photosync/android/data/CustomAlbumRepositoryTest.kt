@@ -83,6 +83,24 @@ internal class FakeCustomAlbumDao : CustomAlbumDao {
         publish()
     }
 
+    override suspend fun getGroupById(groupId: Long): AlbumGroupEntity? = groups[groupId]
+
+    override suspend fun reparentChildGroups(
+        oldParentGroupId: Long,
+        newParentGroupId: Long?,
+        updatedAtMillis: Long,
+    ) {
+        groups.entries.forEach { (id, entity) ->
+            if (entity.parentGroupId == oldParentGroupId) {
+                groups[id] = entity.copy(
+                    parentGroupId = newParentGroupId,
+                    updatedAtMillis = updatedAtMillis,
+                )
+            }
+        }
+        publish()
+    }
+
     override suspend fun addMembersToGroup(members: List<AlbumGroupMemberEntity>) {
         members.forEach { candidate ->
             val exists = groupMembers.any { it.groupId == candidate.groupId && it.memberKey == candidate.memberKey }
@@ -194,6 +212,34 @@ class CustomAlbumRepositoryTest {
         val repo = CustomAlbumRepository(FakeCustomAlbumDao())
         repo.createGroup("   ")
         assertNull(null)
+    }
+
+    @Test
+    fun `creates nested sub-groups moves parent albums and reparents safely on ungroup`() = runTest {
+        val dao = FakeCustomAlbumDao()
+        var now = 3_000L
+        val repo = CustomAlbumRepository(dao, clockMillis = { now++ })
+
+        val camKey = CustomAlbumRepository.deviceMemberKey("Camera")
+        val tripKey = CustomAlbumRepository.deviceMemberKey("Trip")
+
+        val parentId = repo.createGroup("Memories", setOf(camKey, tripKey))
+        val subId = repo.createSubGroup(parentId, "2026 Trips", setOf(tripKey))
+
+        var allGroups = repo.observeAlbumGroups().first()
+        val parentAfter = allGroups.first { it.groupId == parentId }
+        val subAfter = allGroups.first { it.groupId == subId }
+        assertNull(parentAfter.parentGroupId)
+        assertEquals(parentId, subAfter.parentGroupId)
+        assertEquals(setOf(camKey), parentAfter.memberKeys)
+        assertEquals(setOf(tripKey), subAfter.memberKeys)
+
+        // Ungrouping parent promotes child sub-group cleanly instead of orphaning/deleting it.
+        repo.deleteGroup(parentId)
+        allGroups = repo.observeAlbumGroups().first()
+        assertEquals(1, allGroups.size)
+        assertEquals(subId, allGroups.first().groupId)
+        assertNull(allGroups.first().parentGroupId)
     }
 
     private fun sampleMedia(id: Long, uri: String) = SyncMediaEntity(

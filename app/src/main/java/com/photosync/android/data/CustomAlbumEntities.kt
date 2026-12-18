@@ -50,6 +50,7 @@ data class AlbumGroupEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
     val name: String,
+    val parentGroupId: Long? = null,
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
 )

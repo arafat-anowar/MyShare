@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AlbumGroupEntity::class,
         AlbumGroupMemberEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 @TypeConverters(SyncConverters::class)
@@ -207,6 +207,12 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE album_groups ADD COLUMN parentGroupId INTEGER")
+            }
+        }
+
         @Volatile
         private var instance: PhotoSyncDatabase? = null
 
@@ -226,6 +232,7 @@ abstract class PhotoSyncDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 ).build().also { db ->
                     instance = db
                 }

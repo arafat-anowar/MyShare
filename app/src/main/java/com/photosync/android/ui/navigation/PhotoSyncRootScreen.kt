@@ -1,6 +1,7 @@
 package com.photosync.android.ui.navigation
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -156,6 +157,7 @@ fun PhotoSyncRootScreen(
     onAddToCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
     onRemoveFromCustomAlbum: (Long, Set<Long>) -> Unit = { _, _ -> },
     onCreateAlbumGroup: (String, Set<String>) -> Unit = { _, _ -> },
+    onCreateSubGroup: (Long, String, Set<String>) -> Unit = { _, _, _ -> },
     onRenameAlbumGroup: (Long, String) -> Unit = { _, _ -> },
     onDeleteAlbumGroup: (Long) -> Unit = {},
     onAddAlbumsToGroup: (Long, Set<String>) -> Unit = { _, _ -> },
@@ -215,6 +217,10 @@ fun PhotoSyncRootScreen(
     var isAlbumSelectionMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf(MediaSearchQuery()) }
     var isPairing by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = isMenuOpen) {
+        isMenuOpen = false
+    }
     val isPrivateArea = currentRoute == ROUTE_PRIVATE ||
         (currentRoute == ROUTE_VIEWER && navBackStackEntry?.arguments?.getBoolean("fromPrivate") == true)
 
@@ -556,6 +562,10 @@ fun PhotoSyncRootScreen(
                         }
                         customOpts + deviceOpts
                     }
+                    val groupsByParent = remember(albumGroups) {
+                        albumGroups.groupBy { it.parentGroupId }
+                    }
+                    val childSubGroups = groupsByParent[groupId].orEmpty()
                     val groupedMemberKeys = remember(albumGroups) {
                         albumGroups.flatMap { it.memberKeys }.toSet()
                     }
@@ -568,9 +578,15 @@ fun PhotoSyncRootScreen(
                     }
                     AlbumGroupDetailScreen(
                         group = group,
+                        subGroups = childSubGroups,
+                        groupsByParent = groupsByParent,
+                        optionByMemberKey = optionByKey,
                         memberAlbums = memberOptions,
                         availableCandidates = candidateOptions,
                         onBackClick = { navController.popBackStack() },
+                        onOpenSubGroup = { subGroupId ->
+                            navController.navigate("group/$subGroupId") { launchSingleTop = true }
+                        },
                         onOpenMemberAlbum = { option ->
                             if (option.isCustom) {
                                 val customId = option.memberKey.removePrefix("custom:").toLongOrNull()
@@ -581,6 +597,9 @@ fun PhotoSyncRootScreen(
                                 val albumName = option.memberKey.removePrefix("device:")
                                 navController.navigate("album/${Uri.encode(albumName)}") { launchSingleTop = true }
                             }
+                        },
+                        onCreateSubGroup = { subName, chosenKeys ->
+                            onCreateSubGroup(groupId, subName, chosenKeys)
                         },
                         onAddMembers = { keys -> onAddAlbumsToGroup(groupId, keys) },
                         onRemoveMembers = { keys -> onRemoveAlbumsFromGroup(groupId, keys) },

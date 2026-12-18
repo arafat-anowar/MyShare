@@ -44,6 +44,16 @@ interface CustomAlbumDao {
     @Query("DELETE FROM album_groups WHERE id = :groupId")
     suspend fun deleteGroup(groupId: Long)
 
+    @Query("SELECT * FROM album_groups WHERE id = :groupId LIMIT 1")
+    suspend fun getGroupById(groupId: Long): AlbumGroupEntity?
+
+    @Query("UPDATE album_groups SET parentGroupId = :newParentGroupId, updatedAtMillis = :updatedAtMillis WHERE parentGroupId = :oldParentGroupId")
+    suspend fun reparentChildGroups(
+        oldParentGroupId: Long,
+        newParentGroupId: Long?,
+        updatedAtMillis: Long,
+    )
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun addMembersToGroup(members: List<AlbumGroupMemberEntity>)
 

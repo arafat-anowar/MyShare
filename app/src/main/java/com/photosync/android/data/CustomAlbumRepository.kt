@@ -15,6 +15,7 @@ data class AlbumGroupSummary(
     val groupId: Long,
     val name: String,
     val memberKeys: Set<String>,
+    val parentGroupId: Long? = null,
 ) {
     val albumCount: Int get() = memberKeys.size
 }
@@ -59,6 +60,7 @@ class CustomAlbumRepository(
                 groupId = group.id,
                 name = group.name,
                 memberKeys = membersByGroup[group.id].orEmpty().map { it.memberKey }.toSet(),
+                parentGroupId = group.parentGroupId,
             )
         }
     }
@@ -113,6 +115,7 @@ class CustomAlbumRepository(
     suspend fun createGroup(
         rawName: String,
         initialMemberKeys: Set<String> = emptySet(),
+        parentGroupId: Long? = null,
     ): Long {
         val cleanName = rawName.trim()
         require(cleanName.isNotEmpty()) { "Group name cannot be blank." }
@@ -120,6 +123,7 @@ class CustomAlbumRepository(
         val groupId = customAlbumDao.insertGroup(
             AlbumGroupEntity(
                 name = cleanName,
+                parentGroupId = parentGroupId,
                 createdAtMillis = now,
                 updatedAtMillis = now,
             ),
@@ -130,6 +134,26 @@ class CustomAlbumRepository(
         return groupId
     }
 
+    /**
+     * Creates a nested sub-group inside [parentGroupId], migrating any [memberKeys]
+     * away from [parentGroupId] so albums live cleanly inside the new sub-group.
+     */
+    suspend fun createSubGroup(
+        parentGroupId: Long,
+        rawName: String,
+        memberKeys: Set<String> = emptySet(),
+    ): Long {
+        val subGroupId = createGroup(
+            rawName = rawName,
+            initialMemberKeys = memberKeys,
+            parentGroupId = parentGroupId,
+        )
+        if (memberKeys.isNotEmpty()) {
+            customAlbumDao.removeMembersFromGroup(parentGroupId, memberKeys.toList())
+        }
+        return subGroupId
+    }
+
     suspend fun renameGroup(groupId: Long, rawName: String) {
         val cleanName = rawName.trim()
         require(cleanName.isNotEmpty()) { "Group name cannot be blank." }
@@ -137,6 +161,12 @@ class CustomAlbumRepository(
     }
 
     suspend fun deleteGroup(groupId: Long) {
+        val target = customAlbumDao.getGroupById(groupId)
+        customAlbumDao.reparentChildGroups(
+            oldParentGroupId = groupId,
+            newParentGroupId = target?.parentGroupId,
+            updatedAtMillis = clockMillis(),
+        )
         customAlbumDao.deleteGroup(groupId)
     }
 
