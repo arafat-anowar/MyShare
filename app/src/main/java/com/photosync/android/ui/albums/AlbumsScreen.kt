@@ -1,8 +1,11 @@
 package com.photosync.android.ui.albums
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,7 +51,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,14 +62,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -76,6 +92,7 @@ import com.photosync.android.data.SyncStatus
 import com.photosync.android.ui.components.ThumbnailRequests
 import com.photosync.android.ui.components.rememberThumbnailRequest
 import com.photosync.android.ui.theme.PhotoSyncTheme
+import kotlin.math.roundToInt
 
 data class AlbumSummaryItem(
     val albumName: String,
@@ -120,6 +137,7 @@ fun AlbumsScreen(
     onFavoritesClick: () -> Unit = {},
     onCreateCustomAlbum: (String) -> Unit = {},
     onCreateAlbumGroup: (String, Set<String>) -> Unit = { _, _ -> },
+    onAddAlbumsToGroup: (Long, Set<String>) -> Unit = { _, _ -> },
     onToggleAlbumBackup: (albumName: String, enabled: Boolean) -> Unit,
     onPairPcClick: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
@@ -133,6 +151,15 @@ fun AlbumsScreen(
     var showCreateChoiceSheet by remember { mutableStateOf(false) }
     var showCreateAlbumDialog by remember { mutableStateOf(false) }
     var showCreateGroupSheet by remember { mutableStateOf(false) }
+
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    val cardBounds = remember { mutableStateMapOf<String, Rect>() }
+    var draggedOption by remember { mutableStateOf<GroupableAlbumOption?>(null) }
+    var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
+    var hoveredTargetKey by remember { mutableStateOf<String?>(null) }
+    var pendingDropPair by remember { mutableStateOf<Pair<GroupableAlbumOption, GroupableAlbumOption>?>(null) }
 
     val allGroupableOptions = remember(customAlbums, albums) {
         val customOptions = customAlbums.map { custom ->
@@ -190,13 +217,31 @@ fun AlbumsScreen(
         }
     }
     val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+    val activeDropTargetKeys = remember(filteredGroups, filteredCustomAlbums, filteredAlbums, isBackupSelectMode) {
+        if (isBackupSelectMode) {
+            emptySet()
+        } else {
+            buildSet {
+                filteredGroups.forEach { add("group:${it.groupId}") }
+                filteredCustomAlbums.forEach { add(CustomAlbumRepository.customMemberKey(it.albumId)) }
+                filteredAlbums.forEach { add(CustomAlbumRepository.deviceMemberKey(it.albumName)) }
+            }
+        }
+    }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .onGloballyPositioned { coords ->
+                rootOriginInRoot = coords.boundsInRoot().topLeft
+            },
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
         when {
             isSearchVisible -> {
                 Row(
@@ -336,141 +381,364 @@ fun AlbumsScreen(
             }
         }
 
-        if (filteredGroups.isEmpty() && filteredAlbums.isEmpty() && filteredCustomAlbums.isEmpty() && favoritesCount == 0) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
-                    .padding(bottom = bottomClearance),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (searchQuery.isNotBlank()) {
-                        "No albums match \"$searchQuery\"."
-                    } else {
-                        "Device albums will appear here after scanning."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = 4.dp,
-                    bottom = bottomClearance,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (filteredGroups.isNotEmpty() && !isBackupSelectMode) {
-                    item(
-                        key = "header_album_groups",
-                        span = { GridItemSpan(3) },
-                        contentType = "section_header",
-                    ) {
-                        Text(
-                            text = "Album groups",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                        )
-                    }
-                    items(
-                        items = filteredGroups,
-                        key = { "group_${it.groupId}" },
-                        contentType = { "album_group" },
-                    ) { group ->
-                        val resolvedMembers = remember(group.memberKeys, optionByMemberKey) {
-                            group.memberKeys.mapNotNull { optionByMemberKey[it] }
-                        }
-                        AlbumGroupGridCard(
-                            group = group,
-                            memberOptions = resolvedMembers,
-                            onClick = { onAlbumGroupClick(group.groupId) },
-                        )
-                    }
+            if (draggedOption != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = when {
+                            hoveredTargetKey?.startsWith("group:") == true -> "Release to add \"${draggedOption?.title}\" to group"
+                            hoveredTargetKey != null -> "Release to group with \"${optionByMemberKey[hoveredTargetKey]?.title ?: "album"}\""
+                            else -> "Drop \"${draggedOption?.title}\" onto a group or another album"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
-                if (filteredCustomAlbums.isNotEmpty() || favoritesCount > 0) {
-                    item(
-                        key = "header_my_albums",
-                        span = { GridItemSpan(3) },
-                        contentType = "section_header",
-                    ) {
-                        Text(
-                            text = "My albums",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                        )
-                    }
-                    if (favoritesCount > 0) {
+            }
+
+            if (filteredGroups.isEmpty() && filteredAlbums.isEmpty() && filteredCustomAlbums.isEmpty() && favoritesCount == 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp)
+                        .padding(bottom = bottomClearance),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (searchQuery.isNotBlank()) {
+                            "No albums match \"$searchQuery\"."
+                        } else {
+                            "Device albums will appear here after scanning."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    userScrollEnabled = draggedOption == null,
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 4.dp,
+                        bottom = bottomClearance,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (filteredGroups.isNotEmpty() && !isBackupSelectMode) {
                         item(
-                            key = "virtual_favorites",
-                            contentType = "virtual_album",
+                            key = "header_album_groups",
+                            span = { GridItemSpan(3) },
+                            contentType = "section_header",
                         ) {
-                            VirtualAlbumGridCard(
-                                title = "Favorites",
-                                count = favoritesCount,
-                                coverUri = favoritesCoverUri,
-                                badgeIcon = Icons.Rounded.Favorite,
-                                badgeTint = Color(0xFFFF5252),
-                                onClick = onFavoritesClick,
+                            Text(
+                                text = "Album groups",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
+                        items(
+                            items = filteredGroups,
+                            key = { "group_${it.groupId}" },
+                            contentType = { "album_group" },
+                        ) { group ->
+                            val targetKey = "group:${group.groupId}"
+                            val resolvedMembers = remember(group.memberKeys, optionByMemberKey) {
+                                group.memberKeys.mapNotNull { optionByMemberKey[it] }
+                            }
+                            DisposableEffect(targetKey) {
+                                onDispose { cardBounds.remove(targetKey) }
+                            }
+                            AlbumGroupGridCard(
+                                group = group,
+                                memberOptions = resolvedMembers,
+                                isDropTargetHovered = hoveredTargetKey == targetKey,
+                                onClick = { onAlbumGroupClick(group.groupId) },
+                                modifier = Modifier.onGloballyPositioned { coords ->
+                                    cardBounds[targetKey] = coords.boundsInRoot()
+                                },
                             )
                         }
                     }
-                    items(
-                        items = filteredCustomAlbums,
-                        key = { "custom_${it.albumId}" },
-                        contentType = { "virtual_album" },
-                    ) { custom ->
-                        VirtualAlbumGridCard(
-                            title = custom.name,
-                            count = custom.itemCount,
-                            coverUri = custom.coverUri,
-                            badgeIcon = Icons.Rounded.CollectionsBookmark,
-                            badgeTint = Color.White.copy(alpha = 0.92f),
-                            onClick = { onCustomAlbumClick(custom.albumId) },
-                        )
+                    if (filteredCustomAlbums.isNotEmpty() || favoritesCount > 0) {
+                        item(
+                            key = "header_my_albums",
+                            span = { GridItemSpan(3) },
+                            contentType = "section_header",
+                        ) {
+                            Text(
+                                text = "My albums",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
+                        if (favoritesCount > 0) {
+                            item(
+                                key = "virtual_favorites",
+                                contentType = "virtual_album",
+                            ) {
+                                VirtualAlbumGridCard(
+                                    title = "Favorites",
+                                    count = favoritesCount,
+                                    coverUri = favoritesCoverUri,
+                                    badgeIcon = Icons.Rounded.Favorite,
+                                    badgeTint = Color(0xFFFF5252),
+                                    onClick = onFavoritesClick,
+                                )
+                            }
+                        }
+                        items(
+                            items = filteredCustomAlbums,
+                            key = { "custom_${it.albumId}" },
+                            contentType = { "virtual_album" },
+                        ) { custom ->
+                            val memberKey = CustomAlbumRepository.customMemberKey(custom.albumId)
+                            val dragOption = optionByMemberKey[memberKey] ?: GroupableAlbumOption(
+                                memberKey = memberKey,
+                                title = custom.name,
+                                count = custom.itemCount,
+                                coverUri = custom.coverUri,
+                                isCustom = true,
+                            )
+                            DisposableEffect(memberKey) {
+                                onDispose { cardBounds.remove(memberKey) }
+                            }
+                            val dragMod = if (!isBackupSelectMode) {
+                                Modifier.albumDragToGroupSource(
+                                    option = dragOption,
+                                    cardBounds = cardBounds,
+                                    activeTargetKeys = activeDropTargetKeys,
+                                    onDragStarted = { pointer ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        draggedOption = dragOption
+                                        dragPointerInRoot = pointer
+                                        hoveredTargetKey = null
+                                    },
+                                    onDragMoved = { pointer, hitKey ->
+                                        dragPointerInRoot = pointer
+                                        if (hitKey != hoveredTargetKey) {
+                                            if (hitKey != null) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            hoveredTargetKey = hitKey
+                                        }
+                                    },
+                                    onDragCompleted = { target ->
+                                        draggedOption = null
+                                        hoveredTargetKey = null
+                                        if (target != null) {
+                                            if (target.startsWith("group:")) {
+                                                val groupId = target.removePrefix("group:").toLongOrNull()
+                                                if (groupId != null) {
+                                                    onAddAlbumsToGroup(groupId, setOf(memberKey))
+                                                }
+                                            } else {
+                                                val targetOpt = optionByMemberKey[target]
+                                                if (targetOpt != null && targetOpt.memberKey != memberKey) {
+                                                    pendingDropPair = dragOption to targetOpt
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDragCancelled = {
+                                        draggedOption = null
+                                        hoveredTargetKey = null
+                                    },
+                                )
+                            } else {
+                                Modifier
+                            }
+                            VirtualAlbumGridCard(
+                                title = custom.name,
+                                count = custom.itemCount,
+                                coverUri = custom.coverUri,
+                                badgeIcon = Icons.Rounded.CollectionsBookmark,
+                                badgeTint = Color.White.copy(alpha = 0.92f),
+                                isDraggingThis = draggedOption?.memberKey == memberKey,
+                                isDropTargetHovered = hoveredTargetKey == memberKey,
+                                onClick = { onCustomAlbumClick(custom.albumId) },
+                                modifier = Modifier
+                                    .onGloballyPositioned { coords ->
+                                        cardBounds[memberKey] = coords.boundsInRoot()
+                                    }
+                                    .then(dragMod),
+                            )
+                        }
+                    }
+
+                    if (filteredAlbums.isNotEmpty()) {
+                        item(
+                            key = "header_all_albums",
+                            span = { GridItemSpan(3) },
+                            contentType = "section_header",
+                        ) {
+                            Text(
+                                text = "All albums",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                            )
+                        }
+                        items(
+                            items = filteredAlbums,
+                            key = { it.albumName },
+                            contentType = { "device_album" },
+                        ) { album ->
+                            val memberKey = CustomAlbumRepository.deviceMemberKey(album.albumName)
+                            val dragOption = optionByMemberKey[memberKey] ?: GroupableAlbumOption(
+                                memberKey = memberKey,
+                                title = album.albumName,
+                                count = album.totalCount,
+                                coverUri = album.coverUri,
+                                isCustom = false,
+                            )
+                            DisposableEffect(memberKey) {
+                                onDispose { cardBounds.remove(memberKey) }
+                            }
+                            val dragMod = if (!isBackupSelectMode) {
+                                Modifier.albumDragToGroupSource(
+                                    option = dragOption,
+                                    cardBounds = cardBounds,
+                                    activeTargetKeys = activeDropTargetKeys,
+                                    onDragStarted = { pointer ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        draggedOption = dragOption
+                                        dragPointerInRoot = pointer
+                                        hoveredTargetKey = null
+                                    },
+                                    onDragMoved = { pointer, hitKey ->
+                                        dragPointerInRoot = pointer
+                                        if (hitKey != hoveredTargetKey) {
+                                            if (hitKey != null) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            hoveredTargetKey = hitKey
+                                        }
+                                    },
+                                    onDragCompleted = { target ->
+                                        draggedOption = null
+                                        hoveredTargetKey = null
+                                        if (target != null) {
+                                            if (target.startsWith("group:")) {
+                                                val groupId = target.removePrefix("group:").toLongOrNull()
+                                                if (groupId != null) {
+                                                    onAddAlbumsToGroup(groupId, setOf(memberKey))
+                                                }
+                                            } else {
+                                                val targetOpt = optionByMemberKey[target]
+                                                if (targetOpt != null && targetOpt.memberKey != memberKey) {
+                                                    pendingDropPair = dragOption to targetOpt
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onDragCancelled = {
+                                        draggedOption = null
+                                        hoveredTargetKey = null
+                                    },
+                                )
+                            } else {
+                                Modifier
+                            }
+                            AlbumGridCard(
+                                album = album,
+                                isBackupSelectMode = isBackupSelectMode,
+                                isDraggingThis = draggedOption?.memberKey == memberKey,
+                                isDropTargetHovered = hoveredTargetKey == memberKey,
+                                onClick = {
+                                    if (isBackupSelectMode) {
+                                        onToggleAlbumBackup(album.albumName, !album.backupEnabled)
+                                    } else {
+                                        onAlbumClick(album.albumName)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .onGloballyPositioned { coords ->
+                                        cardBounds[memberKey] = coords.boundsInRoot()
+                                    }
+                                    .then(dragMod),
+                            )
+                        }
                     }
                 }
+            }
+        }
 
-                if (filteredAlbums.isNotEmpty()) {
-                    item(
-                        key = "header_all_albums",
-                        span = { GridItemSpan(3) },
-                        contentType = "section_header",
-                    ) {
-                        Text(
-                            text = "All albums",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        val activeDragged = draggedOption
+        if (activeDragged != null) {
+            val previewW = 104.dp
+            val previewH = 124.dp
+            val halfW = with(density) { (previewW / 2).toPx() }
+            val halfH = with(density) { (previewH / 2).toPx() }
+            val relX = (dragPointerInRoot.x - rootOriginInRoot.x - halfW).roundToInt()
+            val relY = (dragPointerInRoot.y - rootOriginInRoot.y - halfH).roundToInt()
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 18.dp,
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .offset { IntOffset(relX, relY) }
+                    .size(width = previewW, height = previewH)
+                    .graphicsLayer {
+                        scaleX = 1.06f
+                        scaleY = 1.06f
+                    },
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (activeDragged.coverUri != null) {
+                        AsyncImage(
+                            model = rememberThumbnailRequest(
+                                context = LocalContext.current,
+                                contentUri = activeDragged.coverUri,
+                                targetSizePx = ThumbnailRequests.ALBUM_COVER_PX,
+                            ),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Folder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .align(Alignment.Center),
                         )
                     }
-                    items(
-                        items = filteredAlbums,
-                        key = { it.albumName },
-                        contentType = { "device_album" },
-                    ) { album ->
-                        AlbumGridCard(
-                            album = album,
-                            isBackupSelectMode = isBackupSelectMode,
-                            onClick = {
-                                if (isBackupSelectMode) {
-                                    onToggleAlbumBackup(album.albumName, !album.backupEnabled)
-                                } else {
-                                    onAlbumClick(album.albumName)
-                                }
-                            },
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = activeDragged.title,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -517,6 +785,60 @@ fun AlbumsScreen(
             },
         )
     }
+
+    pendingDropPair?.let { (firstOpt, secondOpt) ->
+        AlbumNameDialog(
+            title = "Create group",
+            placeholder = "Group name",
+            subtitle = "Group \"${firstOpt.title}\" & \"${secondOpt.title}\"",
+            confirmLabel = "Group",
+            isGroupDialog = true,
+            onDismiss = { pendingDropPair = null },
+            onConfirm = { name ->
+                pendingDropPair = null
+                onCreateAlbumGroup(name, setOf(firstOpt.memberKey, secondOpt.memberKey))
+            },
+        )
+    }
+}
+
+private fun Modifier.albumDragToGroupSource(
+    option: GroupableAlbumOption,
+    cardBounds: Map<String, Rect>,
+    activeTargetKeys: Set<String>,
+    onDragStarted: (Offset) -> Unit,
+    onDragMoved: (pointer: Offset, hoveredTargetKey: String?) -> Unit,
+    onDragCompleted: (hoveredTargetKey: String?) -> Unit,
+    onDragCancelled: () -> Unit,
+): Modifier = pointerInput(option.memberKey, activeTargetKeys) {
+    var pointerInRoot = Offset.Zero
+    var latestHit: String? = null
+    detectDragGesturesAfterLongPress(
+        onDragStart = { localOffset ->
+            val rect = cardBounds[option.memberKey]
+            pointerInRoot = (rect?.topLeft ?: Offset.Zero) + localOffset
+            latestHit = null
+            onDragStarted(pointerInRoot)
+        },
+        onDrag = { change, dragAmount ->
+            change.consume()
+            pointerInRoot += dragAmount
+            val hit = activeTargetKeys.firstOrNull { candidateKey ->
+                candidateKey != option.memberKey &&
+                    cardBounds[candidateKey]?.contains(pointerInRoot) == true
+            }
+            latestHit = hit
+            onDragMoved(pointerInRoot, hit)
+        },
+        onDragEnd = {
+            onDragCompleted(latestHit)
+            latestHit = null
+        },
+        onDragCancel = {
+            latestHit = null
+            onDragCancelled()
+        },
+    )
 }
 
 @Composable
@@ -524,16 +846,37 @@ private fun AlbumGroupGridCard(
     group: AlbumGroupSummary,
     memberOptions: List<GroupableAlbumOption>,
     onClick: () -> Unit,
+    isDropTargetHovered: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val coverUris = remember(memberOptions) {
         memberOptions.mapNotNull { it.coverUri }.take(4)
     }
+    val scale by animateFloatAsState(
+        targetValue = if (isDropTargetHovered) 1.04f else 1f,
+        label = "group_drop_scale",
+    )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .aspectRatio(0.84f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (isDropTargetHovered) {
+                    Modifier.border(
+                        width = 3.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick),
     ) {
@@ -681,6 +1024,28 @@ private fun AlbumGroupGridCard(
                 textAlign = TextAlign.Center,
             )
         }
+
+        if (isDropTargetHovered) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        text = "Add here",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -692,13 +1057,36 @@ private fun VirtualAlbumGridCard(
     badgeIcon: androidx.compose.ui.graphics.vector.ImageVector,
     badgeTint: Color,
     onClick: () -> Unit,
+    isDraggingThis: Boolean = false,
+    isDropTargetHovered: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scale by animateFloatAsState(
+        targetValue = if (isDropTargetHovered) 1.04f else 1f,
+        label = "virtual_drop_scale",
+    )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .aspectRatio(0.84f)
+            .graphicsLayer {
+                alpha = if (isDraggingThis) 0.35f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (isDropTargetHovered) {
+                    Modifier.border(
+                        width = 3.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick),
     ) {
@@ -773,6 +1161,28 @@ private fun VirtualAlbumGridCard(
                 textAlign = TextAlign.Center,
             )
         }
+
+        if (isDropTargetHovered) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        text = "Group",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -781,22 +1191,38 @@ private fun AlbumGridCard(
     album: AlbumSummaryItem,
     isBackupSelectMode: Boolean,
     onClick: () -> Unit,
+    isDraggingThis: Boolean = false,
+    isDropTargetHovered: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
-    val cardBorder = if (isBackupSelectMode && album.backupEnabled) {
-        Modifier.border(
+    val cardBorder = when {
+        isDropTargetHovered -> Modifier.border(
+            width = 3.dp,
+            color = MaterialTheme.colorScheme.primary,
+            shape = RoundedCornerShape(16.dp),
+        )
+        isBackupSelectMode && album.backupEnabled -> Modifier.border(
             width = 2.dp,
             color = MaterialTheme.colorScheme.primary,
             shape = RoundedCornerShape(16.dp),
         )
-    } else {
-        Modifier
+        else -> Modifier
     }
 
     val context = LocalContext.current
+    val scale by animateFloatAsState(
+        targetValue = if (isDropTargetHovered) 1.04f else 1f,
+        label = "album_drop_scale",
+    )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .aspectRatio(0.84f)
+            .graphicsLayer {
+                alpha = if (isDraggingThis) 0.35f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(16.dp))
             .then(cardBorder)
             .background(MaterialTheme.colorScheme.surface)
@@ -917,6 +1343,28 @@ private fun AlbumGridCard(
                 maxLines = 1,
                 textAlign = TextAlign.Center,
             )
+        }
+
+        if (isDropTargetHovered) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text(
+                        text = "Group",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
         }
     }
 }

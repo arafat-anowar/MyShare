@@ -1,6 +1,15 @@
 package com.photosync.android.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,19 +19,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -48,6 +66,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,6 +93,7 @@ import com.photosync.android.permissions.MediaAccessLevel
 import com.photosync.android.ui.albums.AddToAlbumPickerDialog
 import com.photosync.android.ui.components.PcConnectionStatus
 import com.photosync.android.ui.components.PcStatusChip
+import com.photosync.android.ui.theme.LocalGalleryChromeColors
 import com.photosync.android.ui.theme.LocalSyncStatusColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +121,7 @@ fun HomeScreen(
     onCreateCustomAlbumWithItems: (String, Set<Long>) -> Unit = { _, _ -> },
     onOpenSearchClick: (() -> Unit)? = null,
     openSearchSignal: Int = 0,
+    onSelectionModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var columnCount by rememberSaveable { mutableIntStateOf(PhotoGridConfig.DEFAULT_COLUMNS) }
@@ -112,6 +133,13 @@ fun HomeScreen(
     var showTrashConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val isSelectionMode = selectedIds.isNotEmpty() || isSelectionRequested
+
+    LaunchedEffect(isSelectionMode) {
+        onSelectionModeChange(isSelectionMode)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSelectionModeChange(false) }
+    }
 
     LaunchedEffect(openSearchSignal) {
         if (openSearchSignal > 0) {
@@ -133,53 +161,37 @@ fun HomeScreen(
 
     val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
 
-    Column(
+    val allFilteredSelected = filteredItems.isNotEmpty() && selectedIds.size >= filteredItems.size &&
+        filteredItems.all { it.mediaStoreId in selectedIds }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        when {
-            isSelectionMode -> SelectionTopBar(
-                selectedCount = selectedIds.size,
-                onClearSelection = {
-                    selectedIds = emptySet()
-                    isSelectionRequested = false
-                },
-                onSyncSelected = {
-                    if (selectedIds.isNotEmpty()) {
-                        onSyncSelectedClick(selectedIds)
-                    }
-                    selectedIds = emptySet()
-                    isSelectionRequested = false
-                },
-                onAddToAlbum = {
-                    if (selectedIds.isNotEmpty()) {
-                        showAlbumPicker = true
-                    }
-                },
-                onTrashSelected = {
-                    if (selectedIds.isNotEmpty()) {
-                        showTrashConfirm = true
-                    }
-                },
-                onHideSelected = {
-                    if (selectedIds.isNotEmpty()) {
-                        onHideSelectedClick(selectedIds)
-                    }
-                    selectedIds = emptySet()
-                    isSelectionRequested = false
-                },
-                onShareSelected = {
-                    val chosen = state.mediaItems.filter { it.mediaStoreId in selectedIds }
-                    if (chosen.isNotEmpty()) {
-                        MediaShareHelper.shareMediaItems(context, chosen)
-                    }
-                    selectedIds = emptySet()
-                    isSelectionRequested = false
-                },
-            )
-            isSearchVisible -> SearchTopBar(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            when {
+                isSelectionMode -> SelectionTopBar(
+                    selectedCount = selectedIds.size,
+                    allSelected = allFilteredSelected,
+                    onClearSelection = {
+                        selectedIds = emptySet()
+                        isSelectionRequested = false
+                    },
+                    onToggleSelectAll = {
+                        selectedIds = if (allFilteredSelected) {
+                            emptySet()
+                        } else {
+                            filteredItems.mapTo(HashSet(filteredItems.size)) { it.mediaStoreId }
+                        }
+                        isSelectionRequested = selectedIds.isNotEmpty()
+                    },
+                )
+                isSearchVisible -> SearchTopBar(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
                 onClose = {
@@ -370,6 +382,52 @@ fun HomeScreen(
                 }
             }
         }
+        }
+
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 },
+            exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            SelectionActionDock(
+                hasSelection = selectedIds.isNotEmpty(),
+                onShareSelected = {
+                    val chosen = state.mediaItems.filter { it.mediaStoreId in selectedIds }
+                    if (chosen.isNotEmpty()) {
+                        MediaShareHelper.shareMediaItems(context, chosen)
+                    }
+                    selectedIds = emptySet()
+                    isSelectionRequested = false
+                },
+                onAddToAlbum = {
+                    if (selectedIds.isNotEmpty()) {
+                        showAlbumPicker = true
+                    }
+                },
+                onSyncSelected = {
+                    if (selectedIds.isNotEmpty()) {
+                        onSyncSelectedClick(selectedIds)
+                    }
+                    selectedIds = emptySet()
+                    isSelectionRequested = false
+                },
+                onHideSelected = {
+                    if (selectedIds.isNotEmpty()) {
+                        onHideSelectedClick(selectedIds)
+                    }
+                    selectedIds = emptySet()
+                    isSelectionRequested = false
+                },
+                onTrashSelected = {
+                    if (selectedIds.isNotEmpty()) {
+                        showTrashConfirm = true
+                    }
+                },
+            )
+        }
     }
 
     if (showAlbumPicker && selectedIds.isNotEmpty()) {
@@ -525,84 +583,164 @@ private fun DateSectionHeader(
 @Composable
 private fun SelectionTopBar(
     selectedCount: Int,
+    allSelected: Boolean,
     onClearSelection: () -> Unit,
-    onSyncSelected: () -> Unit,
-    onAddToAlbum: () -> Unit,
-    onHideSelected: () -> Unit,
-    onTrashSelected: () -> Unit,
-    onShareSelected: () -> Unit,
+    onToggleSelectAll: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClearSelection) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Clear selection",
-                )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                onClick = onClearSelection,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear selection",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             Text(
-                text = "$selectedCount selected",
+                text = if (selectedCount == 0) "Select items" else "$selectedCount selected",
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground,
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onShareSelected) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = "Share selected",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            TextButton(
-                onClick = onAddToAlbum,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CreateNewFolder,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = "Album",
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            }
-            TextButton(
-                onClick = onSyncSelected,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Sync,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = "Sync",
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            }
-            IconButton(onClick = onHideSelected) {
-                Icon(
-                    imageVector = Icons.Rounded.Lock,
-                    contentDescription = "Hide in Private album",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            IconButton(onClick = onTrashSelected) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Move to Trash",
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
+
+        Surface(
+            onClick = onToggleSelectAll,
+            shape = RoundedCornerShape(999.dp),
+            color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        ) {
+            Text(
+                text = if (allSelected) "Deselect all" else "Select all",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
         }
+    }
+}
+
+@Composable
+private fun SelectionActionDock(
+    hasSelection: Boolean,
+    onShareSelected: () -> Unit,
+    onAddToAlbum: () -> Unit,
+    onSyncSelected: () -> Unit,
+    onHideSelected: () -> Unit,
+    onTrashSelected: () -> Unit,
+) {
+    val chrome = LocalGalleryChromeColors.current
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = chrome.pillBackground,
+        border = BorderStroke(1.dp, chrome.pillBorder),
+        shadowElevation = 12.dp,
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .height(68.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SelectionDockButton(
+                icon = Icons.Outlined.Share,
+                label = "Share",
+                enabled = hasSelection,
+                tint = MaterialTheme.colorScheme.onBackground,
+                onClick = onShareSelected,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionDockButton(
+                icon = Icons.Outlined.CreateNewFolder,
+                label = "Album",
+                enabled = hasSelection,
+                tint = MaterialTheme.colorScheme.onBackground,
+                onClick = onAddToAlbum,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionDockButton(
+                icon = Icons.Outlined.CloudUpload,
+                label = "Sync",
+                enabled = hasSelection,
+                tint = MaterialTheme.colorScheme.primary,
+                onClick = onSyncSelected,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionDockButton(
+                icon = Icons.Outlined.Lock,
+                label = "Private",
+                enabled = hasSelection,
+                tint = MaterialTheme.colorScheme.onBackground,
+                onClick = onHideSelected,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionDockButton(
+                icon = Icons.Outlined.Delete,
+                label = "Trash",
+                enabled = hasSelection,
+                tint = MaterialTheme.colorScheme.error,
+                onClick = onTrashSelected,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectionDockButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    tint: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeTint = if (enabled) tint else tint.copy(alpha = 0.35f)
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(enabled = enabled, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = activeTint,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = activeTint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

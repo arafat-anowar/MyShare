@@ -1,6 +1,7 @@
 package com.photosync.android.ui.home
 
 import android.content.Context
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -26,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,11 +123,16 @@ fun PhotoGridItemCell(
     val durationText = remember(item.isVideo, item.durationMillis) {
         if (item.isVideo) PhotoGridConfig.formatDuration(item.durationMillis) else null
     }
+    val selectedInset by animateDpAsState(
+        targetValue = if (selected) 3.dp else 0.dp,
+        label = "tile_selected_inset",
+    )
+    val tileShape = RoundedCornerShape(if (selected) 10.dp else 0.dp)
     val borderModifier = if (selected) {
         Modifier.border(
             width = 2.dp,
             color = MaterialTheme.colorScheme.primary,
-            shape = RoundedCornerShape(0.dp),
+            shape = tileShape,
         )
     } else {
         Modifier
@@ -133,6 +141,8 @@ fun PhotoGridItemCell(
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            .padding(selectedInset)
+            .clip(tileShape)
             .then(borderModifier)
             .background(MaterialTheme.colorScheme.surface)
             .combinedClickable(
@@ -151,7 +161,7 @@ fun PhotoGridItemCell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)),
             )
         }
 
@@ -193,10 +203,15 @@ fun PhotoGridItemCell(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(4.dp)
+                    .padding(6.dp)
                     .size(22.dp)
                     .background(
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.38f),
+                        shape = CircleShape,
+                    )
+                    .border(
+                        width = 1.5.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
                         shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,

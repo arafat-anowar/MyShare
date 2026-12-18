@@ -211,6 +211,7 @@ fun PhotoSyncRootScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var isMenuOpen by remember { mutableStateOf(false) }
+    var isHomeSelectionMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf(MediaSearchQuery()) }
     var isPairing by remember { mutableStateOf(false) }
     val isPrivateArea = currentRoute == ROUTE_PRIVATE ||
@@ -364,6 +365,7 @@ fun PhotoSyncRootScreen(
                     onAddToCustomAlbum = onAddToCustomAlbum,
                     onCreateCustomAlbumWithItems = onCreateCustomAlbum,
                     onOpenSearchClick = openSearchScreen,
+                    onSelectionModeChange = { active -> isHomeSelectionMode = active },
                 )
             }
             composable(PhotoSyncDestination.Albums.route) {
@@ -400,6 +402,7 @@ fun PhotoSyncRootScreen(
                         onCreateCustomAlbum(name, emptySet())
                     },
                     onCreateAlbumGroup = onCreateAlbumGroup,
+                    onAddAlbumsToGroup = onAddAlbumsToGroup,
                     onToggleAlbumBackup = onToggleAlbumBackup,
                     onPairPcClick = openPairing,
                     onSyncNowClick = onSyncNowClick,
@@ -1009,7 +1012,7 @@ fun PhotoSyncRootScreen(
         }
 
         AnimatedVisibility(
-            visible = showBottomBar && !isMenuOpen,
+            visible = showBottomBar && !isMenuOpen && !(isHomeSelectionMode && currentRoute == PhotoSyncDestination.Photos.route),
             enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
                 slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 },
             exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
