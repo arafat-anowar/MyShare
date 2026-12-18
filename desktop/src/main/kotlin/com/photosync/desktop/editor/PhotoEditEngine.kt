@@ -440,6 +440,73 @@ object PhotoEditEngine {
             throw t
         }
 
+        return registerSavedCopy(
+            sourceItem = sourceItem,
+            targetFile = targetFile,
+            outMime = outMime,
+            timestamp = timestamp,
+            year = year,
+            month = month,
+            mediaRepository = mediaRepository,
+            thumbnailGenerator = thumbnailGenerator,
+        )
+    }
+
+    suspend fun saveEncodedBytesAsCopy(
+        sourceItem: LibraryMediaItem,
+        encodedBytes: ByteArray,
+        mimeType: String,
+        suffixTag: String,
+        backupRoot: Path,
+        mediaRepository: MediaRepository? = null,
+        thumbnailGenerator: ThumbnailGenerator? = null,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): LibraryMediaItem {
+        val timestamp = sourceItem.effectiveTimestampMillis
+        val (year, month) = BackupPathOrganizer.yearMonthSegments(timestamp, zoneId)
+        val targetDir = backupRoot.toAbsolutePath().normalize().resolve(year).resolve(month)
+        Files.createDirectories(targetDir)
+
+        val isPng = mimeType.contains("png", ignoreCase = true)
+        val ext = if (isPng) "png" else "jpg"
+        val (baseName, _) = BackupPathOrganizer.splitNameAndExtension(
+            BackupPathOrganizer.sanitizeFileName(sourceItem.record.fileName),
+        )
+        val cleanBase = baseName.removeSuffix("_edited").removeSuffix("_ai")
+        val cleanTag = BackupPathOrganizer.sanitizeFileName(suffixTag.lowercase().replace(' ', '_'))
+        val desiredFileName = "${cleanBase}_${cleanTag}.$ext"
+
+        val tempOut = Files.createTempFile(targetDir, ".ai_", ".$ext.tmp")
+        val targetFile = try {
+            Files.write(tempOut, encodedBytes)
+            moveConflictFree(tempOut, targetDir, desiredFileName)
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tempOut) }
+            throw t
+        }
+
+        return registerSavedCopy(
+            sourceItem = sourceItem,
+            targetFile = targetFile,
+            outMime = if (isPng) "image/png" else "image/jpeg",
+            timestamp = timestamp,
+            year = year,
+            month = month,
+            mediaRepository = mediaRepository,
+            thumbnailGenerator = thumbnailGenerator,
+        )
+    }
+
+    private suspend fun registerSavedCopy(
+        sourceItem: LibraryMediaItem,
+        targetFile: Path,
+        outMime: String,
+        timestamp: Long,
+        year: String,
+        month: String,
+        mediaRepository: MediaRepository?,
+        thumbnailGenerator: ThumbnailGenerator?,
+    ): LibraryMediaItem {
         MediaMetadataPreserver.applyFileTimestamps(targetFile, timestamp)
         val sizeBytes = Files.size(targetFile)
         val sha256 = FileHashing.sha256(targetFile)

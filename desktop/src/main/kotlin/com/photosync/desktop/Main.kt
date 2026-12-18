@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.photosync.desktop.ai.AiWorkerManager
 import com.photosync.desktop.data.DesktopDatabaseFactory
 import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.data.MediaSearchEngine
@@ -79,6 +80,7 @@ import com.photosync.desktop.ui.screens.SelectionState
 import com.photosync.desktop.ui.screens.SettingsScreenShell
 import com.photosync.desktop.ui.screens.TrashScreen
 import com.photosync.desktop.ui.screens.ViewerState
+import com.photosync.desktop.ui.theme.AppDataPaths
 import com.photosync.desktop.ui.theme.PhotoSyncTheme
 import com.photosync.desktop.ui.theme.ThemePreferencesStore
 import com.photosync.desktop.ui.theme.resolveIsDarkTheme
@@ -191,6 +193,11 @@ fun PhotoSyncDesktopShell(
     }
     val pairingManager = remember { PairingManager() }
     val mdnsAdvertiser = remember { MdnsAdvertiser() }
+    val aiWorkerManager = remember {
+        AiWorkerManager(
+            workspaceDir = AppDataPaths.appDataDir().resolve("ai-jobs"),
+        )
+    }
     val server = remember {
         PhotoSyncServer(
             deviceStore = deviceStore,
@@ -198,6 +205,7 @@ fun PhotoSyncDesktopShell(
             mediaRepository = mediaRepository,
             thumbnailGenerator = thumbnailGenerator,
             uploadSessionManager = uploadSessionManager,
+            aiWorkerManager = aiWorkerManager,
         )
     }
 
@@ -381,6 +389,7 @@ fun PhotoSyncDesktopShell(
             job.cancel()
             mdnsAdvertiser.close()
             server.close()
+            aiWorkerManager.close()
             mediaRepository.close()
         }
     }
@@ -661,11 +670,25 @@ fun PhotoSyncDesktopShell(
             editingItem?.let { targetEditItem ->
                 DesktopPhotoEditorScreen(
                     item = targetEditItem,
+                    aiWorkerManager = aiWorkerManager,
                     onSaveAsCopy = { recipe ->
                         runCatching {
                             PhotoEditEngine.saveEditedCopy(
                                 sourceItem = targetEditItem,
                                 recipe = recipe,
+                                backupRoot = desktopSettings.backupFolder,
+                                mediaRepository = mediaRepository,
+                                thumbnailGenerator = thumbnailGenerator,
+                            )
+                        }
+                    },
+                    onSaveAiCopy = { bytes, opName, mimeType ->
+                        runCatching {
+                            PhotoEditEngine.saveEncodedBytesAsCopy(
+                                sourceItem = targetEditItem,
+                                encodedBytes = bytes,
+                                mimeType = mimeType,
+                                suffixTag = "ai_$opName",
                                 backupRoot = desktopSettings.backupFolder,
                                 mediaRepository = mediaRepository,
                                 thumbnailGenerator = thumbnailGenerator,

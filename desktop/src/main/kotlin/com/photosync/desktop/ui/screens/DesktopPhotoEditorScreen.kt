@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +61,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.photosync.desktop.ai.AiWorkerManager
+import com.photosync.desktop.ai.LocalAiImageProcessor
+import com.photosync.desktop.ai.PcGpuCapabilitiesProbe
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.editor.ColorAdjustments
 import com.photosync.desktop.editor.CropAspectPreset
@@ -75,11 +80,19 @@ import com.photosync.desktop.editor.StickerOverlayLayer
 import com.photosync.desktop.editor.TextOverlayLayer
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import com.photosync.shared.design.PhotoSyncRadiusTokens
+import com.photosync.shared.hashing.Sha256Hasher
+import com.photosync.shared.protocol.AiCreateJobRequest
+import com.photosync.shared.protocol.AiOperationType
+import com.photosync.shared.protocol.AiRemoteJobStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.file.Paths
+import java.util.Base64
 import java.util.UUID
+import javax.imageio.ImageIO
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -92,7 +105,17 @@ private enum class EditorToolTab(val label: String) {
     ADJUST("Adjust"),
     FILTERS("Filters"),
     MARKUP("Markup"),
+    AI_TOOLS("AI Tools"),
 }
+
+private val AI_BACKDROP_OPTIONS: List<String> = listOf(
+    "Transparent",
+    "Studio White",
+    "Dark Studio",
+    "Sky Blue",
+    "Warm Cream",
+    "Sage",
+)
 
 private enum class MarkupToolMode(val label: String) {
     DRAW("Draw"),
@@ -113,7 +136,9 @@ private val MARKUP_COLOR_SWATCHES: List<Pair<String, Int>> = listOf(
 @Composable
 fun DesktopPhotoEditorScreen(
     item: LibraryMediaItem,
+    aiWorkerManager: AiWorkerManager? = null,
     onSaveAsCopy: suspend (PhotoEditRecipe) -> Result<LibraryMediaItem>,
+    onSaveAiCopy: (suspend (bytes: ByteArray, operationName: String, mimeType: String) -> Result<LibraryMediaItem>)? = null,
     onClose: (savedCopy: LibraryMediaItem?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -132,9 +157,94 @@ fun DesktopPhotoEditorScreen(
     var activeStickerKind by remember(item.record.id) { mutableStateOf(StickerKind.STAR) }
     var stickerSizeFraction by remember(item.record.id) { mutableStateOf(0.14f) }
 
+    var aiOperation by remember(item.record.id) { mutableStateOf(AiOperationType.ENHANCE) }
+    var aiIntensity by remember(item.record.id) { mutableStateOf(0.75f) }
+    var aiMaskStrokes by remember(item.record.id) { mutableStateOf<List<DrawStrokeLayer>>(emptyList()) }
+    var aiMaskBrushWidth by remember(item.record.id) { mutableStateOf(0.035f) }
+    var aiBackdropOption by remember(item.record.id) { mutableStateOf("Transparent") }
+    var activeAiJobId by remember(item.record.id) { mutableStateOf<String?>(null) }
+    var aiSubmitError by remember(item.record.id) { mutableStateOf<String?>(null) }
+    var aiTriggerRun by remember { mutableStateOf(false) }
+    var aiResultBytes by remember(item.record.id) { mutableStateOf<Pair<ByteArray, String>?>(null) }
+    var showAiResultPreview by remember(item.record.id) { mutableStateOf(true) }
+    var saveAiTrigger by remember { mutableStateOf(false) }
+
     var isSaving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saveTrigger by remember { mutableStateOf(false) }
+
+    val aiSnapshots = aiWorkerManager?.jobSnapshots?.collectAsState()?.value.orEmpty()
+    val activeAiSnapshot = activeAiJobId?.let { id -> aiSnapshots.firstOrNull { it.jobId == id } }
+    val aiResultPreviewBitmap = remember(aiResultBytes) {
+        val bytes = aiResultBytes?.first ?: return@remember null
+        runCatching { ByteArrayInputStream(bytes).use { ImageIO.read(it)?.toComposeImageBitmap() } }.getOrNull()
+    }
+
+    LaunchedEffect(activeAiSnapshot?.status) {
+        val snap = activeAiSnapshot
+        if (snap != null && snap.status == AiRemoteJobStatus.COMPLETED && aiWorkerManager != null) {
+            val loaded = withContext(Dispatchers.IO) { aiWorkerManager.readResult(snap.jobId) }
+            if (loaded != null) {
+                aiResultBytes = loaded.first to (loaded.second.resultMimeType ?: "image/png")
+                showAiResultPreview = true
+            }
+        }
+    }
+
+    if (aiTriggerRun && aiWorkerManager != null) {
+        LaunchedEffect(aiTriggerRun) {
+            aiTriggerRun = false
+            aiSubmitError = null
+            aiResultBytes = null
+            val src = sourceImage ?: return@LaunchedEffect
+            val prepared = withContext(Dispatchers.IO) {
+                val baseImg = PhotoEditEngine.applyRecipe(src, recipe)
+                val imgBytes = ByteArrayOutputStream().use { out ->
+                    ImageIO.write(baseImg, "png", out)
+                    out.toByteArray()
+                }
+                val maskBase64 = if (aiOperation.supportsMask && aiMaskStrokes.isNotEmpty()) {
+                    val maskPng = LocalAiImageProcessor.encodeMaskPngFromStrokes(
+                        width = baseImg.width,
+                        height = baseImg.height,
+                        strokes = aiMaskStrokes,
+                    )
+                    Base64.getEncoder().encodeToString(maskPng)
+                } else {
+                    null
+                }
+                AiCreateJobRequest(
+                    operation = aiOperation,
+                    fileName = item.record.fileName,
+                    imageBase64 = Base64.getEncoder().encodeToString(imgBytes),
+                    imageSha256 = Sha256Hasher.hashBytes(imgBytes),
+                    maskPngBase64 = maskBase64,
+                    intensity = aiIntensity,
+                    stylePreset = if (aiOperation == AiOperationType.REMOVE_BACKGROUND) aiBackdropOption else null,
+                )
+            }
+            aiWorkerManager.submit(prepared)
+                .onSuccess { status -> activeAiJobId = status.jobId }
+                .onFailure { err -> aiSubmitError = err.message ?: "Failed to queue AI job." }
+        }
+    }
+
+    if (saveAiTrigger && onSaveAiCopy != null) {
+        LaunchedEffect(saveAiTrigger) {
+            val output = aiResultBytes
+            saveAiTrigger = false
+            if (output != null) {
+                isSaving = true
+                saveError = null
+                val res = withContext(Dispatchers.IO) {
+                    onSaveAiCopy(output.first, aiOperation.displayName, output.second)
+                }
+                isSaving = false
+                res.onSuccess { savedCopy -> onClose(savedCopy) }
+                    .onFailure { err -> saveError = err.message ?: "Failed to save AI copy." }
+            }
+        }
+    }
 
     val pushRecipe: (PhotoEditRecipe) -> Unit = { next ->
         history = history.push(next)
@@ -327,7 +437,36 @@ fun DesktopPhotoEditorScreen(
                         val offsetX = (boxWidthPx - dispW) / 2f
                         val offsetY = (boxHeightPx - dispH) / 2f
 
-                        if (activeTab == EditorToolTab.CROP) {
+                        if (activeTab == EditorToolTab.AI_TOOLS && showAiResultPreview && aiResultPreviewBitmap != null) {
+                            Image(
+                                bitmap = aiResultPreviewBitmap,
+                                contentDescription = "AI output preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else if (activeTab == EditorToolTab.AI_TOOLS && aiOperation.supportsMask) {
+                            InteractiveMarkupPreview(
+                                bitmap = bmp,
+                                displayedOffset = Offset(offsetX, offsetY),
+                                displayedSize = Size(dispW, dispH),
+                                markupMode = MarkupToolMode.DRAW,
+                                activeColorArgb = 0xAAEC4899.toInt(),
+                                brushWidthFraction = aiMaskBrushWidth,
+                                persistedStrokes = aiMaskStrokes,
+                                onCommitStroke = { points ->
+                                    if (points.isNotEmpty()) {
+                                        val maskStroke = DrawStrokeLayer(
+                                            id = UUID.randomUUID().toString(),
+                                            points = points,
+                                            colorArgb = 0xAAEC4899.toInt(),
+                                            widthFraction = aiMaskBrushWidth,
+                                        )
+                                        aiMaskStrokes = aiMaskStrokes + maskStroke
+                                    }
+                                },
+                                onTapPlaceAnnotation = {},
+                            )
+                        } else if (activeTab == EditorToolTab.CROP) {
                             InteractiveCropPreview(
                                 bitmap = bmp,
                                 cropRect = recipe.transform.cropRect,
@@ -523,8 +662,191 @@ fun DesktopPhotoEditorScreen(
                                     },
                                 )
                             }
+                            EditorToolTab.AI_TOOLS -> {
+                                AiToolsControlsPanel(
+                                    supportedOps = aiWorkerManager?.capabilities?.supportedOperations
+                                        ?: PcGpuCapabilitiesProbe.V4_OPERATIONS,
+                                    selectedOp = aiOperation,
+                                    onSelectOp = { op ->
+                                        aiOperation = op
+                                        aiSubmitError = null
+                                    },
+                                    intensity = aiIntensity,
+                                    onIntensityChange = { aiIntensity = it },
+                                    maskStrokeCount = aiMaskStrokes.size,
+                                    maskBrushWidth = aiMaskBrushWidth,
+                                    onMaskBrushWidthChange = { aiMaskBrushWidth = it },
+                                    onClearMask = { aiMaskStrokes = emptyList() },
+                                    backdropOption = aiBackdropOption,
+                                    onBackdropChange = { aiBackdropOption = it },
+                                    activeJob = activeAiSnapshot,
+                                    submitError = aiSubmitError,
+                                    hasAiResult = aiResultBytes != null,
+                                    showingResult = showAiResultPreview,
+                                    onToggleShowingResult = { showAiResultPreview = !showAiResultPreview },
+                                    onRunAi = { aiTriggerRun = true },
+                                    onCancelAi = {
+                                        activeAiSnapshot?.jobId?.let { aiWorkerManager?.cancel(it) }
+                                    },
+                                    canSaveAiCopy = onSaveAiCopy != null && aiResultBytes != null && !isSaving,
+                                    onSaveAiCopy = { saveAiTrigger = true },
+                                )
+                            }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AiToolsControlsPanel(
+    supportedOps: List<AiOperationType>,
+    selectedOp: AiOperationType,
+    onSelectOp: (AiOperationType) -> Unit,
+    intensity: Float,
+    onIntensityChange: (Float) -> Unit,
+    maskStrokeCount: Int,
+    maskBrushWidth: Float,
+    onMaskBrushWidthChange: (Float) -> Unit,
+    onClearMask: () -> Unit,
+    backdropOption: String,
+    onBackdropChange: (String) -> Unit,
+    activeJob: com.photosync.desktop.ai.AiJobSnapshot?,
+    submitError: String?,
+    hasAiResult: Boolean,
+    showingResult: Boolean,
+    onToggleShowingResult: () -> Unit,
+    onRunAi: () -> Unit,
+    onCancelAi: () -> Unit,
+    canSaveAiCopy: Boolean,
+    onSaveAiCopy: () -> Unit,
+) {
+    val isRunning = activeJob != null && !activeJob.status.isTerminal
+    Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md)) {
+        Text(text = "AI Tools (Local PC)", style = MaterialTheme.typography.titleMedium)
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+        ) {
+            supportedOps.filterNot { it.isGenerativeV5 }.forEach { op ->
+                FilterChip(
+                    selected = selectedOp == op,
+                    onClick = { onSelectOp(op) },
+                    label = { Text(op.displayName) },
+                )
+            }
+        }
+
+        if (selectedOp.supportsMask) {
+            Text(
+                text = if (selectedOp.requiresMask) {
+                    "Paint directly over the object to erase ($maskStrokeCount stroke(s))."
+                } else {
+                    "Optional: paint subject mask ($maskStrokeCount stroke(s)) or leave blank for auto-detection."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF93A0B1),
+            )
+            EditorSliderRow(
+                label = "Mask brush size ${(maskBrushWidth * 100).roundToInt()}%",
+                value = maskBrushWidth,
+                range = 0.01f..0.10f,
+                onValueChange = onMaskBrushWidthChange,
+            )
+            if (maskStrokeCount > 0) {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onClearMask,
+                ) {
+                    Text("Clear mask ($maskStrokeCount)", color = Color(0xFFE8EDF4))
+                }
+            }
+        }
+
+        if (selectedOp == AiOperationType.REMOVE_BACKGROUND) {
+            Text(text = "Backdrop", style = MaterialTheme.typography.bodySmall, color = Color(0xFF93A0B1))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            ) {
+                AI_BACKDROP_OPTIONS.forEach { option ->
+                    FilterChip(
+                        selected = backdropOption == option,
+                        onClick = { onBackdropChange(option) },
+                        label = { Text(option) },
+                    )
+                }
+            }
+        }
+
+        if (selectedOp.supportsIntensity) {
+            EditorSliderRow(
+                label = "Strength ${(intensity * 100).roundToInt()}%",
+                value = intensity,
+                range = 0.1f..1f,
+                onValueChange = onIntensityChange,
+            )
+        }
+
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isRunning && (!selectedOp.requiresMask || maskStrokeCount > 0),
+            onClick = onRunAi,
+        ) {
+            Text(if (isRunning) "Processing..." else "Run ${selectedOp.displayName}")
+        }
+
+        if (activeJob != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs)) {
+                Text(
+                    text = activeJob.statusMessage ?: activeJob.status.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (activeJob.status == AiRemoteJobStatus.FAILED) Color(0xFFFFB4AB) else Color(0xFFE8EDF4),
+                )
+                if (isRunning) {
+                    LinearProgressIndicator(
+                        progress = { (activeJob.progressPercent / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onCancelAi,
+                    ) {
+                        Text("Cancel job", color = Color(0xFFFFB4AB))
+                    }
+                }
+            }
+        }
+
+        if (!submitError.isNullOrBlank()) {
+            Text(
+                text = submitError,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFFB4AB),
+            )
+        }
+
+        if (hasAiResult) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onToggleShowingResult,
+                ) {
+                    Text(if (showingResult) "Show Original" else "Show AI Result", color = Color(0xFFE8EDF4))
+                }
+                Button(
+                    modifier = Modifier.weight(1f),
+                    enabled = canSaveAiCopy,
+                    onClick = onSaveAiCopy,
+                ) {
+                    Text("Save AI copy")
                 }
             }
         }
@@ -1038,6 +1360,7 @@ private fun InteractiveMarkupPreview(
     markupMode: MarkupToolMode,
     activeColorArgb: Int,
     brushWidthFraction: Float,
+    persistedStrokes: List<DrawStrokeLayer> = emptyList(),
     onCommitStroke: (List<NormalizedPoint>) -> Unit,
     onTapPlaceAnnotation: (NormalizedPoint) -> Unit,
 ) {
@@ -1090,28 +1413,34 @@ private fun InteractiveMarkupPreview(
                     }
                 },
         ) {
-            if (livePoints.size >= 2) {
-                val strokePath = Path().apply {
-                    val p0 = livePoints.first()
-                    moveTo(
-                        displayedOffset.x + p0.x * displayedSize.width,
-                        displayedOffset.y + p0.y * displayedSize.height,
-                    )
-                    for (i in 1 until livePoints.size) {
-                        val pi = livePoints[i]
-                        lineTo(
-                            displayedOffset.x + pi.x * displayedSize.width,
-                            displayedOffset.y + pi.y * displayedSize.height,
+            val renderStroke: (List<NormalizedPoint>, Color, Float) -> Unit = { pts, strokeColor, widthFrac ->
+                if (pts.size >= 2) {
+                    val strokePath = Path().apply {
+                        val p0 = pts.first()
+                        moveTo(
+                            displayedOffset.x + p0.x * displayedSize.width,
+                            displayedOffset.y + p0.y * displayedSize.height,
                         )
+                        for (i in 1 until pts.size) {
+                            val pi = pts[i]
+                            lineTo(
+                                displayedOffset.x + pi.x * displayedSize.width,
+                                displayedOffset.y + pi.y * displayedSize.height,
+                            )
+                        }
                     }
+                    val strokePx = (widthFrac * min(displayedSize.width, displayedSize.height)).coerceAtLeast(3f)
+                    drawPath(
+                        path = strokePath,
+                        color = strokeColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
                 }
-                val strokePx = (brushWidthFraction * min(displayedSize.width, displayedSize.height)).coerceAtLeast(3f)
-                drawPath(
-                    path = strokePath,
-                    color = Color(activeColorArgb),
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
             }
+            persistedStrokes.forEach { layer ->
+                renderStroke(layer.points, Color(layer.colorArgb), layer.widthFraction)
+            }
+            renderStroke(livePoints, Color(activeColorArgb), brushWidthFraction)
         }
     }
 }
