@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [4.3] - 2026-12-18
+
+### Added
+- `Generative` tab in `DesktopPhotoEditorScreen` sharing the interactive brush mask canvas and non-destructive save-as-copy flow, plus prompt input, `AiExpandDirection` chips, `STYLE_TRANSFER` presets, and disabled-GPU guidance banner.
+- V5 generative runtime & privacy controls in `Settings -> Local AI Runtime & GPU` (`GenerativeExecutionMode` chips, Local Diffusers Bridge configuration & environment probe, and explicit opt-in Cloud AI toggle with custom endpoint/API key inputs).
+
 ## [4.2] - 2026-12-18
 
 ### Added

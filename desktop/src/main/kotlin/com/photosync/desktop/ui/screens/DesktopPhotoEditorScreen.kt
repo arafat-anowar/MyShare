@@ -81,7 +81,9 @@ import com.photosync.desktop.editor.TextOverlayLayer
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import com.photosync.shared.design.PhotoSyncRadiusTokens
 import com.photosync.shared.hashing.Sha256Hasher
+import com.photosync.shared.protocol.AiCapabilitiesResponse
 import com.photosync.shared.protocol.AiCreateJobRequest
+import com.photosync.shared.protocol.AiExpandDirection
 import com.photosync.shared.protocol.AiOperationType
 import com.photosync.shared.protocol.AiRemoteJobStatus
 import kotlinx.coroutines.Dispatchers
@@ -106,7 +108,17 @@ private enum class EditorToolTab(val label: String) {
     FILTERS("Filters"),
     MARKUP("Markup"),
     AI_TOOLS("AI Tools"),
+    GENERATE("Generative"),
 }
+
+private val AI_STYLE_PRESETS: List<String> = listOf(
+    "Cyberpunk Neon",
+    "Oil Painting",
+    "Anime Sketch",
+    "Watercolor",
+    "Film Noir",
+    "Golden Vintage",
+)
 
 private val AI_BACKDROP_OPTIONS: List<String> = listOf(
     "Transparent",
@@ -137,6 +149,7 @@ private val MARKUP_COLOR_SWATCHES: List<Pair<String, Int>> = listOf(
 fun DesktopPhotoEditorScreen(
     item: LibraryMediaItem,
     aiWorkerManager: AiWorkerManager? = null,
+    aiCapabilities: AiCapabilitiesResponse = aiWorkerManager?.capabilities ?: PcGpuCapabilitiesProbe.probe(),
     onSaveAsCopy: suspend (PhotoEditRecipe) -> Result<LibraryMediaItem>,
     onSaveAiCopy: (suspend (bytes: ByteArray, operationName: String, mimeType: String) -> Result<LibraryMediaItem>)? = null,
     onClose: (savedCopy: LibraryMediaItem?) -> Unit,
@@ -162,6 +175,9 @@ fun DesktopPhotoEditorScreen(
     var aiMaskStrokes by remember(item.record.id) { mutableStateOf<List<DrawStrokeLayer>>(emptyList()) }
     var aiMaskBrushWidth by remember(item.record.id) { mutableStateOf(0.035f) }
     var aiBackdropOption by remember(item.record.id) { mutableStateOf("Transparent") }
+    var aiPrompt by remember(item.record.id) { mutableStateOf("") }
+    var aiExpandDirection by remember(item.record.id) { mutableStateOf(AiExpandDirection.WIDE_16_9) }
+    var aiStylePreset by remember(item.record.id) { mutableStateOf(AI_STYLE_PRESETS.first()) }
     var activeAiJobId by remember(item.record.id) { mutableStateOf<String?>(null) }
     var aiSubmitError by remember(item.record.id) { mutableStateOf<String?>(null) }
     var aiTriggerRun by remember { mutableStateOf(false) }
@@ -220,7 +236,13 @@ fun DesktopPhotoEditorScreen(
                     imageSha256 = Sha256Hasher.hashBytes(imgBytes),
                     maskPngBase64 = maskBase64,
                     intensity = aiIntensity,
-                    stylePreset = if (aiOperation == AiOperationType.REMOVE_BACKGROUND) aiBackdropOption else null,
+                    prompt = aiPrompt.trim().ifEmpty { null },
+                    expandDirection = if (aiOperation == AiOperationType.EXPAND_CANVAS) aiExpandDirection else null,
+                    stylePreset = when (aiOperation) {
+                        AiOperationType.REMOVE_BACKGROUND -> aiBackdropOption
+                        AiOperationType.STYLE_TRANSFER -> aiStylePreset
+                        else -> null
+                    },
                 )
             }
             aiWorkerManager.submit(prepared)
@@ -437,14 +459,15 @@ fun DesktopPhotoEditorScreen(
                         val offsetX = (boxWidthPx - dispW) / 2f
                         val offsetY = (boxHeightPx - dispH) / 2f
 
-                        if (activeTab == EditorToolTab.AI_TOOLS && showAiResultPreview && aiResultPreviewBitmap != null) {
+                        val isAiPreviewTab = activeTab == EditorToolTab.AI_TOOLS || activeTab == EditorToolTab.GENERATE
+                        if (isAiPreviewTab && showAiResultPreview && aiResultPreviewBitmap != null) {
                             Image(
                                 bitmap = aiResultPreviewBitmap,
                                 contentDescription = "AI output preview",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                        } else if (activeTab == EditorToolTab.AI_TOOLS && aiOperation.supportsMask) {
+                        } else if (isAiPreviewTab && aiOperation.supportsMask) {
                             InteractiveMarkupPreview(
                                 bitmap = bmp,
                                 displayedOffset = Offset(offsetX, offsetY),
@@ -564,7 +587,17 @@ fun DesktopPhotoEditorScreen(
                             EditorToolTab.entries.forEach { tab ->
                                 FilterChip(
                                     selected = activeTab == tab,
-                                    onClick = { activeTab = tab },
+                                    onClick = {
+                                        activeTab = tab
+                                        if (tab == EditorToolTab.AI_TOOLS && aiOperation.isGenerativeV5) {
+                                            aiOperation = AiOperationType.ENHANCE
+                                            aiSubmitError = null
+                                        } else if (tab == EditorToolTab.GENERATE && !aiOperation.isGenerativeV5) {
+                                            aiOperation = aiCapabilities.supportedOperations.firstOrNull { it.isGenerativeV5 }
+                                                ?: AiOperationType.GENERATIVE_ADD
+                                            aiSubmitError = null
+                                        }
+                                    },
                                     label = { Text(tab.label) },
                                 )
                             }
@@ -662,10 +695,10 @@ fun DesktopPhotoEditorScreen(
                                     },
                                 )
                             }
-                            EditorToolTab.AI_TOOLS -> {
+                            EditorToolTab.AI_TOOLS, EditorToolTab.GENERATE -> {
                                 AiToolsControlsPanel(
-                                    supportedOps = aiWorkerManager?.capabilities?.supportedOperations
-                                        ?: PcGpuCapabilitiesProbe.V4_OPERATIONS,
+                                    showGenerativeV5 = activeTab == EditorToolTab.GENERATE,
+                                    capabilities = aiCapabilities,
                                     selectedOp = aiOperation,
                                     onSelectOp = { op ->
                                         aiOperation = op
@@ -679,6 +712,12 @@ fun DesktopPhotoEditorScreen(
                                     onClearMask = { aiMaskStrokes = emptyList() },
                                     backdropOption = aiBackdropOption,
                                     onBackdropChange = { aiBackdropOption = it },
+                                    prompt = aiPrompt,
+                                    onPromptChange = { aiPrompt = it },
+                                    expandDirection = aiExpandDirection,
+                                    onExpandDirectionChange = { aiExpandDirection = it },
+                                    stylePreset = aiStylePreset,
+                                    onStylePresetChange = { aiStylePreset = it },
                                     activeJob = activeAiSnapshot,
                                     submitError = aiSubmitError,
                                     hasAiResult = aiResultBytes != null,
@@ -703,7 +742,8 @@ fun DesktopPhotoEditorScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AiToolsControlsPanel(
-    supportedOps: List<AiOperationType>,
+    showGenerativeV5: Boolean,
+    capabilities: AiCapabilitiesResponse,
     selectedOp: AiOperationType,
     onSelectOp: (AiOperationType) -> Unit,
     intensity: Float,
@@ -714,6 +754,12 @@ private fun AiToolsControlsPanel(
     onClearMask: () -> Unit,
     backdropOption: String,
     onBackdropChange: (String) -> Unit,
+    prompt: String,
+    onPromptChange: (String) -> Unit,
+    expandDirection: AiExpandDirection,
+    onExpandDirectionChange: (AiExpandDirection) -> Unit,
+    stylePreset: String,
+    onStylePresetChange: (String) -> Unit,
     activeJob: com.photosync.desktop.ai.AiJobSnapshot?,
     submitError: String?,
     hasAiResult: Boolean,
@@ -725,16 +771,38 @@ private fun AiToolsControlsPanel(
     onSaveAiCopy: () -> Unit,
 ) {
     val isRunning = activeJob != null && !activeJob.status.isTerminal
+    val tabOps = AiOperationType.entries.filter { it.isGenerativeV5 == showGenerativeV5 }
+    val supportedSet = capabilities.supportedOperations.toSet()
+    val generativeEnabled = !showGenerativeV5 || tabOps.any { it in supportedSet }
+    val selectedSupported = selectedOp in supportedSet
+    val promptSatisfied = !selectedOp.requiresPrompt ||
+        prompt.isNotBlank() ||
+        (selectedOp == AiOperationType.STYLE_TRANSFER && stylePreset.isNotBlank())
+
     Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md)) {
-        Text(text = "AI Tools (Local PC)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = if (showGenerativeV5) "Generative AI (${capabilities.backendName})" else "AI Tools (Local PC)",
+            style = MaterialTheme.typography.titleMedium,
+        )
+
+        if (showGenerativeV5 && !generativeEnabled) {
+            Text(
+                text = capabilities.unavailableReason
+                    ?: "Discrete GPU or Opt-In Cloud AI API required. Enable Opt-In Cloud API in Settings -> Local AI Runtime & GPU.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFFB4AB),
+            )
+        }
 
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
         ) {
-            supportedOps.filterNot { it.isGenerativeV5 }.forEach { op ->
+            tabOps.forEach { op ->
+                val opSupported = op in supportedSet
                 FilterChip(
                     selected = selectedOp == op,
+                    enabled = opSupported,
                     onClick = { onSelectOp(op) },
                     label = { Text(op.displayName) },
                 )
@@ -743,10 +811,15 @@ private fun AiToolsControlsPanel(
 
         if (selectedOp.supportsMask) {
             Text(
-                text = if (selectedOp.requiresMask) {
-                    "Paint directly over the object to erase ($maskStrokeCount stroke(s))."
-                } else {
-                    "Optional: paint subject mask ($maskStrokeCount stroke(s)) or leave blank for auto-detection."
+                text = when {
+                    selectedOp == AiOperationType.GENERATIVE_ADD ->
+                        "Paint where to generate new elements ($maskStrokeCount stroke(s))."
+                    selectedOp == AiOperationType.GENERATIVE_REPLACE ->
+                        "Paint the object or region to replace ($maskStrokeCount stroke(s))."
+                    selectedOp.requiresMask ->
+                        "Paint directly over the object to erase ($maskStrokeCount stroke(s))."
+                    else ->
+                        "Optional: paint subject mask ($maskStrokeCount stroke(s)) or leave blank for auto-detection."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF93A0B1),
@@ -765,6 +838,81 @@ private fun AiToolsControlsPanel(
                     Text("Clear mask ($maskStrokeCount)", color = Color(0xFFE8EDF4))
                 }
             }
+        }
+
+        if (selectedOp == AiOperationType.EXPAND_CANVAS) {
+            Text(text = "Expand direction / ratio", style = MaterialTheme.typography.bodySmall, color = Color(0xFF93A0B1))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            ) {
+                AiExpandDirection.entries.forEach { dir ->
+                    val label = when (dir) {
+                        AiExpandDirection.ALL -> "All sides"
+                        AiExpandDirection.WIDE_16_9 -> "16:9 Wide"
+                        AiExpandDirection.TALL_9_16 -> "9:16 Tall"
+                        AiExpandDirection.LEFT -> "Left"
+                        AiExpandDirection.RIGHT -> "Right"
+                        AiExpandDirection.TOP -> "Top"
+                        AiExpandDirection.BOTTOM -> "Bottom"
+                    }
+                    FilterChip(
+                        selected = expandDirection == dir,
+                        onClick = { onExpandDirectionChange(dir) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+
+        if (selectedOp == AiOperationType.STYLE_TRANSFER) {
+            Text(text = "Style preset", style = MaterialTheme.typography.bodySmall, color = Color(0xFF93A0B1))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            ) {
+                AI_STYLE_PRESETS.forEach { preset ->
+                    FilterChip(
+                        selected = stylePreset == preset,
+                        onClick = { onStylePresetChange(preset) },
+                        label = { Text(preset) },
+                    )
+                }
+            }
+        }
+
+        if (selectedOp.requiresPrompt || selectedOp == AiOperationType.EXPAND_CANVAS) {
+            OutlinedTextField(
+                value = prompt,
+                onValueChange = onPromptChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text(
+                        if (selectedOp == AiOperationType.EXPAND_CANVAS) {
+                            "Edge fill hint (optional)"
+                        } else if (selectedOp == AiOperationType.STYLE_TRANSFER) {
+                            "Custom style prompt (optional)"
+                        } else {
+                            "Prompt"
+                        },
+                    )
+                },
+                placeholder = {
+                    Text(
+                        when (selectedOp) {
+                            AiOperationType.GENERATIVE_ADD -> "e.g. warm glowing table lamp"
+                            AiOperationType.GENERATIVE_REPLACE -> "e.g. autumn forest foliage"
+                            AiOperationType.SKY_REPLACE -> "e.g. golden sunset clouds"
+                            AiOperationType.STYLE_TRANSFER -> "e.g. neon cyberpunk rain"
+                            AiOperationType.PROMPT_EDIT -> "e.g. warm golden hour contrast"
+                            AiOperationType.EXPAND_CANVAS -> "e.g. seamless studio backdrop"
+                            else -> "Describe desired edit"
+                        },
+                    )
+                },
+                singleLine = false,
+                maxLines = 3,
+            )
         }
 
         if (selectedOp == AiOperationType.REMOVE_BACKGROUND) {
@@ -794,7 +942,7 @@ private fun AiToolsControlsPanel(
 
         Button(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !isRunning && (!selectedOp.requiresMask || maskStrokeCount > 0),
+            enabled = !isRunning && selectedSupported && (!selectedOp.requiresMask || maskStrokeCount > 0) && promptSatisfied,
             onClick = onRunAi,
         ) {
             Text(if (isRunning) "Processing..." else "Run ${selectedOp.displayName}")

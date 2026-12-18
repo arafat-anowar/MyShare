@@ -35,6 +35,11 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.photosync.desktop.ai.AiWorkerManager
+import com.photosync.desktop.ai.GenerativeAiExecutor
+import com.photosync.desktop.ai.GenerativeExecutionMode
+import com.photosync.desktop.ai.GenerativeRuntimeSettingsStore
+import com.photosync.desktop.ai.PcGpuCapabilitiesProbe
+import com.photosync.desktop.ai.PythonBridgeStatus
 import com.photosync.desktop.data.DesktopDatabaseFactory
 import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.data.MediaSearchEngine
@@ -193,9 +198,12 @@ fun PhotoSyncDesktopShell(
     }
     val pairingManager = remember { PairingManager() }
     val mdnsAdvertiser = remember { MdnsAdvertiser() }
+    val generativeSettingsStore = remember { GenerativeRuntimeSettingsStore() }
     val aiWorkerManager = remember {
         AiWorkerManager(
             workspaceDir = AppDataPaths.appDataDir().resolve("ai-jobs"),
+            executor = GenerativeAiExecutor(runtimeSettingsProvider = { generativeSettingsStore.settings.value }),
+            capabilitiesProvider = { PcGpuCapabilitiesProbe.probe(generativeSettingsStore.settings.value) },
         )
     }
     val server = remember {
@@ -222,6 +230,18 @@ fun PhotoSyncDesktopShell(
     val serverStatus by server.status.collectAsState()
     val syncPaused by server.syncPaused.collectAsState()
     val desktopSettings by settingsStore.settings.collectAsState()
+    val generativeSettings by generativeSettingsStore.settings.collectAsState()
+    var pythonBridgeStatus by remember { mutableStateOf<PythonBridgeStatus?>(null) }
+    LaunchedEffect(generativeSettings.mode, generativeSettings.pythonCommand) {
+        if (generativeSettings.mode == GenerativeExecutionMode.LOCAL_PYTHON_BRIDGE) {
+            pythonBridgeStatus = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                GenerativeRuntimeSettingsStore.probePythonBridge(generativeSettings.pythonCommand)
+            }
+        }
+    }
+    val aiCapabilities = remember(generativeSettings, aiWorkerManager) {
+        aiWorkerManager.capabilities
+    }
     val aiAcceptingJobs by aiWorkerManager.acceptingJobs.collectAsState()
     val aiJobSnapshots by aiWorkerManager.jobSnapshots.collectAsState()
     val pairedDevices by deviceStore.devices.collectAsState()
@@ -618,12 +638,15 @@ fun PhotoSyncDesktopShell(
                                 onDisablePin = { currentPin -> appLockManager.disablePin(currentPin) },
                                 onSetLockOnMinimize = { enabled -> appLockManager.setLockOnMinimize(enabled) },
                                 onLockAppNow = { appLockManager.lockNow() },
-                                aiCapabilities = aiWorkerManager.capabilities,
+                                aiCapabilities = aiCapabilities,
                                 aiAcceptingJobs = aiAcceptingJobs,
                                 aiJobs = aiJobSnapshots,
                                 onToggleAiAcceptingJobs = { enabled -> aiWorkerManager.setAcceptingJobs(enabled) },
                                 onCancelAiJob = { jobId -> aiWorkerManager.cancel(jobId) },
                                 onClearFinishedAiJobs = { aiWorkerManager.clearFinishedJobs() },
+                                generativeSettings = generativeSettings,
+                                pythonBridgeStatus = pythonBridgeStatus,
+                                onUpdateGenerativeSettings = { transform -> generativeSettingsStore.update(transform) },
                             )
                         }
                     }
@@ -679,6 +702,7 @@ fun PhotoSyncDesktopShell(
                 DesktopPhotoEditorScreen(
                     item = targetEditItem,
                     aiWorkerManager = aiWorkerManager,
+                    aiCapabilities = aiCapabilities,
                     onSaveAsCopy = { recipe ->
                         runCatching {
                             PhotoEditEngine.saveEditedCopy(

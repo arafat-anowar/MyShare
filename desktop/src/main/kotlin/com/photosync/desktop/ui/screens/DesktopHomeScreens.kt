@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +45,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.DesktopAppConfig
 import com.photosync.desktop.ai.AiJobSnapshot
+import com.photosync.desktop.ai.GenerativeExecutionMode
+import com.photosync.desktop.ai.GenerativeRuntimeSettings
 import com.photosync.desktop.ai.PcGpuCapabilitiesProbe
+import com.photosync.desktop.ai.PythonBridgeStatus
 import com.photosync.desktop.data.CustomAlbumRecord
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.data.MediaSearchEngine
@@ -298,6 +303,7 @@ private fun EmptyLibraryState(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreenShell(
     themeMode: ThemeMode,
@@ -322,6 +328,9 @@ fun SettingsScreenShell(
     onToggleAiAcceptingJobs: (Boolean) -> Unit = {},
     onCancelAiJob: (String) -> Unit = {},
     onClearFinishedAiJobs: () -> Unit = {},
+    generativeSettings: GenerativeRuntimeSettings = GenerativeRuntimeSettings(),
+    pythonBridgeStatus: PythonBridgeStatus? = null,
+    onUpdateGenerativeSettings: ((GenerativeRuntimeSettings) -> GenerativeRuntimeSettings) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -606,10 +615,17 @@ fun SettingsScreenShell(
                 )
                 Text(
                     text = "${aiCapabilities.supportedOperations.size} AI operations enabled · " +
-                        "${AiModelLicenseRegistry.BUILTIN_V4_COMPONENTS.size} Apache-2.0 local modules verified.",
+                        "${AiModelLicenseRegistry.BUILTIN_V4_COMPONENTS.size + AiModelLicenseRegistry.BUILTIN_V5_COMPONENTS.size} Apache-2.0 local modules verified.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                aiCapabilities.unavailableReason?.let { reason ->
+                    Text(
+                        text = reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -627,6 +643,118 @@ fun SettingsScreenShell(
                     Switch(
                         checked = aiAcceptingJobs,
                         onCheckedChange = onToggleAiAcceptingJobs,
+                    )
+                }
+
+                Text(
+                    text = "V5 Generative AI execution mode",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                ) {
+                    GenerativeExecutionMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = generativeSettings.mode == mode,
+                            onClick = {
+                                onUpdateGenerativeSettings { current ->
+                                    current.copy(
+                                        mode = mode,
+                                        cloudApiEnabled = if (mode == GenerativeExecutionMode.CLOUD_OPT_IN) true else current.cloudApiEnabled,
+                                    )
+                                }
+                            },
+                            label = { Text(mode.label) },
+                        )
+                    }
+                }
+
+                if (generativeSettings.mode == GenerativeExecutionMode.LOCAL_PYTHON_BRIDGE) {
+                    val statusText = when {
+                        pythonBridgeStatus == null -> "Checking local Python environment..."
+                        pythonBridgeStatus.pythonAvailable && pythonBridgeStatus.diffusersInstalled ->
+                            "Detected ${pythonBridgeStatus.versionLabel ?: "Python"} with Diffusers ready."
+                        pythonBridgeStatus.pythonAvailable ->
+                            "Detected ${pythonBridgeStatus.versionLabel ?: "Python"} (Diffusers optional; built-in local fallback active)."
+                        else ->
+                            "Python not found on '${generativeSettings.pythonCommand}'; built-in local generative fallback active."
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = generativeSettings.pythonCommand,
+                        onValueChange = { cmd ->
+                            onUpdateGenerativeSettings { it.copy(pythonCommand = cmd) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Python command") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = generativeSettings.localBridgeScriptPath,
+                        onValueChange = { path ->
+                            onUpdateGenerativeSettings { it.copy(localBridgeScriptPath = path) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Diffusers bridge script path (optional)") },
+                        singleLine = true,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Cloud Generative AI (Opt-In)", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Disabled by default. Photos stay strictly on this PC unless you opt in with your own endpoint.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = generativeSettings.cloudApiEnabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateGenerativeSettings { current ->
+                                current.copy(
+                                    cloudApiEnabled = enabled,
+                                    mode = if (!enabled && current.mode == GenerativeExecutionMode.CLOUD_OPT_IN) {
+                                        GenerativeExecutionMode.LOCAL_AUTO
+                                    } else {
+                                        current.mode
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+
+                if (generativeSettings.cloudApiEnabled) {
+                    OutlinedTextField(
+                        value = generativeSettings.cloudEndpointUrl,
+                        onValueChange = { url ->
+                            onUpdateGenerativeSettings { it.copy(cloudEndpointUrl = url) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Cloud endpoint URL (https://...)") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = generativeSettings.cloudApiKey,
+                        onValueChange = { key ->
+                            onUpdateGenerativeSettings { it.copy(cloudApiKey = key) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("API key (optional)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
                     )
                 }
 
