@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [5.0] - 2026-12-18
+
+### Released
+- Marked PhotoSync Windows V5.0 (Generative AI) ready for release (`APP_VERSION` `"5.0"`, `packageVersion` `"5.0.0"`), preserving full Android compatibility over `/ai/capabilities`, `/ai/jobs`, `/ai/jobs/{id}`, `/ai/jobs/{id}/result`, and `/ai/jobs/{id}/cancel` with Apache-2.0 / MIT / BSD SPDX checks (`AiModelLicenseRegistry`).
+- Consolidated V4.1–V4.9 features: `GenerativeRuntimeSettingsStore` (`cloudApiEnabled = false` privacy default, Local GPU / Hybrid, Local Diffusers Bridge, Opt-In Cloud API), dynamic GPU/cloud capability gating in `PcGpuCapabilitiesProbe`, `GenerativeAiExecutor` (`Generative Add`, `Generative Replace`, `Expand Canvas`, `Sky Replace`, `Style Transfer`, `Prompt Edit`), `Generative` tab in `DesktopPhotoEditorScreen`, and `Settings -> Local AI Runtime & GPU` V5 controls.
+- Verified end-to-end via `V5GenerativeEndToEndTest` and built standalone `PhotoSync.exe` + `PhotoSync-5.0.0.msi`.
+
 ## [4.3] - 2026-12-18
 
 ### Added
