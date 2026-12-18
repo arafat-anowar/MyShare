@@ -10,12 +10,23 @@
 
 -keep class * extends androidx.room.RoomDatabase
 -keep class com.photosync.android.data.** { *; }
--keep class com.google.mlkit.vision.barcode.** { *; }
--keep class androidx.camera.** { *; }
+
+# Keep ML Kit ComponentRegistrar no-arg constructors instantiated reflectively by ComponentDiscovery
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}
+-keep class com.google.mlkit.common.internal.CommonComponentRegistrar {
+    <init>();
+}
+-keep class com.google.mlkit.vision.barcode.internal.BarcodeRegistrar {
+    <init>();
+}
+-keep class com.google.mlkit.vision.common.internal.VisionCommonRegistrar {
+    <init>();
+}
 
 # Keep kotlinx.serialization runtime & generated serializers intact under R8
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
--keepclassmembers class kotlinx.serialization.json.** { *; }
 -keepclassmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
