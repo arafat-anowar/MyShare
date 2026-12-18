@@ -2,6 +2,7 @@ package com.photosync.desktop.ai
 
 import com.photosync.shared.hashing.Sha256Hasher
 import com.photosync.shared.protocol.AiCreateJobRequest
+import com.photosync.shared.protocol.AiExpandDirection
 import com.photosync.shared.protocol.AiOperationType
 import com.photosync.shared.protocol.AiRemoteJobStatus
 import kotlinx.coroutines.CompletableDeferred
@@ -121,6 +122,68 @@ class AiWorkerManagerTest {
 
             manager.clearFinishedJobs()
             assertTrue(manager.jobSnapshots.value.isEmpty())
+        } finally {
+            manager.close()
+        }
+    }
+
+    @Test
+    fun `validates V5 generative prompts, style preset fallback, and expandDirection defaults`() = runTest {
+        val workspace = tempFolder.newFolder("ai-v5-val").toPath()
+        val payload = "V5-VALIDATION-BYTES".toByteArray(Charsets.UTF_8)
+        val sha = Sha256Hasher.hashBytes(payload)
+        var capturedDirection: AiExpandDirection? = null
+        var capturedPrompt: String? = null
+
+        val manager = AiWorkerManager(
+            workspaceDir = workspace,
+            capabilitiesProvider = {
+                PcGpuCapabilitiesProbe.resolveCapabilities(
+                    hardwareGpu = "Intel(R) Arc(TM) B580 Graphics" to 12f,
+                    generativeSettings = GenerativeRuntimeSettings(),
+                )
+            },
+            executor = AiOperationExecutor { input, _ ->
+                capturedDirection = input.expandDirection
+                capturedPrompt = input.prompt
+                AiProcessedOutput(bytes = payload)
+            },
+        )
+        try {
+            val missingPrompt = manager.submit(
+                AiCreateJobRequest(
+                    operation = AiOperationType.PROMPT_EDIT,
+                    fileName = "x.jpg",
+                    imageBase64 = Base64.getEncoder().encodeToString(payload),
+                    imageSha256 = sha,
+                ),
+            )
+            assertTrue(missingPrompt.isFailure)
+
+            // STYLE_TRANSFER accepts stylePreset even without prompt
+            val styleOk = manager.submit(
+                AiCreateJobRequest(
+                    operation = AiOperationType.STYLE_TRANSFER,
+                    fileName = "x.jpg",
+                    imageBase64 = Base64.getEncoder().encodeToString(payload),
+                    imageSha256 = sha,
+                    stylePreset = "Cyberpunk",
+                ),
+            ).getOrThrow()
+            while (!manager.getStatus(styleOk.jobId)!!.status.isTerminal) delay(15L)
+            assertEquals("Cyberpunk", capturedPrompt)
+
+            // EXPAND_CANVAS defaults expandDirection to ALL when null
+            val expandOk = manager.submit(
+                AiCreateJobRequest(
+                    operation = AiOperationType.EXPAND_CANVAS,
+                    fileName = "x.jpg",
+                    imageBase64 = Base64.getEncoder().encodeToString(payload),
+                    imageSha256 = sha,
+                ),
+            ).getOrThrow()
+            while (!manager.getStatus(expandOk.jobId)!!.status.isTerminal) delay(15L)
+            assertEquals(AiExpandDirection.ALL, capturedDirection)
         } finally {
             manager.close()
         }

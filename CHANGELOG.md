@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [4.2] - 2026-12-18
+
+### Added
+- `GenerativeAiExecutor` implementing V5 generative operations (`GENERATIVE_ADD`, `GENERATIVE_REPLACE`, `EXPAND_CANVAS` across all `AiExpandDirection` targets, `SKY_REPLACE`, `STYLE_TRANSFER`, and `PROMPT_EDIT`) plus optional local Python Diffusers bridge hook.
+- V5 job validation and routing in `AiWorkerManager` enforcing `prompt` / `stylePreset` / `mask` constraints and defaulting `expandDirection`.
+
 ## [4.1] - 2026-12-18
 
 ### Added

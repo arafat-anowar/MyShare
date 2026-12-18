@@ -83,7 +83,7 @@ data class AiJobSnapshot(
  */
 class AiWorkerManager(
     private val workspaceDir: Path,
-    private val executor: AiOperationExecutor = LocalAiImageProcessor(),
+    private val executor: AiOperationExecutor = GenerativeAiExecutor(),
     private val capabilitiesProvider: () -> AiCapabilitiesResponse = { PcGpuCapabilitiesProbe.probe() },
     workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : AutoCloseable {
@@ -160,8 +160,20 @@ class AiWorkerManager(
         if (request.operation.requiresMask && maskBytes == null) {
             return Result.failure(IllegalArgumentException("${request.operation.displayName} requires a brush mask."))
         }
-        if (request.operation.requiresPrompt && request.prompt.isNullOrBlank()) {
+        val cleanPrompt = request.prompt?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanStyle = request.stylePreset?.trim()?.takeIf { it.isNotEmpty() }
+        if (request.operation == AiOperationType.STYLE_TRANSFER) {
+            if (cleanPrompt == null && cleanStyle == null) {
+                return Result.failure(IllegalArgumentException("Style Transfer requires a style preset or prompt."))
+            }
+        } else if (request.operation.requiresPrompt && cleanPrompt == null) {
             return Result.failure(IllegalArgumentException("${request.operation.displayName} requires a prompt."))
+        }
+
+        val resolvedDirection = if (request.operation == AiOperationType.EXPAND_CANVAS) {
+            request.expandDirection ?: AiExpandDirection.ALL
+        } else {
+            request.expandDirection
         }
 
         val jobId = UUID.randomUUID().toString()
@@ -172,9 +184,9 @@ class AiWorkerManager(
             imageBytes = imageBytes,
             maskPngBytes = maskBytes,
             intensity = request.intensity.coerceIn(0f, 1f),
-            prompt = request.prompt?.trim()?.takeIf { it.isNotEmpty() },
-            expandDirection = request.expandDirection,
-            stylePreset = request.stylePreset,
+            prompt = cleanPrompt ?: cleanStyle,
+            expandDirection = resolvedDirection,
+            stylePreset = cleanStyle,
         )
         val snapshot = AiJobSnapshot(
             jobId = jobId,
