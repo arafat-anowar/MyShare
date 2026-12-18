@@ -57,6 +57,7 @@ class MediaRepository(
     private val mediaDao = database.mediaDao()
     private val sessionDao = database.syncSessionDao()
     private val customAlbumDao = database.customAlbumDao()
+    private val smartMediaIndexDao = database.smartMediaIndexDao()
 
     fun observeMedia(): Flow<List<MediaItemRecord>> =
         mediaDao.observeAll().map { entities -> entities.map { it.toRecord() } }
@@ -286,6 +287,23 @@ class MediaRepository(
 
     suspend fun listSyncSessions(): List<SyncSessionRecord> =
         sessionDao.listAll().map { it.toRecord() }
+
+    fun observeSmartIndex(): Flow<List<SmartMediaIndexRecord>> =
+        smartMediaIndexDao.observeAll().map { entries -> entries.map { it.toRecord() } }
+
+    suspend fun listSmartIndex(): List<SmartMediaIndexRecord> =
+        smartMediaIndexDao.listAll().map { it.toRecord() }
+
+    suspend fun findSmartIndex(mediaId: String): SmartMediaIndexRecord? =
+        smartMediaIndexDao.findByMediaId(mediaId)?.toRecord()
+
+    suspend fun upsertSmartIndex(record: SmartMediaIndexRecord) {
+        smartMediaIndexDao.upsert(record.toEntity())
+    }
+
+    suspend fun deleteSmartIndex(mediaId: String) {
+        smartMediaIndexDao.deleteByMediaId(mediaId)
+    }
 
     override fun close() {
         database.close()

@@ -18,14 +18,16 @@ import java.nio.file.Path
         SyncSessionEntity::class,
         CustomAlbumEntity::class,
         CustomAlbumItemEntity::class,
+        SmartMediaIndexEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class PhotoSyncDesktopDatabase : RoomDatabase() {
     abstract fun mediaDao(): MediaDao
     abstract fun syncSessionDao(): SyncSessionDao
     abstract fun customAlbumDao(): CustomAlbumDao
+    abstract fun smartMediaIndexDao(): SmartMediaIndexDao
 }
 
 object DesktopDatabaseMigrations {
@@ -89,7 +91,50 @@ object DesktopDatabaseMigrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `smart_media_index` (
+                    `mediaId` TEXT NOT NULL,
+                    `contentSha256` TEXT NOT NULL,
+                    `width` INTEGER NOT NULL,
+                    `height` INTEGER NOT NULL,
+                    `tagsCsv` TEXT NOT NULL,
+                    `ocrText` TEXT NOT NULL,
+                    `perceptualHash` TEXT NOT NULL,
+                    `blurScore` REAL NOT NULL,
+                    `isBlurry` INTEGER NOT NULL,
+                    `faceCount` INTEGER NOT NULL,
+                    `faceClusterId` TEXT,
+                    `faceSignatureHex` TEXT,
+                    `autoCategory` TEXT NOT NULL,
+                    `indexedAtMillis` INTEGER NOT NULL,
+                    PRIMARY KEY(`mediaId`),
+                    FOREIGN KEY(`mediaId`) REFERENCES `media_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent(),
+            )
+            connection.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_smart_media_index_perceptualHash` ON `smart_media_index` (`perceptualHash`)",
+            )
+            connection.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_smart_media_index_faceClusterId` ON `smart_media_index` (`faceClusterId`)",
+            )
+            connection.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_smart_media_index_blurScore` ON `smart_media_index` (`blurScore`)",
+            )
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5,
+        MIGRATION_5_6,
+        MIGRATION_6_7,
+    )
 }
 
 object DesktopDatabaseFactory {

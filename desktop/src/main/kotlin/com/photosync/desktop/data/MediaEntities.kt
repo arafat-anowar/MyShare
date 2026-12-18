@@ -148,3 +148,89 @@ data class CustomAlbumItemEntity(
     val mediaId: String,
     val addedAtMillis: Long,
 )
+
+@Entity(
+    tableName = "smart_media_index",
+    foreignKeys = [
+        ForeignKey(
+            entity = MediaEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["mediaId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["perceptualHash"]),
+        Index(value = ["faceClusterId"]),
+        Index(value = ["blurScore"]),
+    ],
+)
+data class SmartMediaIndexEntity(
+    @PrimaryKey val mediaId: String,
+    val contentSha256: String,
+    val width: Int,
+    val height: Int,
+    val tagsCsv: String,
+    val ocrText: String,
+    val perceptualHash: String,
+    val blurScore: Float,
+    val isBlurry: Boolean,
+    val faceCount: Int,
+    val faceClusterId: String?,
+    val faceSignatureHex: String?,
+    val autoCategory: String,
+    val indexedAtMillis: Long,
+) {
+    fun toRecord(): SmartMediaIndexRecord = SmartMediaIndexRecord(
+        mediaId = mediaId,
+        contentSha256 = contentSha256,
+        width = width,
+        height = height,
+        tags = tagsCsv.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() },
+        ocrText = ocrText,
+        perceptualHash = perceptualHash,
+        blurScore = blurScore,
+        isBlurry = isBlurry,
+        faceCount = faceCount,
+        faceClusterId = faceClusterId,
+        faceSignatureHex = faceSignatureHex,
+        autoCategory = autoCategory,
+        indexedAtMillis = indexedAtMillis,
+    )
+}
+
+data class SmartMediaIndexRecord(
+    val mediaId: String,
+    val contentSha256: String,
+    val width: Int,
+    val height: Int,
+    val tags: List<String>,
+    val ocrText: String,
+    val perceptualHash: String,
+    val blurScore: Float,
+    val isBlurry: Boolean,
+    val faceCount: Int,
+    val faceClusterId: String?,
+    val faceSignatureHex: String?,
+    val autoCategory: String,
+    val indexedAtMillis: Long,
+) {
+    fun toEntity(): SmartMediaIndexEntity = SmartMediaIndexEntity(
+        mediaId = mediaId,
+        contentSha256 = contentSha256,
+        width = width,
+        height = height,
+        tagsCsv = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().joinToString(","),
+        ocrText = ocrText,
+        perceptualHash = perceptualHash,
+        blurScore = blurScore,
+        isBlurry = isBlurry,
+        faceCount = faceCount,
+        faceClusterId = faceClusterId,
+        faceSignatureHex = faceSignatureHex,
+        autoCategory = autoCategory,
+        indexedAtMillis = indexedAtMillis,
+    )
+}

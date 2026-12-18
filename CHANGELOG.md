@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [5.1] - 2026-12-18
+
+### Added
+- Room database v7 (`smart_media_index` entity, `SmartMediaIndexDao`, `MIGRATION_6_7` with foreign-key cascade and hash/face/blur indices) and `MediaRepository` Smart Gallery index methods.
+- Permissive SPDX Apache-2.0 validation entries (`BUILTIN_V6_COMPONENTS`) in `AiModelLicenseRegistry` covering local Smart Gallery tagger, OCR, face clustering, and perceptual/blur analyzers.
+
 ## [5.0] - 2026-12-18
 
 ### Released

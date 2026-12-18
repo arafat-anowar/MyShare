@@ -57,6 +57,29 @@ object AiModelLicenseRegistry {
         ),
     )
 
+    val BUILTIN_V6_COMPONENTS: List<AiModelLicenseEntry> = listOf(
+        AiModelLicenseEntry(
+            componentId = "photosync-smart-tagger",
+            displayName = "PhotoSync Local Scene & Color Content Tagger",
+            licenseSpdx = "Apache-2.0",
+        ),
+        AiModelLicenseEntry(
+            componentId = "photosync-smart-ocr",
+            displayName = "PhotoSync Offline Glyph & Document OCR Analyzer",
+            licenseSpdx = "Apache-2.0",
+        ),
+        AiModelLicenseEntry(
+            componentId = "photosync-smart-faces",
+            displayName = "PhotoSync Local Face Region Clusterer",
+            licenseSpdx = "Apache-2.0",
+        ),
+        AiModelLicenseEntry(
+            componentId = "photosync-smart-perceptual",
+            displayName = "PhotoSync dHash Duplicate & Laplacian Blur Detector",
+            licenseSpdx = "Apache-2.0",
+        ),
+    )
+
     fun isPermitted(entry: AiModelLicenseEntry): Boolean =
         entry.licenseSpdx.trim() in ALLOWED_SPDX_LICENSES
 

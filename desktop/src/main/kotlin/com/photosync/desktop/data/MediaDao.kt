@@ -110,3 +110,24 @@ interface CustomAlbumDao {
     @Query("SELECT * FROM custom_album_items ORDER BY addedAtMillis DESC")
     fun observeAllLinks(): Flow<List<CustomAlbumItemEntity>>
 }
+
+@Dao
+interface SmartMediaIndexDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: SmartMediaIndexEntity)
+
+    @Query("SELECT * FROM smart_media_index WHERE mediaId = :mediaId LIMIT 1")
+    suspend fun findByMediaId(mediaId: String): SmartMediaIndexEntity?
+
+    @Query("SELECT * FROM smart_media_index")
+    suspend fun listAll(): List<SmartMediaIndexEntity>
+
+    @Query("SELECT * FROM smart_media_index")
+    fun observeAll(): Flow<List<SmartMediaIndexEntity>>
+
+    @Query("DELETE FROM smart_media_index WHERE mediaId = :mediaId")
+    suspend fun deleteByMediaId(mediaId: String)
+
+    @Query("DELETE FROM smart_media_index")
+    suspend fun clearAll()
+}
