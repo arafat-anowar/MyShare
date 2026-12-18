@@ -3,13 +3,13 @@
 -keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 
 -keep,includedescriptorclasses class com.photosync.shared.protocol.** { *; }
--keep,includedescriptorclasses class com.photosync.android.sync.** { *; }
--keep,includedescriptorclasses class com.photosync.android.security.** { *; }
--keep,includedescriptorclasses class com.photosync.android.pairing.** { *; }
--keep,includedescriptorclasses class com.photosync.android.ai.** { *; }
+-keep,includedescriptorclasses class com.veylco.photosync.sync.** { *; }
+-keep,includedescriptorclasses class com.veylco.photosync.security.** { *; }
+-keep,includedescriptorclasses class com.veylco.photosync.pairing.** { *; }
+-keep,includedescriptorclasses class com.veylco.photosync.ai.** { *; }
 
 -keep class * extends androidx.room.RoomDatabase
--keep class com.photosync.android.data.** { *; }
+-keep class com.veylco.photosync.data.** { *; }
 
 # Keep ML Kit ComponentRegistrar no-arg constructors instantiated reflectively by ComponentDiscovery
 -keep class * implements com.google.firebase.components.ComponentRegistrar {

@@ -6,15 +6,15 @@ plugins {
 }
 
 android {
-    namespace = "com.photosync.android"
+    namespace = "com.veylco.photosync"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.photosync.android"
+        applicationId = "com.veylco.photosync"
         minSdk = 26
         targetSdk = 37
-        versionCode = 73
-        versionName = "6.0"
+        versionCode = 74
+        versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
