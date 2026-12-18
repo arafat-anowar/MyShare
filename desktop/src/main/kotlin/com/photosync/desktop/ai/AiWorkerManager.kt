@@ -83,7 +83,7 @@ data class AiJobSnapshot(
  */
 class AiWorkerManager(
     private val workspaceDir: Path,
-    private val executor: AiOperationExecutor,
+    private val executor: AiOperationExecutor = LocalAiImageProcessor(),
     private val capabilitiesProvider: () -> AiCapabilitiesResponse = { PcGpuCapabilitiesProbe.probe() },
     workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : AutoCloseable {

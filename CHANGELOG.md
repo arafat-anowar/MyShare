@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [3.2] - 2026-12-18
+
+### Added
+- Authenticated Ktor AI endpoints in `PhotoSyncServer`: `GET /ai/capabilities`, `POST /ai/jobs`, `GET /ai/jobs/{id}`, `GET /ai/jobs/{id}/result` (`X-File-Sha256`), and `POST /ai/jobs/{id}/cancel`.
+- Built-in local V4 AI processor (`LocalAiImageProcessor`) implementing object erase/inpainting, background removal & solid backdrop replacement, background bokeh blur, auto enhance, 2× & 4× Lanczos-3 upscale, denoise restore, colorize, and deblur.
+
 ## [3.1] - 2026-12-18
 
 ### Added
