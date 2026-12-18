@@ -7,10 +7,14 @@ import com.photosync.desktop.storage.BackupPathOrganizer
 import com.photosync.desktop.storage.FileHashing
 import com.photosync.desktop.storage.MediaMetadataPreserver
 import com.photosync.desktop.storage.ThumbnailGenerator
+import java.awt.BasicStroke
 import java.awt.Color
+import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.geom.AffineTransform
+import java.awt.geom.GeneralPath
+import java.awt.geom.Path2D
 import java.awt.image.BufferedImage
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -20,8 +24,12 @@ import java.nio.file.StandardCopyOption
 import java.time.ZoneId
 import java.util.UUID
 import javax.imageio.ImageIO
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Non-destructive image transform and save-as-copy renderer.
@@ -42,7 +50,164 @@ object PhotoEditEngine {
     ): BufferedImage {
         val oriented = applyOrientation(source, recipe.transform)
         val cropped = applyCrop(oriented, recipe.transform.cropRect)
-        return applyColorGrade(cropped, recipe.adjustments, recipe.filterPreset)
+        val graded = applyColorGrade(cropped, recipe.adjustments, recipe.filterPreset)
+        return applyMarkupOverlays(graded, recipe)
+    }
+
+    fun applyMarkupOverlays(
+        source: BufferedImage,
+        recipe: PhotoEditRecipe,
+    ): BufferedImage {
+        if (recipe.strokes.isEmpty() && recipe.textOverlays.isEmpty() && recipe.stickerOverlays.isEmpty()) {
+            return source
+        }
+        val rgb = ensureRgb(source)
+        val w = rgb.width
+        val h = rgb.height
+        val out = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+        val g = out.createGraphics()
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+            g.drawImage(rgb, 0, 0, null)
+
+            val minDim = min(w, h).toFloat().coerceAtLeast(1f)
+
+            // 1. Freehand strokes
+            for (strokeLayer in recipe.strokes) {
+                if (strokeLayer.points.isEmpty()) continue
+                g.color = Color(strokeLayer.colorArgb, true)
+                val strokePx = (strokeLayer.widthFraction * minDim).coerceAtLeast(2f)
+                g.stroke = BasicStroke(strokePx, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+                if (strokeLayer.points.size == 1) {
+                    val p = strokeLayer.points.first()
+                    val r = (strokePx / 2f).roundToInt().coerceAtLeast(1)
+                    g.fillOval((p.x * w).roundToInt() - r, (p.y * h).roundToInt() - r, r * 2, r * 2)
+                } else {
+                    val path = Path2D.Float()
+                    val first = strokeLayer.points.first()
+                    path.moveTo(first.x * w, first.y * h)
+                    for (idx in 1 until strokeLayer.points.size) {
+                        val pt = strokeLayer.points[idx]
+                        path.lineTo(pt.x * w, pt.y * h)
+                    }
+                    g.draw(path)
+                }
+            }
+
+            // 2. Vector stickers
+            for (sticker in recipe.stickerOverlays) {
+                val cx = sticker.x * w
+                val cy = sticker.y * h
+                val radius = (sticker.sizeFraction * minDim * 0.5f).coerceAtLeast(8f)
+                drawVectorSticker(g, sticker.kind, cx, cy, radius, Color(sticker.colorArgb, true))
+            }
+
+            // 3. Text overlays
+            for (overlay in recipe.textOverlays) {
+                val text = overlay.text.trim()
+                if (text.isEmpty()) continue
+                val fontSizePx = (minDim * 0.055f * overlay.fontScale).roundToInt().coerceIn(12, 240)
+                g.font = Font(Font.SANS_SERIF, Font.BOLD, fontSizePx)
+                val metrics = g.fontMetrics
+                val tx = (overlay.x * w - metrics.stringWidth(text) / 2f).roundToInt()
+                val ty = (overlay.y * h + metrics.ascent / 2f).roundToInt()
+                g.color = Color(0, 0, 0, 175)
+                g.drawString(text, tx + 2, ty + 2)
+                g.color = Color(overlay.colorArgb, true)
+                g.drawString(text, tx, ty)
+            }
+        } finally {
+            g.dispose()
+        }
+        return out
+    }
+
+    private fun drawVectorSticker(
+        g: Graphics2D,
+        kind: StickerKind,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        color: Color,
+    ) {
+        g.color = color
+        g.stroke = BasicStroke((radius * 0.16f).coerceAtLeast(2f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        when (kind) {
+            StickerKind.STAR -> {
+                val star = GeneralPath()
+                val spikes = 5
+                val innerRadius = radius * 0.44f
+                for (i in 0 until spikes * 2) {
+                    val r = if (i % 2 == 0) radius else innerRadius
+                    val angle = -PI / 2.0 + i * (PI / spikes)
+                    val px = (cx + cos(angle) * r).toFloat()
+                    val py = (cy + sin(angle) * r).toFloat()
+                    if (i == 0) star.moveTo(px, py) else star.lineTo(px, py)
+                }
+                star.closePath()
+                g.fill(star)
+            }
+            StickerKind.HEART -> {
+                val heart = Path2D.Float()
+                heart.moveTo(cx, cy + radius * 0.85f)
+                heart.curveTo(cx - radius * 1.2f, cy + radius * 0.15f, cx - radius * 0.9f, cy - radius * 0.85f, cx, cy - radius * 0.3f)
+                heart.curveTo(cx + radius * 0.9f, cy - radius * 0.85f, cx + radius * 1.2f, cy + radius * 0.15f, cx, cy + radius * 0.85f)
+                heart.closePath()
+                g.fill(heart)
+            }
+            StickerKind.SMILE -> {
+                val d = (radius * 2f).roundToInt()
+                g.fillOval((cx - radius).roundToInt(), (cy - radius).roundToInt(), d, d)
+                g.color = Color(0x20, 0x24, 0x2B)
+                val eyeR = (radius * 0.14f).roundToInt().coerceAtLeast(2)
+                g.fillOval((cx - radius * 0.35f - eyeR).roundToInt(), (cy - radius * 0.25f - eyeR).roundToInt(), eyeR * 2, eyeR * 2)
+                g.fillOval((cx + radius * 0.35f - eyeR).roundToInt(), (cy - radius * 0.25f - eyeR).roundToInt(), eyeR * 2, eyeR * 2)
+                g.drawArc(
+                    (cx - radius * 0.48f).roundToInt(),
+                    (cy - radius * 0.2f).roundToInt(),
+                    (radius * 0.96f).roundToInt(),
+                    (radius * 0.65f).roundToInt(),
+                    200,
+                    140,
+                )
+            }
+            StickerKind.CHECK -> {
+                val d = (radius * 2f).roundToInt()
+                g.fillOval((cx - radius).roundToInt(), (cy - radius).roundToInt(), d, d)
+                g.color = Color.WHITE
+                val check = Path2D.Float()
+                check.moveTo(cx - radius * 0.45f, cy + radius * 0.05f)
+                check.lineTo(cx - radius * 0.1f, cy + radius * 0.4f)
+                check.lineTo(cx + radius * 0.5f, cy - radius * 0.35f)
+                g.draw(check)
+            }
+            StickerKind.PIN -> {
+                val pin = Path2D.Float()
+                pin.moveTo(cx, cy + radius)
+                pin.curveTo(cx - radius * 0.95f, cy + radius * 0.1f, cx - radius * 0.8f, cy - radius, cx, cy - radius)
+                pin.curveTo(cx + radius * 0.8f, cy - radius, cx + radius * 0.95f, cy + radius * 0.1f, cx, cy + radius)
+                pin.closePath()
+                g.fill(pin)
+                g.color = Color.WHITE
+                val holeR = (radius * 0.32f).roundToInt().coerceAtLeast(2)
+                g.fillOval((cx - holeR).roundToInt(), (cy - radius * 0.32f - holeR).roundToInt(), holeR * 2, holeR * 2)
+            }
+            StickerKind.SPARKLE -> {
+                val sparkle = Path2D.Float()
+                val inner = radius * 0.26f
+                sparkle.moveTo(cx, cy - radius)
+                sparkle.lineTo(cx + inner, cy - inner)
+                sparkle.lineTo(cx + radius, cy)
+                sparkle.lineTo(cx + inner, cy + inner)
+                sparkle.lineTo(cx, cy + radius)
+                sparkle.lineTo(cx - inner, cy + inner)
+                sparkle.lineTo(cx - radius, cy)
+                sparkle.lineTo(cx - inner, cy - inner)
+                sparkle.closePath()
+                g.fill(sparkle)
+            }
+        }
     }
 
     fun applyColorGrade(

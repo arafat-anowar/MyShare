@@ -119,13 +119,103 @@ enum class PhotoFilterPreset(val label: String) {
     DRAMATIC("Dramatic"),
 }
 
+data class NormalizedPoint(
+    val x: Float,
+    val y: Float,
+)
+
+data class DrawStrokeLayer(
+    val id: String,
+    val points: List<NormalizedPoint>,
+    val colorArgb: Int,
+    val widthFraction: Float = 0.008f,
+)
+
+data class TextOverlayLayer(
+    val id: String,
+    val text: String,
+    val x: Float = 0.5f,
+    val y: Float = 0.5f,
+    val colorArgb: Int = 0xFFFFFFFF.toInt(),
+    val fontScale: Float = 1f,
+)
+
+enum class StickerKind(val label: String) {
+    STAR("Star"),
+    HEART("Heart"),
+    SMILE("Smile"),
+    CHECK("Check"),
+    PIN("Pin"),
+    SPARKLE("Sparkle"),
+}
+
+data class StickerOverlayLayer(
+    val id: String,
+    val kind: StickerKind,
+    val x: Float = 0.5f,
+    val y: Float = 0.5f,
+    val sizeFraction: Float = 0.12f,
+    val colorArgb: Int = 0xFFFFD54F.toInt(),
+)
+
 data class PhotoEditRecipe(
     val transform: PhotoTransformState = PhotoTransformState(),
     val adjustments: ColorAdjustments = ColorAdjustments(),
     val filterPreset: PhotoFilterPreset = PhotoFilterPreset.ORIGINAL,
+    val strokes: List<DrawStrokeLayer> = emptyList(),
+    val textOverlays: List<TextOverlayLayer> = emptyList(),
+    val stickerOverlays: List<StickerOverlayLayer> = emptyList(),
 ) {
     val hasChanges: Boolean
         get() = transform.hasTransform ||
             adjustments.hasAdjustments ||
-            filterPreset != PhotoFilterPreset.ORIGINAL
+            filterPreset != PhotoFilterPreset.ORIGINAL ||
+            strokes.isNotEmpty() ||
+            textOverlays.isNotEmpty() ||
+            stickerOverlays.isNotEmpty()
+}
+
+data class EditorHistoryStack(
+    val past: List<PhotoEditRecipe> = emptyList(),
+    val current: PhotoEditRecipe = PhotoEditRecipe(),
+    val future: List<PhotoEditRecipe> = emptyList(),
+) {
+    val canUndo: Boolean get() = past.isNotEmpty()
+    val canRedo: Boolean get() = future.isNotEmpty()
+
+    fun push(next: PhotoEditRecipe): EditorHistoryStack {
+        if (next == current) return this
+        val nextPast = (past + current).takeLast(MAX_HISTORY_DEPTH)
+        return EditorHistoryStack(
+            past = nextPast,
+            current = next,
+            future = emptyList(),
+        )
+    }
+
+    fun undo(): EditorHistoryStack {
+        if (past.isEmpty()) return this
+        val prev = past.last()
+        return EditorHistoryStack(
+            past = past.dropLast(1),
+            current = prev,
+            future = listOf(current) + future,
+        )
+    }
+
+    fun redo(): EditorHistoryStack {
+        if (future.isEmpty()) return this
+        val next = future.first()
+        return EditorHistoryStack(
+            past = past + current,
+            current = next,
+            future = future.drop(1),
+        )
+    }
+
+    fun reset(): EditorHistoryStack = push(PhotoEditRecipe())
+
+    companion object {
+        const val MAX_HISTORY_DEPTH = 50
+    }
 }
