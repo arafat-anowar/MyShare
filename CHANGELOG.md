@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [3.0] - 2026-12-18
+
+### Released
+- Marked PhotoSync Windows V3.0 (Basic Editor) ready for release (`APP_VERSION` `"3.0"`, `packageVersion` `"3.0.0"`), strictly preserving originals on disk and saving all edits as conflict-free copies (`_edited`) indexed in Room and exposed over `/media`.
+- Consolidated V2.1–V2.3 editor features: interactive crop with aspect presets (`Original`, `1:1`, `4:3`, `16:9`, `3:2`), 90° rotate & flip, color adjustments (`brightness`, `contrast`, `saturation`, `warmth`), 8 preset filters (`Original`, `Vivid`, `Warm`, `Cool`, `B&W`, `Sepia`, `Fade`, `Dramatic`), freehand drawing brush, text annotations, 6 vector stickers (`Star`, `Heart`, `Smile`, `Check`, `Pin`, `Sparkle`), and 50-step Undo/Redo history stack.
+- Verified end-to-end via `V3EditorEndToEndTest` and built standalone `PhotoSync.exe` + `PhotoSync-3.0.0.msi`.
+
 ## [2.3] - 2026-12-18
 
 ### Added
