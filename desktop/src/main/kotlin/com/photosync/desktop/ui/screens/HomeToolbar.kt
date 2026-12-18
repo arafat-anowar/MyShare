@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.data.DateRangePreset
@@ -394,13 +395,19 @@ private fun SearchField(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp)
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(20.dp)
+    val borderColor = if (focused || query.isNotEmpty()) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
     Row(
         modifier = modifier
-            .height(36.dp)
+            .height(38.dp)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .border(if (focused) 1.5.dp else 1.dp, borderColor, shape)
             .padding(horizontal = PhotoSyncSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
@@ -408,7 +415,7 @@ private fun SearchField(
         Icon(
             imageVector = PhotoSyncIcons.Search,
             contentDescription = "Search",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp),
         )
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -427,7 +434,9 @@ private fun SearchField(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused },
             )
         }
         if (query.isNotEmpty()) {

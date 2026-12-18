@@ -1,5 +1,6 @@
 package com.photosync.desktop.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -244,6 +245,7 @@ fun SmartGalleryScreen(
                                     badge = memory.badge,
                                     title = memory.title,
                                     subtitle = memory.subtitle,
+                                    countLabel = "${memory.items.size} photos",
                                     coverItem = memory.items.firstOrNull(),
                                     thumbnailLoader = thumbnailLoader,
                                     onClick = {
@@ -269,7 +271,8 @@ fun SmartGalleryScreen(
                                 SmartCollectionCard(
                                     badge = "Auto Album",
                                     title = album.title,
-                                    subtitle = "${album.items.size} photo(s) · ${album.subtitle}",
+                                    subtitle = album.subtitle,
+                                    countLabel = "${album.items.size} photos",
                                     coverItem = album.items.firstOrNull(),
                                     thumbnailLoader = thumbnailLoader,
                                     onClick = {
@@ -297,6 +300,7 @@ fun SmartGalleryScreen(
                                     badge = "Person",
                                     title = group.label,
                                     subtitle = "${members.size} photo(s)",
+                                    countLabel = "${members.size}",
                                     coverItem = members.firstOrNull(),
                                     thumbnailLoader = thumbnailLoader,
                                     onClick = {
@@ -549,6 +553,7 @@ private fun SmartCollectionCard(
     badge: String,
     title: String,
     subtitle: String,
+    countLabel: String,
     coverItem: LibraryMediaItem?,
     thumbnailLoader: ThumbnailBitmapLoader,
     onClick: () -> Unit,
@@ -561,16 +566,35 @@ private fun SmartCollectionCard(
             .clickable(onClick = onClick),
         shape = cardShape,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Column(modifier = Modifier.padding(PhotoSyncSpacing.sm)) {
-            SmartThumbBox(
-                item = coverItem,
-                thumbnailLoader = thumbnailLoader,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1.25f)
+                    .aspectRatio(1.3f)
                     .clip(RoundedCornerShape(8.dp)),
-            )
+            ) {
+                SmartThumbBox(
+                    item = coverItem,
+                    thumbnailLoader = thumbnailLoader,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.8f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = countLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(PhotoSyncSpacing.sm))
             Text(
                 text = badge.uppercase(Locale.US),

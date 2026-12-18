@@ -1,5 +1,7 @@
 package com.photosync.desktop.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,15 +15,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -273,8 +282,8 @@ fun DesktopPhotoGrid(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = PhotoSyncSpacing.md, bottom = PhotoSyncSpacing.xs),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(top = PhotoSyncSpacing.lg, bottom = PhotoSyncSpacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -282,11 +291,25 @@ fun DesktopPhotoGrid(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
-                            Text(
-                                text = if (group.items.size == 1) "1 item" else "${group.items.size} items",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.dp)
+                                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                             )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = PhotoSyncSpacing.sm, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = if (group.items.size == 1) "1 item" else "${group.items.size} items",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
 
@@ -421,6 +444,7 @@ private fun TimelineScrubberRail(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectionActionBar(
     selectedCount: Int,
@@ -442,22 +466,37 @@ private fun SelectionActionBar(
     var newAlbumName by remember { mutableStateOf("") }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.xs),
+        shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.xs),
+                .padding(horizontal = PhotoSyncSpacing.md, vertical = PhotoSyncSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = "$selectedCount selected",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                    .padding(horizontal = PhotoSyncSpacing.md, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "$selectedCount selected",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            ) {
                 if (onToggleSelectionFavorite != null) {
                     TextButton(onClick = onToggleSelectionFavorite) {
                         Text(if (allFavorited) "Remove favorites" else "Favorite selected")
@@ -592,23 +631,32 @@ fun PhotoGridThumbnailTile(
         )
     }
 
+    var hovered by remember { mutableStateOf(false) }
     var ctrlDown by remember { mutableStateOf(false) }
     var shiftDown by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(PhotoSyncRadiusTokens.THUMBNAIL.dp)
+    val shape = RoundedCornerShape(6.dp)
+    val imageScale by animateFloatAsState(
+        targetValue = if (hovered && !selected) 1.035f else 1f,
+        label = "thumbHoverScale",
+    )
 
     Box(
         modifier = modifier
             .aspectRatio(1f)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
-            .then(
-                if (selected) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                } else {
-                    Modifier
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = when {
+                    selected -> MaterialTheme.colorScheme.primary
+                    hovered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                 },
+                shape = shape,
             )
+            .onPointerEvent(PointerEventType.Enter) { hovered = true }
+            .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .onPointerEvent(PointerEventType.Press) { event ->
                 ctrlDown = event.keyboardModifiers.isCtrlPressed
                 shiftDown = event.keyboardModifiers.isShiftPressed
@@ -627,7 +675,12 @@ fun PhotoGridThumbnailTile(
                 bitmap = loaded,
                 contentDescription = item.record.fileName,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = imageScale,
+                        scaleY = imageScale,
+                    ),
             )
         } else {
             Column(
@@ -653,6 +706,36 @@ fun PhotoGridThumbnailTile(
             }
         }
 
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            )
+        }
+
+        if (hovered && !item.isVideo) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color(0xCC0C1118)),
+                        ),
+                    )
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = item.record.fileName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
         if (item.isVideo) {
             Box(
                 modifier = Modifier
@@ -664,41 +747,62 @@ fun PhotoGridThumbnailTile(
             ) {
                 Text(
                     text = "VIDEO",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
 
-        if (item.isFavorite) {
+        if (item.isFavorite || (hovered && onToggleFavorite != null)) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(4.dp),
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = if (item.isFavorite) 0.68f else 0.48f))
+                    .then(
+                        if (onToggleFavorite != null) {
+                            Modifier.clickable { onToggleFavorite() }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(5.dp),
             ) {
                 Icon(
-                    imageVector = PhotoSyncIcons.HeartFilled,
-                    contentDescription = "Favorite",
-                    tint = Color(0xFFFF6B81),
-                    modifier = Modifier.size(14.dp),
+                    imageVector = if (item.isFavorite) PhotoSyncIcons.HeartFilled else PhotoSyncIcons.HeartOutline,
+                    contentDescription = if (item.isFavorite) "Favorite" else "Mark favorite",
+                    tint = if (item.isFavorite) Color(0xFFFF6B81) else Color.White,
+                    modifier = Modifier.size(13.dp),
                 )
             }
         }
 
-        if (selected) {
+        if (selected || hovered) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
-                    .size(18.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-                    .border(1.5.dp, Color.White, RoundedCornerShape(9.dp)),
-            )
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                    )
+                    .border(
+                        width = 1.5.dp,
+                        color = Color.White.copy(alpha = if (selected) 1f else 0.75f),
+                        shape = CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Text(
+                        text = "✓",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
+            }
         }
 
         DropdownMenu(

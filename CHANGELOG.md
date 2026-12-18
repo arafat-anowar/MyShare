@@ -2,7 +2,19 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## V1.0 release verification - 2026-12-18
+- `.\gradlew.bat test --rerun-tasks`: 126 desktop and shared unit/integration tests passed, including a new test that verifies upload initialization preserves a video size greater than 2 GiB.
+- `.\gradlew.bat packageMsi --rerun-tasks`: Windows installer build passed.
+- The large-video test covers 64-bit size handling at upload initialization; a complete 2 GiB transfer and the requested live phone-to-PC interruption test remain unverified.
+
 ## [6.0] - 2026-12-18
+
+### Improved UI
+- Layered surface tokens (`surfaceVariant`, `primaryContainer`, refined `outline`) and expanded typography hierarchy (`headlineMedium`, `titleSmall`, `labelMedium`, `labelSmall`) in `Theme.kt` and `Type.kt`.
+- Active vertical accent bar, hover feedback, divider grouping, `v6.0` pill, and storage percentage in `DesktopSidebar`.
+- Focused pill styling on the toolbar search box (`HomeToolbar`), cover thumbnails + item counts inside Home **Memories** cards, centered responsive Settings cards (`maxWidth = 880.dp`) with hairline borders, and count badges on `SmartGalleryScreen` cards.
+- Smooth hover zoom, quick-favorite heart toggle, circular checkmark badges, bottom filename scrim, date section hairline headers, and wrapped `FlowRow` selection bar in `DesktopPhotoGrid`.
+- Interactive mouse-wheel/drag zoom, `100%`/`200%` toggle, and bottom thumbnail filmstrip in `DesktopPhotoViewer`.
 
 ### Released
 - Marked PhotoSync Windows V6.0 (Smart Gallery) ready for release (`APP_VERSION` `"6.0"`, `packageVersion` `"6.0.0"`), running 100% offline with Apache-2.0 SPDX checks (`AiModelLicenseRegistry.BUILTIN_V6_COMPONENTS`).

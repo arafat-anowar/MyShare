@@ -31,6 +31,59 @@ class UploadInitEndpointTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun `POST upload init accepts video larger than 2 GiB without narrowing file size`() = runTest {
+        val root = tempFolder.newFolder("large-video-init").toPath()
+        val backupRoot = root.resolve("backup")
+        val certManager = TlsCertificateManager(root.resolve("tls"))
+        val deviceStore = PairedDeviceStore(root.resolve("devices.json"))
+        deviceStore.upsert(PairedDevice("dev-1", "Pixel 9", "dk_large_video", 1000L))
+        val repo = MediaRepository(DesktopDatabaseFactory.open(root.resolve("photosync.db")))
+        val sessionManager = UploadSessionManager(
+            backupRootProvider = { backupRoot },
+            mediaRepository = repo,
+            usableSpaceProvider = { Long.MAX_VALUE },
+            uploadReserveBytes = 0L,
+        )
+        val server = PhotoSyncServer(
+            host = "127.0.0.1",
+            requestedPort = 0,
+            serverName = "Test-PC",
+            tlsCertificateManager = certManager,
+            deviceStore = deviceStore,
+            mediaRepository = repo,
+            uploadSessionManager = sessionManager,
+        )
+        val port = server.start()
+        val videoSize = 2L * 1024L * 1024L * 1024L + 1L
+        try {
+            PinnedTestClient.create(server.tlsMaterial.certFingerprintFormatted).use { client ->
+                val response = client.post("https://127.0.0.1:$port${ApiEndpoints.UPLOAD_INIT}") {
+                    header(ProtocolConstants.HEADER_DEVICE_KEY, "dk_large_video")
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        UploadInitRequest(
+                            fileName = "large_video.mp4",
+                            fileSize = videoSize,
+                            sha256 = "c".repeat(64),
+                            mimeType = "video/mp4",
+                            modifiedAtMillis = 2000L,
+                        ),
+                    )
+                }
+
+                assertEquals(HttpStatusCode.OK, response.status)
+                val init = response.body<com.photosync.shared.protocol.UploadInitResponse>()
+                assertFalse(init.alreadyExists)
+                assertEquals(videoSize, sessionManager.getSession(init.uploadId)?.init?.fileSize)
+                assertEquals(0L, init.uploadedBytes)
+            }
+        } finally {
+            server.close()
+            repo.close()
+        }
+    }
+
+    @Test
     fun `POST upload init creates new session, detects duplicates, and resumes partial sessions`() = runTest {
         val root = tempFolder.newFolder("up-init").toPath()
         val backupRoot = root.resolve("backup")

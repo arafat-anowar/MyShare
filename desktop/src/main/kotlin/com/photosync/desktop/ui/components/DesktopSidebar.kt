@@ -2,6 +2,7 @@ package com.photosync.desktop.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,12 +23,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -114,7 +121,16 @@ fun DesktopSidebar(
                 SidebarBrandHeader(collapsed = collapsed)
                 Spacer(modifier = Modifier.height(PhotoSyncSpacing.md))
 
-                DesktopDestination.entries.forEach { destination ->
+                DesktopDestination.entries.forEachIndexed { index, destination ->
+                    if (index == 4) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = PhotoSyncSpacing.xs, horizontal = PhotoSyncSpacing.xs)
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.outline),
+                        )
+                    }
                     SidebarNavItem(
                         destination = destination,
                         selected = destination == selectedDestination,
@@ -158,17 +174,36 @@ private fun SidebarBrandHeader(collapsed: Boolean) {
         }
         if (!collapsed) {
             Spacer(modifier = Modifier.width(PhotoSyncSpacing.sm))
-            Text(
-                text = DesktopAppConfig.APP_NAME,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = DesktopAppConfig.APP_NAME,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = "v${DesktopAppConfig.APP_VERSION}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SidebarNavItem(
     destination: DesktopDestination,
@@ -176,19 +211,20 @@ private fun SidebarNavItem(
     collapsed: Boolean,
     onClick: () -> Unit,
 ) {
+    var hovered by remember { mutableStateOf(false) }
     val backgroundColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        } else {
-            Color.Transparent
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+            hovered -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+            else -> Color.Transparent
         },
         label = "sidebarItemBg",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary
+            hovered -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         label = "sidebarItemFg",
     )
@@ -196,27 +232,39 @@ private fun SidebarNavItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height(40.dp)
             .clip(RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
             .background(backgroundColor)
+            .onPointerEvent(PointerEventType.Enter) { hovered = true }
+            .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .clickable(onClick = onClick)
-            .padding(horizontal = if (collapsed) 0.dp else PhotoSyncSpacing.md)
+            .padding(horizontal = if (collapsed) 0.dp else PhotoSyncSpacing.sm)
             .semantics { contentDescription = destination.label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.Start,
     ) {
+        if (!collapsed) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
+            )
+            Spacer(modifier = Modifier.width(PhotoSyncSpacing.sm))
+        }
         Icon(
             imageVector = destination.icon,
             contentDescription = destination.label,
             tint = contentColor,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(19.dp),
         )
         if (!collapsed) {
             Spacer(modifier = Modifier.width(PhotoSyncSpacing.md))
             Text(
                 text = destination.label,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.onSurface else contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -242,28 +290,42 @@ private fun SidebarStorageBar(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.7f))
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.78f))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
             .clickable(onClick = onClick)
             .padding(if (collapsed) PhotoSyncSpacing.sm else PhotoSyncSpacing.md),
         horizontalAlignment = if (collapsed) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = PhotoSyncIcons.Storage,
-                contentDescription = "Storage",
-                tint = if (storageState.lowSpaceWarning) statusColors.pending else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
-            if (!collapsed) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+            ) {
+                Icon(
+                    imageVector = PhotoSyncIcons.Storage,
+                    contentDescription = "Storage",
+                    tint = if (storageState.lowSpaceWarning) statusColors.pending else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                if (!collapsed) {
+                    Text(
+                        text = "Storage",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            if (!collapsed && storageState.totalBytes > 0L) {
                 Text(
-                    text = "Storage",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = "${(storageState.usedFraction * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (storageState.lowSpaceWarning) statusColors.pending else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

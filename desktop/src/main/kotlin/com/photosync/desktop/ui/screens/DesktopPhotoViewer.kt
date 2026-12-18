@@ -1,10 +1,15 @@
 package com.photosync.desktop.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,6 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -23,20 +32,30 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.ui.components.PhotoSyncIcons
+import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import com.photosync.shared.design.PhotoSyncRadiusTokens
 import kotlinx.coroutines.Dispatchers
@@ -80,11 +99,14 @@ data class ViewerState(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DesktopPhotoViewer(
     state: ViewerState,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onSelectIndex: ((Int) -> Unit)? = null,
+    thumbnailLoader: ThumbnailBitmapLoader? = null,
     onToggleInfo: () -> Unit,
     onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
     onEditItem: ((LibraryMediaItem) -> Unit)? = null,
@@ -98,6 +120,9 @@ fun DesktopPhotoViewer(
     modifier: Modifier = Modifier,
 ) {
     val item = state.currentItem ?: return
+    var zoomScale by remember(item.record.id) { mutableStateOf(1f) }
+    var panX by remember(item.record.id) { mutableStateOf(0f) }
+    var panY by remember(item.record.id) { mutableStateOf(0f) }
     val fullBitmap by produceState<ImageBitmap?>(
         initialValue = null,
         key1 = item.record.id,
@@ -127,6 +152,7 @@ fun DesktopPhotoViewer(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(Color(0xE610151C))
                         .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -156,6 +182,19 @@ fun DesktopPhotoViewer(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                        if (!item.isVideo) {
+                            OutlinedButton(
+                                onClick = {
+                                    zoomScale = if (zoomScale > 1.05f) 1f else 2f
+                                    if (zoomScale == 1f) { panX = 0f; panY = 0f }
+                                },
+                            ) {
+                                Text(
+                                    text = "${(zoomScale * 100).toInt()}%",
+                                    color = Color(0xFFE8EDF4),
+                                )
+                            }
+                        }
                         if (onToggleFavorite != null) {
                             OutlinedButton(onClick = { onToggleFavorite(item) }) {
                                 Icon(
@@ -203,11 +242,31 @@ fun DesktopPhotoViewer(
                     }
                 }
 
-                // Media canvas with previous/next arrows
+                // Media canvas with previous/next arrows and scroll zoom
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(0.dp))
+                        .onPointerEvent(PointerEventType.Scroll) { event ->
+                            if (!item.isVideo) {
+                                val deltaY = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                if (deltaY != 0f) {
+                                    val factor = if (deltaY < 0f) 1.15f else 0.87f
+                                    zoomScale = (zoomScale * factor).coerceIn(1f, 4f)
+                                    if (zoomScale <= 1.02f) { panX = 0f; panY = 0f }
+                                }
+                            }
+                        }
+                        .pointerInput(item.record.id, zoomScale) {
+                            detectDragGestures { change, dragAmount ->
+                                if (zoomScale > 1.05f) {
+                                    change.consume()
+                                    panX += dragAmount.x
+                                    panY += dragAmount.y
+                                }
+                            }
+                        }
                         .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.sm),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -247,7 +306,14 @@ fun DesktopPhotoViewer(
                                 bitmap = loaded,
                                 contentDescription = item.record.fileName,
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(
+                                        scaleX = zoomScale,
+                                        scaleY = zoomScale,
+                                        translationX = panX,
+                                        translationY = panY,
+                                    ),
                             )
                         } else {
                             Text(
@@ -273,6 +339,61 @@ fun DesktopPhotoViewer(
                         )
                     }
                 }
+
+                if (thumbnailLoader != null && state.items.size > 1 && onSelectIndex != null) {
+                    val stripState = rememberLazyListState()
+                    LaunchedEffect(state.currentIndex) {
+                        stripState.animateScrollToItem(state.currentIndex.coerceIn(0, state.items.lastIndex))
+                    }
+                    LazyRow(
+                        state = stripState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xE610151C))
+                            .padding(vertical = PhotoSyncSpacing.sm),
+                        contentPadding = PaddingValues(horizontal = PhotoSyncSpacing.lg),
+                        horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        itemsIndexed(state.items, key = { _, it -> it.record.id }) { idx, stripItem ->
+                            val isActive = idx == state.currentIndex
+                            val stripThumb by produceState<ImageBitmap?>(
+                                initialValue = null,
+                                key1 = stripItem.record.id,
+                                key2 = stripItem.record.storedFilePath,
+                            ) {
+                                value = thumbnailLoader.loadThumbnail(
+                                    mediaId = stripItem.record.id,
+                                    storedFilePath = stripItem.record.storedFilePath,
+                                    mimeType = stripItem.record.mimeType,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFF1A212B))
+                                    .border(
+                                        width = if (isActive) 2.dp else 1.dp,
+                                        color = if (isActive) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF),
+                                        shape = RoundedCornerShape(6.dp),
+                                    )
+                                    .clickable { onSelectIndex(idx) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val loadedStrip = stripThumb
+                                if (loadedStrip != null) {
+                                    Image(
+                                        bitmap = loadedStrip,
+                                        contentDescription = stripItem.record.fileName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (state.showInfoPanel && infoPanelContent != null) {
@@ -292,8 +413,9 @@ private fun ViewerNavArrow(
         onClick = onClick,
         modifier = modifier.size(44.dp),
         shape = CircleShape,
-        color = Color(0xCC1A212B),
+        color = Color(0xD91A212B),
         contentColor = Color(0xFFE8EDF4),
+        border = BorderStroke(1.dp, Color(0x40FFFFFF)),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(

@@ -1,5 +1,7 @@
 package com.photosync.desktop.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -33,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -40,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -198,28 +205,79 @@ fun PhotosHomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 memories.take(4).forEach { memory ->
+                    val cover = memory.items.firstOrNull()
+                    val coverBmp by produceState<ImageBitmap?>(
+                        initialValue = null,
+                        key1 = cover?.record?.id,
+                        key2 = cover?.record?.storedFilePath,
+                    ) {
+                        value = if (cover != null && thumbnailLoader != null) {
+                            thumbnailLoader.loadThumbnail(
+                                mediaId = cover.record.id,
+                                storedFilePath = cover.record.storedFilePath,
+                                mimeType = cover.record.mimeType,
+                            )
+                        } else {
+                            null
+                        }
+                    }
                     Surface(
                         shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
                         color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
                             .clip(RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
                             .clickable { onOpenMemoryInViewer(memory) },
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = PhotoSyncSpacing.md, vertical = PhotoSyncSpacing.sm),
+                        Row(
+                            modifier = Modifier.padding(PhotoSyncSpacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = memory.badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = memory.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.background),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val loaded = coverBmp
+                                if (loaded != null) {
+                                    Image(
+                                        bitmap = loaded,
+                                        contentDescription = memory.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = PhotoSyncIcons.Smart,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.padding(end = PhotoSyncSpacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = memory.badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = memory.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "${memory.items.size} items",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -395,18 +453,23 @@ fun SettingsScreenShell(
             .fillMaxSize()
             .verticalScroll(scrollState)
             .padding(PhotoSyncSpacing.xl),
-        verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = "Settings",
-            style = MaterialTheme.typography.headlineSmall,
-        )
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
-            color = MaterialTheme.colorScheme.surface,
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 880.dp),
+            verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
         ) {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
             Column(
                 modifier = Modifier.padding(PhotoSyncSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
@@ -465,6 +528,7 @@ fun SettingsScreenShell(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             Column(
                 modifier = Modifier.padding(PhotoSyncSpacing.lg),
@@ -495,6 +559,7 @@ fun SettingsScreenShell(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             Column(
                 modifier = Modifier.padding(PhotoSyncSpacing.lg),
@@ -572,6 +637,7 @@ fun SettingsScreenShell(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             Column(
                 modifier = Modifier.padding(PhotoSyncSpacing.lg),
@@ -644,6 +710,7 @@ fun SettingsScreenShell(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             Column(
                 modifier = Modifier.padding(PhotoSyncSpacing.lg),
@@ -864,6 +931,7 @@ fun SettingsScreenShell(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
             Column(
                 modifier = Modifier.padding(PhotoSyncSpacing.lg),
@@ -879,6 +947,7 @@ fun SettingsScreenShell(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
         }
     }
 

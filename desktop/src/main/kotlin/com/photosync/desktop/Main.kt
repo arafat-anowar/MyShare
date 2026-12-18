@@ -733,6 +733,12 @@ fun PhotoSyncDesktopShell(
                         state = liveViewer,
                         onPrevious = { onViewerStateChange(liveViewer.previous()) },
                         onNext = { onViewerStateChange(liveViewer.next()) },
+                        onSelectIndex = { idx ->
+                            onViewerStateChange(
+                                liveViewer.copy(currentIndex = idx.coerceIn(0, liveItems.lastIndex)),
+                            )
+                        },
+                        thumbnailLoader = thumbnailLoader,
                         onToggleInfo = { onViewerStateChange(liveViewer.toggleInfo()) },
                         onToggleFavorite = toggleFavorite,
                         onEditItem = { item -> editingItem = item },
