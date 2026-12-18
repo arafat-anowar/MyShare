@@ -1,5 +1,6 @@
 package com.photosync.android.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -163,6 +164,19 @@ fun HomeScreen(
 
     val allFilteredSelected = filteredItems.isNotEmpty() && selectedIds.size >= filteredItems.size &&
         filteredItems.all { it.mediaStoreId in selectedIds }
+
+    BackHandler(enabled = isSelectionMode || isSearchVisible) {
+        when {
+            isSelectionMode -> {
+                selectedIds = emptySet()
+                isSelectionRequested = false
+            }
+            isSearchVisible -> {
+                searchQuery = ""
+                isSearchVisible = false
+            }
+        }
+    }
 
     Box(
         modifier = modifier

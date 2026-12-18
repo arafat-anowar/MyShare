@@ -1,5 +1,6 @@
 package com.photosync.android.ui.albums
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,6 +91,10 @@ fun CustomAlbumDetailScreen(
     val isSelectionMode = selectedIds.isNotEmpty()
     val candidatesToAdd = remember(allLibraryItems, album.mediaIds) {
         allLibraryItems.filterNot { it.mediaStoreId in album.mediaIds }
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedIds = emptySet()
     }
 
     Scaffold(

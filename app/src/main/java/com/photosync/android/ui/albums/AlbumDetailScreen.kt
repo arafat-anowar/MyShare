@@ -1,5 +1,6 @@
 package com.photosync.android.ui.albums
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,10 @@ fun AlbumDetailScreen(
     var selectedIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
     val isSelectionMode = selectedIds.isNotEmpty()
     val context = LocalContext.current
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedIds = emptySet()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
