@@ -13,7 +13,7 @@ android {
         applicationId = "com.veylco.photosync"
         minSdk = 26
         targetSdk = 37
-        versionCode = 74
+        versionCode = 75
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
