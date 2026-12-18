@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -104,6 +105,7 @@ import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.data.SyncStatus
 import com.photosync.android.ui.components.ThumbnailRequests
 import com.photosync.android.ui.components.rememberThumbnailRequest
+import com.photosync.android.ui.home.lazyGridDragToSelect
 import com.photosync.android.ui.theme.LocalGalleryChromeColors
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import kotlin.math.roundToInt
@@ -569,7 +571,13 @@ fun AlbumsScreen(
                     )
                 }
             } else {
+                val albumGridState = rememberLazyGridState()
+                val orderedSelectableAlbumKeys = remember(filteredCustomAlbums, filteredAlbums) {
+                    filteredCustomAlbums.map { CustomAlbumRepository.customMemberKey(it.albumId) } +
+                        filteredAlbums.map { CustomAlbumRepository.deviceMemberKey(it.albumName) }
+                }
                 LazyVerticalGrid(
+                    state = albumGridState,
                     columns = GridCells.Fixed(3),
                     userScrollEnabled = draggedOption == null,
                     contentPadding = PaddingValues(
@@ -580,7 +588,18 @@ fun AlbumsScreen(
                     ),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .lazyGridDragToSelect(
+                            gridState = albumGridState,
+                            orderedSelectableKeys = orderedSelectableAlbumKeys,
+                            selectedKeys = selectedAlbumKeys,
+                            isSelectionMode = isAlbumSelectMode,
+                            enabled = isAlbumSelectMode,
+                            enableHorizontalQuickSwipe = true,
+                            startContentPadding = 12.dp,
+                            onSelectedKeysChange = { selectedAlbumKeys = it },
+                        ),
                 ) {
                     if (filteredGroups.isNotEmpty() && !isBackupSelectMode && !isAlbumSelectMode) {
                         item(
@@ -650,7 +669,7 @@ fun AlbumsScreen(
                         }
                         items(
                             items = filteredCustomAlbums,
-                            key = { "custom_${it.albumId}" },
+                            key = { CustomAlbumRepository.customMemberKey(it.albumId) },
                             contentType = { "virtual_album" },
                         ) { custom ->
                             val memberKey = CustomAlbumRepository.customMemberKey(custom.albumId)
@@ -755,7 +774,7 @@ fun AlbumsScreen(
                         }
                         items(
                             items = filteredAlbums,
-                            key = { it.albumName },
+                            key = { CustomAlbumRepository.deviceMemberKey(it.albumName) },
                             contentType = { "device_album" },
                         ) { album ->
                             val memberKey = CustomAlbumRepository.deviceMemberKey(album.albumName)

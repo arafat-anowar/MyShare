@@ -291,6 +291,9 @@ fun HomeScreen(
             val dateGroups = timelineState.first
             val monthAnchors = timelineState.second
             val totalGridItems = timelineState.third
+            val orderedMediaKeys = remember(dateGroups) {
+                dateGroups.flatMap { group -> group.items.map { it.mediaStoreId } }
+            }
             val gridState = rememberLazyGridState()
             val coroutineScope = rememberCoroutineScope()
 
@@ -311,6 +314,19 @@ fun HomeScreen(
                         .pinchToResizeColumns(
                             currentColumns = columnCount,
                             onColumnsChange = { columnCount = it },
+                        )
+                        .lazyGridDragToSelect(
+                            gridState = gridState,
+                            orderedSelectableKeys = orderedMediaKeys,
+                            selectedKeys = selectedIds,
+                            isSelectionMode = isSelectionMode,
+                            enableHorizontalQuickSwipe = true,
+                            onSelectedKeysChange = { updated ->
+                                selectedIds = updated
+                                if (updated.isEmpty()) {
+                                    isSelectionRequested = false
+                                }
+                            },
                         ),
                 ) {
                     dateGroups.forEach { group ->
@@ -355,13 +371,7 @@ fun HomeScreen(
                                         onPhotoClick(item)
                                     }
                                 },
-                                onLongClick = {
-                                    selectedIds = if (item.mediaStoreId in selectedIds) {
-                                        selectedIds - item.mediaStoreId
-                                    } else {
-                                        selectedIds + item.mediaStoreId
-                                    }
-                                },
+                                onLongClick = {},
                             )
                         }
                     }

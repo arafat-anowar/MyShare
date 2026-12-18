@@ -33,4 +33,34 @@ class PhotoGridConfigTest {
         assertTrue(PhotoGridConfig.shouldShowBadge(SyncStatus.UPLOADING))
         assertTrue(PhotoGridConfig.shouldShowBadge(SyncStatus.FAILED))
     }
+
+    @Test
+    fun `computeDragSelection selects forward and backward ranges while preserving snapshot`() {
+        val keys = listOf(10L, 20L, 30L, 40L, 50L)
+        val initial = setOf(10L)
+
+        assertEquals(
+            setOf(10L, 20L, 30L, 40L),
+            computeDragSelection(keys, initial, anchorIndex = 1, hoveredIndex = 3, shouldSelect = true),
+        )
+        assertEquals(
+            setOf(10L, 20L, 30L, 40L),
+            computeDragSelection(keys, initial, anchorIndex = 3, hoveredIndex = 1, shouldSelect = true),
+        )
+    }
+
+    @Test
+    fun `computeDragSelection deselects range cleanly when starting on selected item`() {
+        val keys = listOf("a", "b", "c", "d", "e")
+        val initial = setOf("a", "b", "c", "d", "e")
+
+        assertEquals(
+            setOf("a", "e"),
+            computeDragSelection(keys, initial, anchorIndex = 1, hoveredIndex = 3, shouldSelect = false),
+        )
+        assertEquals(
+            setOf("a", "b", "d", "e"),
+            computeDragSelection(keys, initial, anchorIndex = 2, hoveredIndex = 2, shouldSelect = false),
+        )
+    }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,7 @@ import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.media.MediaShareHelper
 import com.photosync.android.ui.home.PhotoGridConfig
 import com.photosync.android.ui.home.PhotoGridItemCell
+import com.photosync.android.ui.home.lazyGridDragToSelect
 import com.photosync.android.ui.home.pinchToResizeColumns
 
 /**
@@ -215,7 +217,12 @@ fun CustomAlbumDetailScreen(
                 }
             }
         } else {
+            val albumGridState = rememberLazyGridState()
+            val orderedAlbumMediaKeys = remember(albumItems) {
+                albumItems.map { it.mediaStoreId }
+            }
             LazyVerticalGrid(
+                state = albumGridState,
                 columns = GridCells.Fixed(columnCount),
                 contentPadding = PaddingValues(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -226,6 +233,15 @@ fun CustomAlbumDetailScreen(
                     .pinchToResizeColumns(
                         currentColumns = columnCount,
                         onColumnsChange = { columnCount = it },
+                    )
+                    .lazyGridDragToSelect(
+                        gridState = albumGridState,
+                        orderedSelectableKeys = orderedAlbumMediaKeys,
+                        selectedKeys = selectedIds,
+                        isSelectionMode = isSelectionMode,
+                        enableHorizontalQuickSwipe = true,
+                        startContentPadding = 2.dp,
+                        onSelectedKeysChange = { selectedIds = it },
                     ),
             ) {
                 items(
@@ -248,13 +264,7 @@ fun CustomAlbumDetailScreen(
                                 onPhotoClick(item)
                             }
                         },
-                        onLongClick = {
-                            selectedIds = if (item.mediaStoreId in selectedIds) {
-                                selectedIds - item.mediaStoreId
-                            } else {
-                                selectedIds + item.mediaStoreId
-                            }
-                        },
+                        onLongClick = {},
                     )
                 }
             }
@@ -445,13 +455,26 @@ private fun PickPhotosToAddDialog(
             if (candidates.isEmpty()) {
                 Text("All photos are already in this album.")
             } else {
+                val pickerGridState = rememberLazyGridState()
+                val orderedCandidateKeys = remember(candidates) {
+                    candidates.map { it.mediaStoreId }
+                }
                 LazyVerticalGrid(
+                    state = pickerGridState,
                     columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp),
+                        .height(340.dp)
+                        .lazyGridDragToSelect(
+                            gridState = pickerGridState,
+                            orderedSelectableKeys = orderedCandidateKeys,
+                            selectedKeys = picked,
+                            isSelectionMode = true,
+                            enableHorizontalQuickSwipe = true,
+                            onSelectedKeysChange = { picked = it },
+                        ),
                 ) {
                     items(candidates, key = { it.mediaStoreId }) { item ->
                         val isSelected = item.mediaStoreId in picked
