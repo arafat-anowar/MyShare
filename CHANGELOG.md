@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [3.1] - 2026-12-18
+
+### Added
+- Shared AI editing contract (`AiProtocolModels`, `AiModelLicenseRegistry`, `/ai/*` endpoint paths in `ProtocolConstants`) aligned with the Android client and verifying approved permissive SPDX licenses before registering built-in AI components.
+- Local asynchronous PC AI worker queue (`AiWorkerManager`) and non-blocking Windows GPU detector (`PcGpuCapabilitiesProbe`) supporting queued execution, live progress tracking, SHA-256 verification, and cancellation.
+
 ## [3.0] - 2026-12-18
 
 ### Released
