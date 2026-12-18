@@ -20,9 +20,14 @@ object ApiEndpoints {
     const val FILES_CHECK = "/files/check"
     const val UPLOAD_INIT = "/upload/init"
     const val MEDIA = "/media"
+    const val AI_CAPABILITIES = "/ai/capabilities"
+    const val AI_JOBS = "/ai/jobs"
 
     fun uploadChunk(uploadId: String): String = "/upload/$uploadId/chunk"
     fun uploadComplete(uploadId: String): String = "/upload/$uploadId/complete"
     fun mediaThumb(mediaId: String): String = "/media/$mediaId/thumb"
     fun mediaDownload(mediaId: String): String = "/media/$mediaId/file"
+    fun aiJobStatus(jobId: String): String = "/ai/jobs/$jobId"
+    fun aiJobResult(jobId: String): String = "/ai/jobs/$jobId/result"
+    fun aiJobCancel(jobId: String): String = "/ai/jobs/$jobId/cancel"
 }
