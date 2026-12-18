@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [5.2] - 2026-12-18
+
+### Added
+- Offline `SmartPhotoAnalyzer` computing 64-bit difference hashes (dHash) & near-duplicate clustering, Laplacian blur/sharpness scoring, YCbCr skin-region face detection & clustering, offline connected-component glyph OCR + document classification, and scene/color tagging (`Sky`, `Sunset`, `Nature`, `Portraits`, `Documents`, `Night`).
+- `SmartGalleryIndexer` supporting incremental, SHA-256 cached background indexing into Room `smart_media_index`.
+
 ## [5.1] - 2026-12-18
 
 ### Added
