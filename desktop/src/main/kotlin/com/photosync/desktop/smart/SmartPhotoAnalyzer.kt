@@ -142,17 +142,25 @@ object SmartPhotoAnalyzer {
     }
 
     /**
-     * Computes a 64-bit difference hash (dHash) over a 9x8 normalized grayscale thumbnail.
+     * Computes a 64-bit difference hash (dHash) over a 9x9 normalized grayscale thumbnail
+     * combining horizontal (32 bits) and vertical (32 bits) brightness gradients.
      */
     fun computeDifferenceHash(image: BufferedImage): String {
-        val gray = resizeGrayscale(image, 9, 8)
+        val gray = resizeGrayscale(image, 9, 9)
         var hash = 0UL
         var bit = 0
-        for (y in 0 until 8) {
+        for (y in 0 until 4) {
             for (x in 0 until 8) {
-                val left = gray[y * 9 + x]
-                val right = gray[y * 9 + x + 1]
-                if (left > right) {
+                if (gray[y * 9 + x] > gray[y * 9 + x + 1]) {
+                    hash = hash or (1UL shl bit)
+                }
+                bit++
+            }
+        }
+        for (y in 0 until 4) {
+            val gy = y * 2
+            for (x in 0 until 8) {
+                if (gray[gy * 9 + x] > gray[(gy + 1) * 9 + x]) {
                     hash = hash or (1UL shl bit)
                 }
                 bit++
@@ -218,8 +226,11 @@ object SmartPhotoAnalyzer {
                 val (candItem, candIdx) = indexedItems[j]
                 if (candItem.record.id in visited) continue
                 val sameSha = anchorItem.record.sha256.equals(candItem.record.sha256, ignoreCase = true)
+                val anchorAr = anchorIdx.width.toFloat() / max(1, anchorIdx.height).toFloat()
+                val candAr = candIdx.width.toFloat() / max(1, candIdx.height).toFloat()
+                val compatibleShape = abs(anchorAr - candAr) <= 0.25f
                 val dist = hammingDistance(anchorIdx.perceptualHash, candIdx.perceptualHash)
-                if (sameSha || dist <= maxHammingDistance) {
+                if (sameSha || (compatibleShape && dist <= maxHammingDistance)) {
                     visited.add(candItem.record.id)
                     cluster.add(candItem to candIdx)
                 }
