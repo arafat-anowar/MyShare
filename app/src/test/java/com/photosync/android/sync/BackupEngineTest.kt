@@ -275,6 +275,40 @@ class BackupEngineTest {
         assertEquals("IMG_102.jpg", syncRepo.getById(102L)?.displayName)
     }
 
+    @Test
+    fun `full scan prunes media deleted externally while incremental scan keeps existing rows`() = runTest {
+        val pairing = PairingRepository(createTestCredentialStore(), deviceNameProvider = { "Test" })
+        val syncRepo = SyncRepository(FakeSyncMediaDao(), FakeAlbumSelectionDao(), clockMillis = { 1000L })
+        val prefsStore = SyncPreferencesStore(InMemoryStorage())
+        val uploadClient = UploadClient()
+        var currentDeviceItems = listOf(
+            sampleItem(201L, "content://media/201", "IMG_201.jpg", 1024L),
+            sampleItem(202L, "content://media/202", "IMG_202.jpg", 2048L),
+        )
+        val engine = BackupEngine(
+            mediaScanner = { _, _ -> currentDeviceItems },
+            syncRepository = syncRepo,
+            pairingRepository = pairing,
+            preferencesStore = prefsStore,
+            uploadClient = uploadClient,
+            resumableUploader = ResumableUploader(syncRepo, uploadClient) { null },
+        )
+
+        engine.scanLibrary(sinceModifiedSeconds = null)
+        assertEquals("IMG_201.jpg", syncRepo.getById(201L)?.displayName)
+        assertEquals("IMG_202.jpg", syncRepo.getById(202L)?.displayName)
+
+        // Incremental scan returning only newly modified subset must NOT prune 201L.
+        currentDeviceItems = listOf(sampleItem(202L, "content://media/202", "IMG_202.jpg", 2048L))
+        engine.scanLibrary(sinceModifiedSeconds = 1_699_999_900L)
+        assertEquals("IMG_201.jpg", syncRepo.getById(201L)?.displayName)
+
+        // Full scan removes 201L because it was deleted externally from MediaStore.
+        engine.scanLibrary(sinceModifiedSeconds = null)
+        assertEquals(null, syncRepo.getById(201L))
+        assertEquals("IMG_202.jpg", syncRepo.getById(202L)?.displayName)
+    }
+
     private fun sampleItem(
         id: Long,
         uri: String,

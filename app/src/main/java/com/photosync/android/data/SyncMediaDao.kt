@@ -72,6 +72,9 @@ interface SyncMediaDao {
     @Query("SELECT mediaStoreId FROM sync_media")
     suspend fun getAllIds(): List<Long>
 
+    @Query("SELECT mediaStoreId FROM sync_media WHERE isVideo = 0")
+    suspend fun getAllPhotoIds(): List<Long>
+
     @Query(
         """
         SELECT * FROM sync_media

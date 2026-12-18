@@ -1,8 +1,12 @@
 package com.photosync.android
 
 import android.app.Activity
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -12,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +55,8 @@ import com.photosync.android.ui.settings.ThemeMode
 import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.shared.protocol.AiCapabilitiesResponse
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -295,6 +302,37 @@ class MainActivity : FragmentActivity() {
                     }
                 } else {
                     isInitialScanActive = false
+                }
+            }
+
+            DisposableEffect(mediaAccessLevel, storedPrefs.backupVideos) {
+                if (mediaAccessLevel == MediaAccessLevel.Denied) {
+                    return@DisposableEffect onDispose {}
+                }
+                var pendingRefreshJob: Job? = null
+                val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        pendingRefreshJob?.cancel()
+                        pendingRefreshJob = coroutineScope.launch(Dispatchers.IO) {
+                            delay(350L)
+                            backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                        }
+                    }
+                }
+                val resolver = contentResolver
+                resolver.registerContentObserver(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    true,
+                    observer,
+                )
+                resolver.registerContentObserver(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    true,
+                    observer,
+                )
+                onDispose {
+                    pendingRefreshJob?.cancel()
+                    resolver.unregisterContentObserver(observer)
                 }
             }
 

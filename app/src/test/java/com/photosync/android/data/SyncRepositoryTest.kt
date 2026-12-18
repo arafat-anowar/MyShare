@@ -56,6 +56,9 @@ internal class FakeSyncMediaDao : SyncMediaDao {
 
     override suspend fun getAllIds(): List<Long> = rows.keys.toList()
 
+    override suspend fun getAllPhotoIds(): List<Long> =
+        rows.values.filter { !it.isVideo }.map { it.mediaStoreId }
+
     override suspend fun getQueuedItems(limit: Int): List<SyncMediaEntity> =
         flow.value.filter {
             it.trashedAtMillis == null &&

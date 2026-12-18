@@ -60,6 +60,13 @@ class BackupEngine(
         val prefs = preferencesStore.preferences.value
         val items = mediaScanner(prefs.backupVideos, sinceModifiedSeconds)
         val inserted = syncRepository.ingestDiscoveredMedia(items)
+        if (sinceModifiedSeconds == null) {
+            val presentIds = items.mapTo(HashSet(items.size)) { it.mediaStoreId }
+            syncRepository.pruneDeletedLocalMedia(
+                presentMediaIds = presentIds,
+                includeVideos = prefs.backupVideos,
+            )
+        }
         indexPendingLocations()
         indexPendingSmartMetadata()
         preferencesStore.markScanCompleted(clockMillis())

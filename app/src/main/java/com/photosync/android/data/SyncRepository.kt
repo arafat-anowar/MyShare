@@ -149,6 +149,27 @@ class SyncRepository(
         syncMediaDao.deleteByIds(mediaIds.toList())
     }
 
+    /**
+     * Prunes stale local records whose MediaStore IDs were removed externally
+     * (e.g. deleted from the device's system gallery app).
+     */
+    suspend fun pruneDeletedLocalMedia(
+        presentMediaIds: Set<Long>,
+        includeVideos: Boolean = true,
+    ): Int {
+        val existingIds = if (includeVideos) {
+            syncMediaDao.getAllIds()
+        } else {
+            syncMediaDao.getAllPhotoIds()
+        }
+        val missingIds = existingIds.filter { it !in presentMediaIds }
+        if (missingIds.isEmpty()) return 0
+        missingIds.chunked(500).forEach { chunk ->
+            syncMediaDao.deleteByIds(chunk)
+        }
+        return missingIds.size
+    }
+
     suspend fun getUnindexedLocationItems(limit: Int = 150): List<SyncMediaEntity> =
         syncMediaDao.getUnindexedLocationItems(limit)
 
