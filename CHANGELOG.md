@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [3.3] - 2026-12-18
+
+### Added
+- `AI Tools` tab in `DesktopPhotoEditorScreen` with brush mask painting, solid/transparent background replacement options, strength slider, linear job progress indicator, cancel button, before/after toggle, and non-destructive `"Save AI copy"`.
+- `Settings -> Local AI Runtime & GPU` card displaying detected GPU & VRAM, active backend, Apache-2.0 local module verification, background AI job toggle (`acceptingJobs`), and live queue controls (`Cancel`, `Clear finished`).
+
 ## [3.2] - 2026-12-18
 
 ### Added

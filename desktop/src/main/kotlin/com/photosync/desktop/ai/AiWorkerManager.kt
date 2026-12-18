@@ -97,7 +97,24 @@ class AiWorkerManager(
     private val _jobSnapshots = MutableStateFlow<List<AiJobSnapshot>>(emptyList())
     val jobSnapshots: StateFlow<List<AiJobSnapshot>> = _jobSnapshots.asStateFlow()
 
+    private val _acceptingJobs = MutableStateFlow(true)
+    val acceptingJobs: StateFlow<Boolean> = _acceptingJobs.asStateFlow()
+
     val capabilities: AiCapabilitiesResponse by lazy { capabilitiesProvider() }
+
+    fun setAcceptingJobs(enabled: Boolean) {
+        _acceptingJobs.value = enabled
+    }
+
+    fun clearFinishedJobs() {
+        val terminalIds = jobs.values.filter { it.status.isTerminal }.map { it.jobId }
+        if (terminalIds.isEmpty()) return
+        terminalIds.forEach { id ->
+            val snap = jobs.remove(id)
+            snap?.resultPath?.let { path -> runCatching { Files.deleteIfExists(path) } }
+        }
+        publishSnapshots()
+    }
 
     init {
         AiModelLicenseRegistry.BUILTIN_V4_COMPONENTS.forEach { entry ->
@@ -112,6 +129,9 @@ class AiWorkerManager(
     }
 
     fun submit(request: AiCreateJobRequest): Result<AiJobStatusResponse> {
+        if (!_acceptingJobs.value) {
+            return Result.failure(IllegalStateException("Local AI worker is currently paused in PC Settings."))
+        }
         val caps = capabilities
         if (request.operation !in caps.supportedOperations) {
             return Result.failure(

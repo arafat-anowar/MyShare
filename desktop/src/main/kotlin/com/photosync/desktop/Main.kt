@@ -222,6 +222,8 @@ fun PhotoSyncDesktopShell(
     val serverStatus by server.status.collectAsState()
     val syncPaused by server.syncPaused.collectAsState()
     val desktopSettings by settingsStore.settings.collectAsState()
+    val aiAcceptingJobs by aiWorkerManager.acceptingJobs.collectAsState()
+    val aiJobSnapshots by aiWorkerManager.jobSnapshots.collectAsState()
     val pairedDevices by deviceStore.devices.collectAsState()
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
@@ -616,6 +618,12 @@ fun PhotoSyncDesktopShell(
                                 onDisablePin = { currentPin -> appLockManager.disablePin(currentPin) },
                                 onSetLockOnMinimize = { enabled -> appLockManager.setLockOnMinimize(enabled) },
                                 onLockAppNow = { appLockManager.lockNow() },
+                                aiCapabilities = aiWorkerManager.capabilities,
+                                aiAcceptingJobs = aiAcceptingJobs,
+                                aiJobs = aiJobSnapshots,
+                                onToggleAiAcceptingJobs = { enabled -> aiWorkerManager.setAcceptingJobs(enabled) },
+                                onCancelAiJob = { jobId -> aiWorkerManager.cancel(jobId) },
+                                onClearFinishedAiJobs = { aiWorkerManager.clearFinishedJobs() },
                             )
                         }
                     }

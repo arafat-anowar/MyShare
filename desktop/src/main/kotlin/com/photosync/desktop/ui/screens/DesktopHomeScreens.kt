@@ -42,6 +42,8 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.DesktopAppConfig
+import com.photosync.desktop.ai.AiJobSnapshot
+import com.photosync.desktop.ai.PcGpuCapabilitiesProbe
 import com.photosync.desktop.data.CustomAlbumRecord
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.data.MediaSearchEngine
@@ -58,6 +60,9 @@ import com.photosync.desktop.ui.theme.LocalSyncStatusColors
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import com.photosync.desktop.ui.theme.ThemeMode
 import com.photosync.shared.design.PhotoSyncRadiusTokens
+import com.photosync.shared.protocol.AiCapabilitiesResponse
+import com.photosync.shared.protocol.AiModelLicenseRegistry
+import java.util.Locale
 
 data class PhotosScreenState(
     val searchFilter: MediaSearchFilter = MediaSearchFilter(),
@@ -311,6 +316,12 @@ fun SettingsScreenShell(
     onDisablePin: (currentPin: String) -> Boolean = { true },
     onSetLockOnMinimize: (Boolean) -> Unit = {},
     onLockAppNow: () -> Unit = {},
+    aiCapabilities: AiCapabilitiesResponse = PcGpuCapabilitiesProbe.probe(),
+    aiAcceptingJobs: Boolean = true,
+    aiJobs: List<AiJobSnapshot> = emptyList(),
+    onToggleAiAcceptingJobs: (Boolean) -> Unit = {},
+    onCancelAiJob: (String) -> Unit = {},
+    onClearFinishedAiJobs: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -565,6 +576,107 @@ fun SettingsScreenShell(
                             checked = appLockState.lockOnMinimize,
                             onCheckedChange = onSetLockOnMinimize,
                         )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PhotoSyncSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md),
+            ) {
+                Text(
+                    text = "Local AI Runtime & GPU",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val vramLabel = if (aiCapabilities.vramGb > 0f) {
+                    String.format(Locale.US, " · %.1f GB VRAM", aiCapabilities.vramGb)
+                } else {
+                    ""
+                }
+                Text(
+                    text = "${aiCapabilities.gpuName}$vramLabel · Backend: ${aiCapabilities.backendName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "${aiCapabilities.supportedOperations.size} AI operations enabled · " +
+                        "${AiModelLicenseRegistry.BUILTIN_V4_COMPONENTS.size} Apache-2.0 local modules verified.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Accept background AI jobs", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Runs local AI Studio jobs and remote requests from paired phones on this PC.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = aiAcceptingJobs,
+                        onCheckedChange = onToggleAiAcceptingJobs,
+                    )
+                }
+
+                if (aiJobs.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Recent AI queue (${aiJobs.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (aiJobs.any { it.status.isTerminal }) {
+                            OutlinedButton(onClick = onClearFinishedAiJobs) {
+                                Text("Clear finished")
+                            }
+                        }
+                    }
+                    aiJobs.take(5).forEach { job ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                .padding(horizontal = PhotoSyncSpacing.md, vertical = PhotoSyncSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${job.operation.displayName} · ${job.fileName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "${job.status.name} (${job.progressPercent}%)" +
+                                        (job.statusMessage?.let { " - $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!job.status.isTerminal) {
+                                OutlinedButton(onClick = { onCancelAiJob(job.jobId) }) {
+                                    Text("Cancel")
+                                }
+                            }
+                        }
                     }
                 }
             }

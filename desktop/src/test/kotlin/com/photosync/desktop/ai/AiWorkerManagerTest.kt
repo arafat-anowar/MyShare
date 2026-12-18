@@ -107,6 +107,20 @@ class AiWorkerManagerTest {
             assertNotNull(cancelled)
             assertEquals(AiRemoteJobStatus.CANCELLED, cancelled.status)
             gate.complete(Unit)
+
+            manager.setAcceptingJobs(false)
+            val pausedSubmit = manager.submit(
+                AiCreateJobRequest(
+                    operation = AiOperationType.ENHANCE,
+                    fileName = "paused.jpg",
+                    imageBase64 = Base64.getEncoder().encodeToString(payload),
+                    imageSha256 = sha,
+                ),
+            )
+            assertTrue(pausedSubmit.isFailure)
+
+            manager.clearFinishedJobs()
+            assertTrue(manager.jobSnapshots.value.isEmpty())
         } finally {
             manager.close()
         }
