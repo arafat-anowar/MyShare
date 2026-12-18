@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import com.photosync.android.data.AlbumGroupSummary
 import com.photosync.android.ui.components.ThumbnailRequests
 import com.photosync.android.ui.components.rememberThumbnailRequest
 
@@ -384,12 +385,46 @@ fun CreateGroupSheet(
             )
 
             if (availableAlbums.isNotEmpty()) {
-                Text(
-                    text = "Select albums (${selectedKeys.size} selected)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val allSelected = selectedKeys.size == availableAlbums.size
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Select albums (${selectedKeys.size} selected)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Surface(
+                        onClick = {
+                            selectedKeys = if (allSelected) {
+                                emptySet()
+                            } else {
+                                availableAlbums.map { it.memberKey }.toSet()
+                            }
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (allSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        },
+                    ) {
+                        Text(
+                            text = if (allSelected) "Deselect all" else "Select all",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (allSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -599,6 +634,128 @@ private fun AlbumPickerRow(
                 tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
             )
+        }
+    }
+}
+
+/**
+ * Bottom sheet for adding chosen albums into an existing [AlbumGroupSummary].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SelectExistingGroupSheet(
+    groups: List<AlbumGroupSummary>,
+    selectedAlbumCount: Int,
+    optionByMemberKey: Map<String, GroupableAlbumOption>,
+    onDismiss: () -> Unit,
+    onSelectGroup: (Long) -> Unit,
+    onCreateNewGroupInstead: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Add $selectedAlbumCount ${if (selectedAlbumCount == 1) "album" else "albums"} to group",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(groups, key = { it.groupId }) { group ->
+                    val coverUri = group.memberKeys.firstNotNullOfOrNull { key ->
+                        optionByMemberKey[key]?.coverUri
+                    }
+                    Surface(
+                        onClick = { onSelectGroup(group.groupId) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surface),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (coverUri != null) {
+                                    val req = rememberThumbnailRequest(
+                                        context = LocalContext.current,
+                                        contentUri = coverUri,
+                                        targetSizePx = ThumbnailRequests.GRID_THUMB_PX,
+                                    )
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = group.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FolderCopy,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = group.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val count = group.memberKeys.size
+                                Text(
+                                    text = "$count ${if (count == 1) "album" else "albums"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            FilledTonalButton(
+                onClick = onCreateNewGroupInstead,
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Create new group instead", fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
