@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [2.3] - 2026-12-18
+
+### Added
+- Layered `EditorHistoryStack` (50-step Undo / Redo + Reset) and vector/text/brush renderer in `PhotoEditEngine` supporting freehand strokes, drop-shadow bold text labels, and 6 anti-aliased vector stickers (`Star`, `Heart`, `Smile`, `Check`, `Pin`, `Sparkle`).
+- `Markup` tab, color palette swatches, live freehand stroke overlay, click-to-place text & sticker annotation tools, and `Undo` / `Redo` toolbar controls in `DesktopPhotoEditorScreen`.
+
 ## [2.2] - 2026-12-18
 
 ### Added

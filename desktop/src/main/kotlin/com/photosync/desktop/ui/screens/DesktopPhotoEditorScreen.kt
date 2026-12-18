@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,12 +23,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +48,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,16 +63,23 @@ import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.editor.ColorAdjustments
 import com.photosync.desktop.editor.CropAspectPreset
 import com.photosync.desktop.editor.CropRect
+import com.photosync.desktop.editor.DrawStrokeLayer
+import com.photosync.desktop.editor.EditorHistoryStack
+import com.photosync.desktop.editor.NormalizedPoint
 import com.photosync.desktop.editor.PhotoEditEngine
 import com.photosync.desktop.editor.PhotoEditRecipe
 import com.photosync.desktop.editor.PhotoFilterPreset
 import com.photosync.desktop.editor.PhotoTransformState
+import com.photosync.desktop.editor.StickerKind
+import com.photosync.desktop.editor.StickerOverlayLayer
+import com.photosync.desktop.editor.TextOverlayLayer
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import com.photosync.shared.design.PhotoSyncRadiusTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.image.BufferedImage
 import java.nio.file.Paths
+import java.util.UUID
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -78,7 +91,23 @@ private enum class EditorToolTab(val label: String) {
     CROP("Crop"),
     ADJUST("Adjust"),
     FILTERS("Filters"),
+    MARKUP("Markup"),
 }
+
+private enum class MarkupToolMode(val label: String) {
+    DRAW("Draw"),
+    TEXT("Text"),
+    STICKER("Stickers"),
+}
+
+private val MARKUP_COLOR_SWATCHES: List<Pair<String, Int>> = listOf(
+    "White" to 0xFFFFFFFF.toInt(),
+    "Black" to 0xFF14181F.toInt(),
+    "Red" to 0xFFEF4444.toInt(),
+    "Amber" to 0xFFF59E0B.toInt(),
+    "Green" to 0xFF22C55E.toInt(),
+    "Blue" to 0xFF3B82F6.toInt(),
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -90,12 +119,26 @@ fun DesktopPhotoEditorScreen(
 ) {
     var sourceImage by remember(item.record.id) { mutableStateOf<BufferedImage?>(null) }
     var loadError by remember(item.record.id) { mutableStateOf<String?>(null) }
-    var recipe by remember(item.record.id) { mutableStateOf(PhotoEditRecipe()) }
+    var history by remember(item.record.id) { mutableStateOf(EditorHistoryStack()) }
+    val recipe = history.current
     var activeTab by remember(item.record.id) { mutableStateOf(EditorToolTab.CROP) }
     var activePreset by remember(item.record.id) { mutableStateOf(CropAspectPreset.FREE) }
+
+    var markupMode by remember(item.record.id) { mutableStateOf(MarkupToolMode.DRAW) }
+    var activeColorArgb by remember(item.record.id) { mutableStateOf(0xFFEF4444.toInt()) }
+    var brushWidthFraction by remember(item.record.id) { mutableStateOf(0.010f) }
+    var pendingText by remember(item.record.id) { mutableStateOf("PhotoSync") }
+    var textFontScale by remember(item.record.id) { mutableStateOf(1.0f) }
+    var activeStickerKind by remember(item.record.id) { mutableStateOf(StickerKind.STAR) }
+    var stickerSizeFraction by remember(item.record.id) { mutableStateOf(0.14f) }
+
     var isSaving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saveTrigger by remember { mutableStateOf(false) }
+
+    val pushRecipe: (PhotoEditRecipe) -> Unit = { next ->
+        history = history.push(next)
+    }
 
     LaunchedEffect(item.record.id, item.record.storedFilePath) {
         val loaded = withContext(Dispatchers.IO) {
@@ -128,6 +171,9 @@ fun DesktopPhotoEditorScreen(
                 transform = recipe.transform.copy(cropRect = CropRect.FULL),
                 adjustments = recipe.adjustments,
                 filterPreset = recipe.filterPreset,
+                strokes = recipe.strokes,
+                textOverlays = recipe.textOverlays,
+                stickerOverlays = recipe.stickerOverlays,
             )
             PhotoEditEngine.renderPreview(src, previewOnly, maxEdgePx = 1280)
         } else {
@@ -210,10 +256,22 @@ fun DesktopPhotoEditorScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                    OutlinedButton(
+                        enabled = !isSaving && history.canUndo,
+                        onClick = { history = history.undo() },
+                    ) {
+                        Text("Undo", color = Color(0xFFE8EDF4))
+                    }
+                    OutlinedButton(
+                        enabled = !isSaving && history.canRedo,
+                        onClick = { history = history.redo() },
+                    ) {
+                        Text("Redo", color = Color(0xFFE8EDF4))
+                    }
                     TextButton(
                         enabled = !isSaving && recipe.hasChanges,
                         onClick = {
-                            recipe = PhotoEditRecipe()
+                            history = history.reset()
                             activePreset = CropAspectPreset.FREE
                         },
                     ) {
@@ -277,9 +335,61 @@ fun DesktopPhotoEditorScreen(
                                 displayedSize = Size(dispW, dispH),
                                 onCropRectChange = { next ->
                                     activePreset = CropAspectPreset.FREE
-                                    recipe = recipe.copy(
-                                        transform = recipe.transform.copy(cropRect = next.normalized()),
+                                    pushRecipe(
+                                        recipe.copy(
+                                            transform = recipe.transform.copy(cropRect = next.normalized()),
+                                        ),
                                     )
+                                },
+                            )
+                        } else if (activeTab == EditorToolTab.MARKUP) {
+                            InteractiveMarkupPreview(
+                                bitmap = bmp,
+                                displayedOffset = Offset(offsetX, offsetY),
+                                displayedSize = Size(dispW, dispH),
+                                markupMode = markupMode,
+                                activeColorArgb = activeColorArgb,
+                                brushWidthFraction = brushWidthFraction,
+                                onCommitStroke = { points ->
+                                    if (points.isNotEmpty()) {
+                                        val layer = DrawStrokeLayer(
+                                            id = UUID.randomUUID().toString(),
+                                            points = points,
+                                            colorArgb = activeColorArgb,
+                                            widthFraction = brushWidthFraction,
+                                        )
+                                        pushRecipe(recipe.copy(strokes = recipe.strokes + layer))
+                                    }
+                                },
+                                onTapPlaceAnnotation = { pt ->
+                                    when (markupMode) {
+                                        MarkupToolMode.TEXT -> {
+                                            val clean = pendingText.trim()
+                                            if (clean.isNotEmpty()) {
+                                                val textLayer = TextOverlayLayer(
+                                                    id = UUID.randomUUID().toString(),
+                                                    text = clean,
+                                                    x = pt.x,
+                                                    y = pt.y,
+                                                    colorArgb = activeColorArgb,
+                                                    fontScale = textFontScale,
+                                                )
+                                                pushRecipe(recipe.copy(textOverlays = recipe.textOverlays + textLayer))
+                                            }
+                                        }
+                                        MarkupToolMode.STICKER -> {
+                                            val stickerLayer = StickerOverlayLayer(
+                                                id = UUID.randomUUID().toString(),
+                                                kind = activeStickerKind,
+                                                x = pt.x,
+                                                y = pt.y,
+                                                sizeFraction = stickerSizeFraction,
+                                                colorArgb = activeColorArgb,
+                                            )
+                                            pushRecipe(recipe.copy(stickerOverlays = recipe.stickerOverlays + stickerLayer))
+                                        }
+                                        MarkupToolMode.DRAW -> Unit
+                                    }
                                 },
                             )
                         } else {
@@ -307,9 +417,10 @@ fun DesktopPhotoEditorScreen(
                             .padding(PhotoSyncSpacing.lg),
                         verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
                         ) {
                             EditorToolTab.entries.forEach { tab ->
                                 FilterChip(
@@ -327,10 +438,10 @@ fun DesktopPhotoEditorScreen(
                                     activePreset = activePreset,
                                     previewWidth = orientedPreview?.width,
                                     previewHeight = orientedPreview?.height,
-                                    onTransformChange = { next -> recipe = recipe.copy(transform = next) },
+                                    onTransformChange = { next -> pushRecipe(recipe.copy(transform = next)) },
                                     onSelectPreset = { preset, fitted ->
                                         activePreset = preset
-                                        recipe = recipe.copy(transform = recipe.transform.copy(cropRect = fitted))
+                                        pushRecipe(recipe.copy(transform = recipe.transform.copy(cropRect = fitted)))
                                     },
                                 )
                             }
@@ -338,7 +449,7 @@ fun DesktopPhotoEditorScreen(
                                 AdjustmentsControlsPanel(
                                     adjustments = recipe.adjustments,
                                     onAdjustmentsChange = { next ->
-                                        recipe = recipe.copy(adjustments = next.clamped())
+                                        pushRecipe(recipe.copy(adjustments = next.clamped()))
                                     },
                                 )
                             }
@@ -347,7 +458,68 @@ fun DesktopPhotoEditorScreen(
                                     activePreset = recipe.filterPreset,
                                     thumbnails = filterThumbnails,
                                     onSelectFilter = { preset ->
-                                        recipe = recipe.copy(filterPreset = preset)
+                                        pushRecipe(recipe.copy(filterPreset = preset))
+                                    },
+                                )
+                            }
+                            EditorToolTab.MARKUP -> {
+                                MarkupControlsPanel(
+                                    markupMode = markupMode,
+                                    onSelectMode = { markupMode = it },
+                                    activeColorArgb = activeColorArgb,
+                                    onSelectColor = { activeColorArgb = it },
+                                    brushWidthFraction = brushWidthFraction,
+                                    onBrushWidthChange = { brushWidthFraction = it },
+                                    pendingText = pendingText,
+                                    onPendingTextChange = { pendingText = it },
+                                    textFontScale = textFontScale,
+                                    onTextFontScaleChange = { textFontScale = it },
+                                    activeStickerKind = activeStickerKind,
+                                    onSelectStickerKind = { activeStickerKind = it },
+                                    stickerSizeFraction = stickerSizeFraction,
+                                    onStickerSizeChange = { stickerSizeFraction = it },
+                                    onAddCenteredText = {
+                                        val clean = pendingText.trim()
+                                        if (clean.isNotEmpty()) {
+                                            pushRecipe(
+                                                recipe.copy(
+                                                    textOverlays = recipe.textOverlays + TextOverlayLayer(
+                                                        id = UUID.randomUUID().toString(),
+                                                        text = clean,
+                                                        x = 0.5f,
+                                                        y = 0.5f,
+                                                        colorArgb = activeColorArgb,
+                                                        fontScale = textFontScale,
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                    },
+                                    onAddCenteredSticker = {
+                                        pushRecipe(
+                                            recipe.copy(
+                                                stickerOverlays = recipe.stickerOverlays + StickerOverlayLayer(
+                                                    id = UUID.randomUUID().toString(),
+                                                    kind = activeStickerKind,
+                                                    x = 0.5f,
+                                                    y = 0.5f,
+                                                    sizeFraction = stickerSizeFraction,
+                                                    colorArgb = activeColorArgb,
+                                                ),
+                                            ),
+                                        )
+                                    },
+                                    hasMarkup = recipe.strokes.isNotEmpty() ||
+                                        recipe.textOverlays.isNotEmpty() ||
+                                        recipe.stickerOverlays.isNotEmpty(),
+                                    onClearMarkup = {
+                                        pushRecipe(
+                                            recipe.copy(
+                                                strokes = emptyList(),
+                                                textOverlays = emptyList(),
+                                                stickerOverlays = emptyList(),
+                                            ),
+                                        )
                                     },
                                 )
                             }
@@ -714,6 +886,231 @@ private fun InteractiveCropPreview(
             }
             listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { corner ->
                 drawCircle(Color.White, radius = 7f, center = corner)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MarkupControlsPanel(
+    markupMode: MarkupToolMode,
+    onSelectMode: (MarkupToolMode) -> Unit,
+    activeColorArgb: Int,
+    onSelectColor: (Int) -> Unit,
+    brushWidthFraction: Float,
+    onBrushWidthChange: (Float) -> Unit,
+    pendingText: String,
+    onPendingTextChange: (String) -> Unit,
+    textFontScale: Float,
+    onTextFontScaleChange: (Float) -> Unit,
+    activeStickerKind: StickerKind,
+    onSelectStickerKind: (StickerKind) -> Unit,
+    stickerSizeFraction: Float,
+    onStickerSizeChange: (Float) -> Unit,
+    onAddCenteredText: () -> Unit,
+    onAddCenteredSticker: () -> Unit,
+    hasMarkup: Boolean,
+    onClearMarkup: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md)) {
+        Text(text = "Markup Tools", style = MaterialTheme.typography.titleMedium)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs)) {
+            MarkupToolMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = markupMode == mode,
+                    onClick = { onSelectMode(mode) },
+                    label = { Text(mode.label) },
+                )
+            }
+        }
+
+        Text(text = "Color", style = MaterialTheme.typography.bodySmall, color = Color(0xFF93A0B1))
+        Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+            MARKUP_COLOR_SWATCHES.forEach { (_, argb) ->
+                val selected = activeColorArgb == argb
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(argb))
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color(0x55FFFFFF),
+                            shape = CircleShape,
+                        )
+                        .clickable { onSelectColor(argb) },
+                )
+            }
+        }
+
+        when (markupMode) {
+            MarkupToolMode.DRAW -> {
+                Text(
+                    text = "Drag on the photo to draw freehand strokes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF93A0B1),
+                )
+                EditorSliderRow(
+                    label = "Brush thickness ${(brushWidthFraction * 1000).roundToInt()} px/k",
+                    value = brushWidthFraction,
+                    range = 0.004f..0.030f,
+                    onValueChange = onBrushWidthChange,
+                )
+            }
+            MarkupToolMode.TEXT -> {
+                OutlinedTextField(
+                    value = pendingText,
+                    onValueChange = onPendingTextChange,
+                    label = { Text("Label text") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                EditorSliderRow(
+                    label = "Text size ${(textFontScale * 100).roundToInt()}%",
+                    value = textFontScale,
+                    range = 0.5f..2.2f,
+                    onValueChange = onTextFontScaleChange,
+                )
+                Text(
+                    text = "Click on the photo to place text, or center it:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF93A0B1),
+                )
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = pendingText.trim().isNotEmpty(),
+                    onClick = onAddCenteredText,
+                ) {
+                    Text("Place text centered", color = Color(0xFFE8EDF4))
+                }
+            }
+            MarkupToolMode.STICKER -> {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                ) {
+                    StickerKind.entries.forEach { kind ->
+                        FilterChip(
+                            selected = activeStickerKind == kind,
+                            onClick = { onSelectStickerKind(kind) },
+                            label = { Text(kind.label) },
+                        )
+                    }
+                }
+                EditorSliderRow(
+                    label = "Sticker size ${(stickerSizeFraction * 100).roundToInt()}%",
+                    value = stickerSizeFraction,
+                    range = 0.06f..0.28f,
+                    onValueChange = onStickerSizeChange,
+                )
+                Text(
+                    text = "Click anywhere on the photo to stamp sticker:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF93A0B1),
+                )
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onAddCenteredSticker,
+                ) {
+                    Text("Stamp ${activeStickerKind.label} centered", color = Color(0xFFE8EDF4))
+                }
+            }
+        }
+
+        if (hasMarkup) {
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onClearMarkup,
+            ) {
+                Text("Clear all markup", color = Color(0xFFFFB4AB))
+            }
+        }
+    }
+}
+
+@Composable
+private fun InteractiveMarkupPreview(
+    bitmap: ImageBitmap,
+    displayedOffset: Offset,
+    displayedSize: Size,
+    markupMode: MarkupToolMode,
+    activeColorArgb: Int,
+    brushWidthFraction: Float,
+    onCommitStroke: (List<NormalizedPoint>) -> Unit,
+    onTapPlaceAnnotation: (NormalizedPoint) -> Unit,
+) {
+    var livePoints by remember { mutableStateOf<List<NormalizedPoint>>(emptyList()) }
+
+    val toNormalized: (Offset) -> NormalizedPoint? = { pos ->
+        if (displayedSize.width <= 1f || displayedSize.height <= 1f) {
+            null
+        } else {
+            val nx = ((pos.x - displayedOffset.x) / displayedSize.width).coerceIn(0f, 1f)
+            val ny = ((pos.y - displayedOffset.y) / displayedSize.height).coerceIn(0f, 1f)
+            NormalizedPoint(nx, ny)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "Markup preview",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(markupMode, displayedOffset, displayedSize) {
+                    if (markupMode == MarkupToolMode.DRAW) {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                livePoints = listOfNotNull(toNormalized(offset))
+                            },
+                            onDragEnd = {
+                                if (livePoints.isNotEmpty()) {
+                                    onCommitStroke(livePoints)
+                                    livePoints = emptyList()
+                                }
+                            },
+                            onDragCancel = { livePoints = emptyList() },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val pt = toNormalized(change.position) ?: return@detectDragGestures
+                                livePoints = livePoints + pt
+                            },
+                        )
+                    } else {
+                        detectTapGestures { offset ->
+                            val pt = toNormalized(offset) ?: return@detectTapGestures
+                            onTapPlaceAnnotation(pt)
+                        }
+                    }
+                },
+        ) {
+            if (livePoints.size >= 2) {
+                val strokePath = Path().apply {
+                    val p0 = livePoints.first()
+                    moveTo(
+                        displayedOffset.x + p0.x * displayedSize.width,
+                        displayedOffset.y + p0.y * displayedSize.height,
+                    )
+                    for (i in 1 until livePoints.size) {
+                        val pi = livePoints[i]
+                        lineTo(
+                            displayedOffset.x + pi.x * displayedSize.width,
+                            displayedOffset.y + pi.y * displayedSize.height,
+                        )
+                    }
+                }
+                val strokePx = (brushWidthFraction * min(displayedSize.width, displayedSize.height)).coerceAtLeast(3f)
+                drawPath(
+                    path = strokePath,
+                    color = Color(activeColorArgb),
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
             }
         }
     }
