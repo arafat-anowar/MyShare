@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+val secretsProps = Properties().apply {
+    val file = rootProject.file("secrets.properties")
+    if (file.exists()) {
+        file.inputStream().use(::load)
+    }
 }
 
 android {
@@ -19,10 +28,35 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        val storePath = secretsProps.getProperty("RELEASE_STORE_FILE")
+            ?: System.getenv("RELEASE_STORE_FILE")
+        val storePass = secretsProps.getProperty("RELEASE_STORE_PASSWORD")
+            ?: System.getenv("RELEASE_STORE_PASSWORD")
+        val alias = secretsProps.getProperty("RELEASE_KEY_ALIAS")
+            ?: System.getenv("RELEASE_KEY_ALIAS")
+        val keyPass = secretsProps.getProperty("RELEASE_KEY_PASSWORD")
+            ?: System.getenv("RELEASE_KEY_PASSWORD")
+        if (!storePath.isNullOrBlank() && !storePass.isNullOrBlank() &&
+            !alias.isNullOrBlank() && !keyPass.isNullOrBlank()
+        ) {
+            val keystoreFile = file(storePath)
+            if (keystoreFile.exists()) {
+                create("release") {
+                    storeFile = keystoreFile
+                    storePassword = storePass
+                    keyAlias = alias
+                    keyPassword = keyPass
+                }
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
