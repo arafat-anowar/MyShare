@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.data.LibraryMediaItem
+import com.photosync.desktop.data.SmartMediaIndexRecord
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,6 +95,7 @@ fun PhotoInfoPanel(
     item: LibraryMediaItem,
     onShowInFolder: (LibraryMediaItem) -> Unit,
     onClosePanel: () -> Unit,
+    smartIndex: SmartMediaIndexRecord? = null,
     modifier: Modifier = Modifier,
 ) {
     val dimensions by produceState<Pair<Int, Int>?>(
@@ -166,6 +168,26 @@ fun PhotoInfoPanel(
                     InfoField("Backup path", item.record.relativePath)
                     InfoField("Location on PC", item.record.storedFilePath)
                     InfoField("SHA-256", item.record.sha256)
+                    if (smartIndex != null) {
+                        InfoField("Smart Category", smartIndex.autoCategory)
+                        if (smartIndex.tags.isNotEmpty()) {
+                            InfoField("AI Tags", smartIndex.tags.joinToString(", "))
+                        }
+                        if (smartIndex.faceCount > 0) {
+                            val faceLabel = smartIndex.faceClusterId ?: "Detected (${smartIndex.faceCount})"
+                            InfoField("People / Faces", faceLabel)
+                        }
+                        val sharpLabel = String.format(
+                            Locale.US,
+                            "%.0f (%s)",
+                            smartIndex.blurScore,
+                            if (smartIndex.isBlurry) "Blurry" else "Sharp",
+                        )
+                        InfoField("Sharpness", sharpLabel)
+                        if (smartIndex.ocrText.isNotBlank()) {
+                            InfoField("Detected Text (OCR)", smartIndex.ocrText)
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(PhotoSyncSpacing.xs))
                     OutlinedButton(

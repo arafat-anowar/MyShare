@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [5.4] - 2026-12-18
+
+### Added
+- Dedicated `Smart Gallery` destination in sidebar (`DesktopDestination.SMART`) with interactive views for **Memories**, **Auto Albums**, **People & Faces**, **Duplicates cleanup**, **Blurry Shots review**, and **Text & OCR search**, plus background re-indexing.
+- Home Memories strip above the main library grid, Smart Category & Blurry filter chips in `HomeToolbar`, and indexed Smart AI tags / sharpness / OCR metadata in `PhotoInfoPanel`.
+
 ## [5.3] - 2026-12-18
 
 ### Added

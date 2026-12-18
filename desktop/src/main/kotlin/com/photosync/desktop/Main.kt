@@ -47,6 +47,8 @@ import com.photosync.desktop.data.SafeTrashManager
 import com.photosync.desktop.editor.PhotoEditEngine
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.security.AppLockManager
+import com.photosync.desktop.smart.SmartGalleryCollections
+import com.photosync.desktop.smart.SmartGalleryIndexer
 import com.photosync.desktop.server.MdnsAdvertiser
 import com.photosync.desktop.server.PairingManager
 import com.photosync.desktop.server.PairingQrSession
@@ -83,6 +85,7 @@ import com.photosync.desktop.ui.screens.PhotosHomeScreen
 import com.photosync.desktop.ui.screens.PhotosScreenState
 import com.photosync.desktop.ui.screens.SelectionState
 import com.photosync.desktop.ui.screens.SettingsScreenShell
+import com.photosync.desktop.ui.screens.SmartGalleryScreen
 import com.photosync.desktop.ui.screens.TrashScreen
 import com.photosync.desktop.ui.screens.ViewerState
 import com.photosync.desktop.ui.theme.AppDataPaths
@@ -248,6 +251,16 @@ fun PhotoSyncDesktopShell(
     val pendingApproval by pairingManager.pendingApproval.collectAsState()
     val liveProgress by uploadSessionManager.liveProgress.collectAsState()
     val libraryItems by mediaRepository.observeLibraryMedia().collectAsState(initial = emptyList())
+    val smartIndexes by mediaRepository.observeSmartIndex().collectAsState(initial = emptyList())
+    val smartIndexer = remember(mediaRepository) { SmartGalleryIndexer(mediaRepository) }
+    val smartIndexProgress by smartIndexer.progress.collectAsState()
+    LaunchedEffect(smartIndexer) {
+        smartIndexer.startAutoIndexing(appScope, mediaRepository.observeLibraryMedia())
+    }
+    val smartIndexesById = remember(smartIndexes) { smartIndexes.associateBy { it.mediaId } }
+    val smartSnapshot = remember(libraryItems, smartIndexes) {
+        SmartGalleryCollections.buildSnapshot(libraryItems, smartIndexes)
+    }
     val privateItems by mediaRepository.observePrivateMedia().collectAsState(initial = emptyList())
     val appLockState by appLockManager.state.collectAsState()
     val trashedItems by mediaRepository.observeTrashedMedia().collectAsState(initial = emptyList())
@@ -452,6 +465,7 @@ fun PhotoSyncDesktopShell(
                                     items = libraryItems,
                                     filter = effectivePhotosState.searchFilter,
                                     deviceNamesById = deviceNamesById,
+                                    smartIndexesById = smartIndexesById,
                                 )
                                 val orderedHomeItems = DateGrouping.groupByDate(filtered).flatMap { it.items }
                                 PhotosHomeScreen(
@@ -500,6 +514,15 @@ fun PhotoSyncDesktopShell(
                                         selectedDestination = DesktopDestination.DEVICES
                                     },
                                     onChangeBackupFolder = { selectedDestination = DesktopDestination.SETTINGS },
+                                    smartIndexesById = smartIndexesById,
+                                    memories = smartSnapshot.memories,
+                                    onOpenMemoryInViewer = { memory ->
+                                        val first = memory.items.firstOrNull()
+                                        if (first != null) {
+                                            onViewerStateChange(ViewerState.openAt(memory.items, first.record.id))
+                                        }
+                                    },
+                                    onOpenSmartGallery = { selectedDestination = DesktopDestination.SMART },
                                 )
                             }
                             DesktopDestination.ALBUMS -> AlbumsScreen(
@@ -571,6 +594,42 @@ fun PhotoSyncDesktopShell(
                                 onCreateAlbumWithSelection = createAlbumWithSelection,
                                 onCopySelection = copyMediaItems,
                                 onExportSelection = exportMediaItems,
+                                onMoveSelectionToTrash = moveToTrash,
+                            )
+                            DesktopDestination.SMART -> SmartGalleryScreen(
+                                mediaItems = libraryItems,
+                                smartIndexesById = smartIndexesById,
+                                snapshot = smartSnapshot,
+                                indexProgress = smartIndexProgress,
+                                thumbnailLoader = thumbnailLoader,
+                                thumbnailSizeDp = effectivePhotosState.thumbnailSizeDp,
+                                customAlbums = customAlbums,
+                                onReindexLibrary = {
+                                    appScope.launch(Dispatchers.IO) {
+                                        smartIndexer.indexLibrary(libraryItems, forceReindex = true)
+                                    }
+                                },
+                                onOpenItem = { item, scopeItems ->
+                                    if (item.isVideo) {
+                                        DesktopMediaLauncher.openInDefaultApp(item.record.storedFilePath)
+                                    } else {
+                                        onViewerStateChange(ViewerState.openAt(scopeItems, item.record.id))
+                                    }
+                                },
+                                onEditItem = { item -> editingItem = item },
+                                onShowInFolder = { item ->
+                                    DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
+                                },
+                                onShowInfo = { item, scopeItems ->
+                                    onViewerStateChange(ViewerState.openAt(scopeItems, item.record.id, showInfoPanel = true))
+                                },
+                                onToggleFavorite = toggleFavorite,
+                                onSetSelectionFavorite = setSelectionFavorite,
+                                onAddSelectionToAlbum = addSelectionToAlbum,
+                                onCreateAlbumWithSelection = createAlbumWithSelection,
+                                onCopySelection = copyMediaItems,
+                                onExportSelection = exportMediaItems,
+                                onSetSelectionPrivate = setSelectionPrivate,
                                 onMoveSelectionToTrash = moveToTrash,
                             )
                             DesktopDestination.TRASH -> TrashScreen(
@@ -690,6 +749,7 @@ fun PhotoSyncDesktopShell(
                         infoPanelContent = { item ->
                             PhotoInfoPanel(
                                 item = item,
+                                smartIndex = smartIndexesById[item.record.id],
                                 onShowInFolder = { DesktopMediaLauncher.showInExplorer(it.record.storedFilePath) },
                                 onClosePanel = { onViewerStateChange(liveViewer.toggleInfo()) },
                             )

@@ -160,6 +160,9 @@ private fun countNonQueryFilters(filter: MediaSearchFilter): Int {
     if (filter.datePreset != DateRangePreset.ANY_TIME) count++
     if (!filter.albumName.isNullOrBlank()) count++
     if (!filter.deviceId.isNullOrBlank()) count++
+    if (!filter.smartCategory.isNullOrBlank()) count++
+    if (!filter.faceClusterId.isNullOrBlank()) count++
+    if (filter.onlyBlurry) count++
     return count
 }
 
@@ -289,6 +292,23 @@ private fun SearchFilterBar(
                 }
             }
 
+            FilterChip(
+                selected = searchFilter.onlyBlurry,
+                onClick = { onSearchFilterChange(searchFilter.copy(onlyBlurry = !searchFilter.onlyBlurry)) },
+                label = { Text("Blurry") },
+            )
+
+            listOf("Portraits", "Nature", "Documents", "Screenshots").forEach { cat ->
+                FilterChip(
+                    selected = searchFilter.smartCategory == cat,
+                    onClick = {
+                        val next = if (searchFilter.smartCategory == cat) null else cat
+                        onSearchFilterChange(searchFilter.copy(smartCategory = next))
+                    },
+                    label = { Text(cat) },
+                )
+            }
+
             if (searchFilter.hasActiveCriteria) {
                 Text(
                     text = "$filteredCount of $totalCount",
@@ -394,7 +414,7 @@ private fun SearchField(
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Search photos, albums, phones...",
+                    text = "Search photos, OCR text, tags, albums...",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

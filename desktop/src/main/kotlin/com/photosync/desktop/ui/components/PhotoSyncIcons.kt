@@ -329,6 +329,27 @@ object PhotoSyncIcons {
         }
     }
 
+    val Smart: ImageVector by lazy {
+        vectorIcon("Smart") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 3f)
+                lineTo(14.3f, 9.7f)
+                lineTo(21f, 12f)
+                lineTo(14.3f, 14.3f)
+                lineTo(12f, 21f)
+                lineTo(9.7f, 14.3f)
+                lineTo(3f, 12f)
+                lineTo(9.7f, 9.7f)
+                close()
+            }
+        }
+    }
+
     private inline fun vectorIcon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

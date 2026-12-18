@@ -2,6 +2,8 @@ package com.photosync.desktop.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,9 +55,11 @@ import com.photosync.desktop.data.CustomAlbumRecord
 import com.photosync.desktop.data.LibraryMediaItem
 import com.photosync.desktop.data.MediaSearchEngine
 import com.photosync.desktop.data.MediaSearchFilter
+import com.photosync.desktop.data.SmartMediaIndexRecord
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.security.AppLockState
 import com.photosync.desktop.security.PinSetupResult
+import com.photosync.desktop.smart.MemoryCollection
 import com.photosync.desktop.storage.DesktopSettings
 import com.photosync.desktop.storage.StorageUsageStats
 import com.photosync.desktop.ui.components.PhotoSyncIcons
@@ -123,6 +127,10 @@ fun PhotosHomeScreen(
     onThumbnailSizeChange: (Float) -> Unit,
     onShowPairingQr: () -> Unit,
     onChangeBackupFolder: () -> Unit,
+    smartIndexesById: Map<String, SmartMediaIndexRecord> = emptyMap(),
+    memories: List<MemoryCollection> = emptyList(),
+    onOpenMemoryInViewer: (MemoryCollection) -> Unit = {},
+    onOpenSmartGallery: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val deviceNamesById = pairedDevices.associate { it.deviceId to it.deviceName }
@@ -132,6 +140,7 @@ fun PhotosHomeScreen(
         items = mediaItems,
         filter = state.searchFilter,
         deviceNamesById = deviceNamesById,
+        smartIndexesById = smartIndexesById,
     )
     Column(
         modifier = modifier
@@ -177,6 +186,47 @@ fun PhotosHomeScreen(
                     vertical = PhotoSyncSpacing.md,
                 ),
             )
+        }
+
+        if (memories.isNotEmpty() && !state.searchFilter.hasActiveCriteria && selectionState.selectedIds.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                memories.take(4).forEach { memory ->
+                    Surface(
+                        shape = RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(PhotoSyncRadiusTokens.CARD.dp))
+                            .clickable { onOpenMemoryInViewer(memory) },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = PhotoSyncSpacing.md, vertical = PhotoSyncSpacing.sm),
+                        ) {
+                            Text(
+                                text = memory.badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = memory.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                OutlinedButton(onClick = onOpenSmartGallery) {
+                    Text("Smart Gallery")
+                }
+            }
         }
 
         if (visibleItems.isEmpty() || thumbnailLoader == null) {
