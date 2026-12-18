@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [6.0] - 2026-12-18
+
+### Released
+- Marked PhotoSync Windows V6.0 (Smart Gallery) ready for release (`APP_VERSION` `"6.0"`, `packageVersion` `"6.0.0"`), running 100% offline with Apache-2.0 SPDX checks (`AiModelLicenseRegistry.BUILTIN_V6_COMPONENTS`).
+- Consolidated V5.1–V5.9 features: Room SQLite v7 `smart_media_index` migration (`MIGRATION_6_7`), incremental background `SmartGalleryIndexer`, `SmartPhotoAnalyzer` (content tags, dHash duplicate detection, Laplacian blur detection, YCbCr face clustering, offline OCR), `MediaSearchEngine` Smart Gallery search, `SmartGalleryCollections` (`Memories`, `Auto Albums`, `People & Faces`, `Duplicates`, `Blurry Shots`), `SmartGalleryScreen`, Home Memories strip, and `PhotoInfoPanel` Smart AI metadata.
+- Verified end-to-end via `V6SmartGalleryEndToEndTest` and built standalone `PhotoSync.exe` + `PhotoSync-6.0.0.msi`.
+
 ## [5.4] - 2026-12-18
 
 ### Added

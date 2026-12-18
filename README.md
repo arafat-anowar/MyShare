@@ -5,7 +5,7 @@ Local-network photo and video backup server and gallery for Windows 10 and 11, b
 ## Project Structure
 
 - `shared/` — Pure Kotlin module containing protocol models, constants, QR payload parsing, shared design tokens, and SHA-256 hashing utilities (kept compatible with the PhotoSync Android client)
-- `desktop/` — Compose Multiplatform Desktop application module (HTTPS backup server, pairing QR + confirmation, resumable 4 MB chunked uploads, Room SQLite v6 library, search filters, Favorites & custom albums, safe 30-day Trash, clipboard/folder sharing, phone restore download endpoint, PBKDF2 App Lock & gated Private album, multi-device filtering, EXIF GPS locations map, month/year timeline scrubber, non-destructive Basic Photo Editor, Local AI Editing Studio & V5 Generative AI studio + `/ai/*` background worker queue with optional Diffusers bridge & opt-in cloud endpoint, system tray, auto-start, sync history, and `.msi` packaging)
+- `desktop/` — Compose Multiplatform Desktop application module (HTTPS backup server, pairing QR + confirmation, resumable 4 MB chunked uploads, Room SQLite v7 library + `smart_media_index`, search filters across filenames/OCR/tags, Favorites & custom albums, safe 30-day Trash, clipboard/folder sharing, phone restore download endpoint, PBKDF2 App Lock & gated Private album, multi-device filtering, EXIF GPS locations map, month/year timeline scrubber, non-destructive Basic Photo Editor, Local AI Editing Studio & V5 Generative AI studio + `/ai/*` background worker queue, offline V6 Smart Gallery — Memories, Auto Albums, People/Face clustering, Duplicate/Blurry cleanup, and OCR search, system tray, auto-start, sync history, and `.msi` packaging)
 
 ## Requirements
 
