@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [4.1] - 2026-12-18
+
+### Added
+- V5 generative runtime configuration store (`GenerativeRuntimeSettingsStore`, `GenerativeExecutionMode`), Python Diffusers bridge check, and explicit Cloud API opt-in (disabled by default).
+- Dynamic GPU & opt-in cloud capability resolution in `PcGpuCapabilitiesProbe` exposing `GENERATIVE_ADD`, `GENERATIVE_REPLACE`, `EXPAND_CANVAS`, `SKY_REPLACE`, `STYLE_TRANSFER`, and `PROMPT_EDIT` in `/ai/capabilities` when a capable GPU or valid opt-in cloud provider is active, plus V5 SPDX license checks.
+
 ## [4.0] - 2026-12-18
 
 ### Released

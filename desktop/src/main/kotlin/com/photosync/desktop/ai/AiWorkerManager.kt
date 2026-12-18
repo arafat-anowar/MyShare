@@ -100,7 +100,8 @@ class AiWorkerManager(
     private val _acceptingJobs = MutableStateFlow(true)
     val acceptingJobs: StateFlow<Boolean> = _acceptingJobs.asStateFlow()
 
-    val capabilities: AiCapabilitiesResponse by lazy { capabilitiesProvider() }
+    val capabilities: AiCapabilitiesResponse
+        get() = capabilitiesProvider()
 
     fun setAcceptingJobs(enabled: Boolean) {
         _acceptingJobs.value = enabled
@@ -118,6 +119,9 @@ class AiWorkerManager(
 
     init {
         AiModelLicenseRegistry.BUILTIN_V4_COMPONENTS.forEach { entry ->
+            AiModelLicenseRegistry.requirePermitted(entry)
+        }
+        AiModelLicenseRegistry.BUILTIN_V5_COMPONENTS.forEach { entry ->
             AiModelLicenseRegistry.requirePermitted(entry)
         }
         Files.createDirectories(workspaceDir)

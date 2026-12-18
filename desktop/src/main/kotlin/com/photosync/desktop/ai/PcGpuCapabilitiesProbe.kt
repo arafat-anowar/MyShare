@@ -7,33 +7,69 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Probes local Windows GPU hardware once without blocking server startup,
- * falling back to JVM CPU execution if no discrete GPU is reported.
+ * exposing V5 generative operations when a capable local GPU or explicit
+ * opt-in Cloud API runtime is active.
  */
 object PcGpuCapabilitiesProbe {
 
     val V4_OPERATIONS: List<AiOperationType> = AiOperationType.entries.filterNot { it.isGenerativeV5 }
+    val V5_OPERATIONS: List<AiOperationType> = AiOperationType.entries.toList()
 
-    fun probe(supportedOperations: List<AiOperationType> = V4_OPERATIONS): AiCapabilitiesResponse {
-        val detected = runCatching { queryWindowsVideoControllers() }.getOrNull()
-        return if (detected != null) {
-            AiCapabilitiesResponse(
+    private val cachedHardwareGpu: Pair<String, Float>? by lazy {
+        runCatching { queryWindowsVideoControllers() }.getOrNull()
+    }
+
+    fun probe(
+        generativeSettings: GenerativeRuntimeSettings = GenerativeRuntimeSettings(),
+    ): AiCapabilitiesResponse = resolveCapabilities(
+        hardwareGpu = cachedHardwareGpu,
+        generativeSettings = generativeSettings,
+    )
+
+    internal fun resolveCapabilities(
+        hardwareGpu: Pair<String, Float>?,
+        generativeSettings: GenerativeRuntimeSettings,
+    ): AiCapabilitiesResponse {
+        val useCloud = generativeSettings.hasValidCloudOptIn &&
+            (generativeSettings.mode == GenerativeExecutionMode.CLOUD_OPT_IN || hardwareGpu == null)
+
+        if (useCloud) {
+            return AiCapabilitiesResponse(
                 gpuAvailable = true,
-                gpuName = detected.first,
-                vramGb = detected.second,
-                backendName = detectBackendName(detected.first),
+                gpuName = hardwareGpu?.first ?: "Cloud Generative Worker",
+                vramGb = hardwareGpu?.second ?: 0f,
+                backendName = "Cloud API (Opt-In)",
                 maxUpscaleFactor = 4,
-                supportedOperations = supportedOperations,
-            )
-        } else {
-            AiCapabilitiesResponse(
-                gpuAvailable = false,
-                gpuName = "CPU (${Runtime.getRuntime().availableProcessors()} threads)",
-                vramGb = 0f,
-                backendName = "JVM CPU",
-                maxUpscaleFactor = 4,
-                supportedOperations = supportedOperations,
+                supportedOperations = V5_OPERATIONS,
             )
         }
+
+        if (hardwareGpu != null) {
+            val baseBackend = detectBackendName(hardwareGpu.first)
+            val backend = if (generativeSettings.mode == GenerativeExecutionMode.LOCAL_PYTHON_BRIDGE) {
+                "$baseBackend / Diffusers"
+            } else {
+                baseBackend
+            }
+            return AiCapabilitiesResponse(
+                gpuAvailable = true,
+                gpuName = hardwareGpu.first,
+                vramGb = hardwareGpu.second,
+                backendName = backend,
+                maxUpscaleFactor = 4,
+                supportedOperations = V5_OPERATIONS,
+            )
+        }
+
+        return AiCapabilitiesResponse(
+            gpuAvailable = false,
+            gpuName = "CPU (${Runtime.getRuntime().availableProcessors()} threads)",
+            vramGb = 0f,
+            backendName = "JVM CPU",
+            maxUpscaleFactor = 4,
+            supportedOperations = V4_OPERATIONS,
+            unavailableReason = "No capable GPU detected. Connect a GPU or enable Opt-In Cloud AI in Settings for V5 Generative editing.",
+        )
     }
 
     internal fun detectBackendName(gpuName: String): String {
