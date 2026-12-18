@@ -153,6 +153,34 @@ class SmartGalleryV6Test {
     }
 
     @Test
+    fun `cleanup engine prefers higher resolution and higher quality size over recompressed copies`() {
+        val originalFullRes = sampleItem(
+            id = 20,
+            sizeBytes = 4_200_000L,
+            perceptualHash = "aaaaaaaaaaaaaaaa",
+            blurScore = 62f,
+        )
+        val compressedThumb = sampleItem(
+            id = 21,
+            sizeBytes = 190_000L,
+            perceptualHash = "aaaaaaaaaaaaaaab",
+            blurScore = 95f,
+        )
+        val qualityMap = mapOf(
+            20L to PhotoQualityInfo(width = 4000, height = 3000),
+            21L to PhotoQualityInfo(width = 1280, height = 960),
+        )
+
+        val groups = SmartCleanupEngine.findDuplicateGroups(
+            items = listOf(compressedThumb, originalFullRes),
+            qualityByMediaId = qualityMap,
+        )
+        assertEquals(1, groups.size)
+        assertEquals(20L, groups.first().suggestedKeepId)
+        assertEquals(190_000L, groups.first().potentialSavingsBytes)
+    }
+
+    @Test
     fun `semantic search matches OCR text, scene tags, named people, and smart categories`() {
         val docShot = sampleItem(
             id = 10,

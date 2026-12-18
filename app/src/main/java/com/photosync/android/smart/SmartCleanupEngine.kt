@@ -1,9 +1,20 @@
 package com.photosync.android.smart
 
 import com.photosync.android.data.SyncMediaEntity
+import com.photosync.android.data.SyncStatus
 
 /**
- * A cluster of identical or visually near-duplicate photos with a suggested best keep candidate.
+ * Resolution metadata for ranking duplicate image quality accurately.
+ */
+data class PhotoQualityInfo(
+    val width: Int,
+    val height: Int,
+) {
+    val pixels: Long get() = width.toLong().coerceAtLeast(0L) * height.toLong().coerceAtLeast(0L)
+}
+
+/**
+ * A cluster of identical or visually near-duplicate photos with a suggested highest-quality keep candidate.
  */
 data class DuplicateGroup(
     val groupId: String,
@@ -20,7 +31,8 @@ object SmartCleanupEngine {
 
     fun findDuplicateGroups(
         items: List<SyncMediaEntity>,
-        maxHammingDistance: Int = 5,
+        maxHammingDistance: Int = 6,
+        qualityByMediaId: Map<Long, PhotoQualityInfo> = emptyMap(),
     ): List<DuplicateGroup> {
         val photos = items.filter { !it.isVideo && it.trashedAtMillis == null && !it.isHidden }
         if (photos.size < 2) return emptyList()
@@ -34,7 +46,7 @@ object SmartCleanupEngine {
             .values
             .filter { it.size > 1 }
             .forEachIndexed { idx, bucket ->
-                val sorted = sortBestFirst(bucket)
+                val sorted = sortBestFirst(bucket, qualityByMediaId)
                 val keep = sorted.first()
                 sorted.forEach { assignedIds += it.mediaStoreId }
                 val savings = sorted.drop(1).sumOf { it.sizeBytes.coerceAtLeast(0L) }
@@ -68,7 +80,7 @@ object SmartCleanupEngine {
                 }
             }
             if (cluster.size > 1) {
-                val sorted = sortBestFirst(cluster)
+                val sorted = sortBestFirst(cluster, qualityByMediaId)
                 val keep = sorted.first()
                 val savings = sorted.drop(1).sumOf { it.sizeBytes.coerceAtLeast(0L) }
                 groups += DuplicateGroup(
@@ -97,10 +109,24 @@ object SmartCleanupEngine {
                 item.blurScore < threshold
         }.sortedBy { it.blurScore ?: Float.MAX_VALUE }
 
-    private fun sortBestFirst(bucket: List<SyncMediaEntity>): List<SyncMediaEntity> =
+    /**
+     * Ranks candidates highest-quality first:
+     * 1) Higher pixel resolution (megapixels),
+     * 2) Meaningfully higher file quality / bitrate tier (~400KB buckets),
+     * 3) User favorite,
+     * 4) Higher sharpness (blurScore),
+     * 5) Synced copy & exact byte size.
+     */
+    private fun sortBestFirst(
+        bucket: List<SyncMediaEntity>,
+        qualityByMediaId: Map<Long, PhotoQualityInfo>,
+    ): List<SyncMediaEntity> =
         bucket.sortedWith(
-            compareByDescending<SyncMediaEntity> { it.isFavorite }
+            compareByDescending<SyncMediaEntity> { qualityByMediaId[it.mediaStoreId]?.pixels ?: 0L }
+                .thenByDescending { it.sizeBytes.coerceAtLeast(0L) / 400_000L }
+                .thenByDescending { it.isFavorite }
                 .thenByDescending { it.blurScore ?: 0f }
+                .thenByDescending { it.syncStatus == SyncStatus.SYNCED }
                 .thenByDescending { it.sizeBytes }
                 .thenByDescending { it.takenAtMillis ?: it.modifiedAtMillis },
         )

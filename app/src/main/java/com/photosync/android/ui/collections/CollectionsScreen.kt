@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.FilterNone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Icon
@@ -430,8 +431,8 @@ fun CollectionsScreen(
                         onClick = onPeopleClick,
                     )
                     CollectionFilterPill(
-                        icon = Icons.Outlined.AutoFixHigh,
-                        label = "Smart Cleanup ($smartCleanupCount)",
+                        icon = Icons.Rounded.FilterNone,
+                        label = "Duplicate detector ($smartCleanupCount)",
                         onClick = onSmartCleanupClick,
                     )
                     CollectionFilterPill(
