@@ -38,6 +38,7 @@ import com.photosync.desktop.data.DesktopDatabaseFactory
 import com.photosync.desktop.data.MediaRepository
 import com.photosync.desktop.data.MediaSearchEngine
 import com.photosync.desktop.data.SafeTrashManager
+import com.photosync.desktop.editor.PhotoEditEngine
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.security.AppLockManager
 import com.photosync.desktop.server.MdnsAdvertiser
@@ -64,6 +65,7 @@ import com.photosync.desktop.ui.components.ThumbnailBitmapLoader
 import com.photosync.desktop.ui.screens.AlbumsScreen
 import com.photosync.desktop.ui.screens.AppLockScreen
 import com.photosync.desktop.ui.screens.DateGrouping
+import com.photosync.desktop.ui.screens.DesktopPhotoEditorScreen
 import com.photosync.desktop.ui.screens.DesktopPhotoViewer
 import com.photosync.desktop.ui.screens.DevicesScreen
 import com.photosync.desktop.ui.screens.HistoryScreen
@@ -206,6 +208,7 @@ fun PhotoSyncDesktopShell(
     var selectionState by remember { mutableStateOf(SelectionState()) }
     var autoStartMessage by remember { mutableStateOf<String?>(null) }
     var sharingMessage by remember { mutableStateOf<String?>(null) }
+    var editingItem by remember { mutableStateOf<LibraryMediaItem?>(null) }
     var qrSession by remember { mutableStateOf<PairingQrSession?>(null) }
 
     val serverStatus by server.status.collectAsState()
@@ -434,6 +437,7 @@ fun PhotoSyncDesktopShell(
                                             onViewerStateChange(ViewerState.openAt(orderedHomeItems, item.record.id))
                                         }
                                     },
+                                    onEditItem = { item -> editingItem = item },
                                     onShowInFolder = { item ->
                                         DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
                                     },
@@ -484,6 +488,7 @@ fun PhotoSyncDesktopShell(
                                         onViewerStateChange(ViewerState.openAt(ordered, item.record.id))
                                     }
                                 },
+                                onEditItem = { item -> editingItem = item },
                                 onShowInFolder = { item ->
                                     DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
                                 },
@@ -519,6 +524,7 @@ fun PhotoSyncDesktopShell(
                                         onViewerStateChange(ViewerState.openAt(ordered, item.record.id))
                                     }
                                 },
+                                onEditItem = { item -> editingItem = item },
                                 onShowInFolder = { item ->
                                     DesktopMediaLauncher.showInExplorer(item.record.storedFilePath)
                                 },
@@ -630,6 +636,7 @@ fun PhotoSyncDesktopShell(
                         onNext = { onViewerStateChange(liveViewer.next()) },
                         onToggleInfo = { onViewerStateChange(liveViewer.toggleInfo()) },
                         onToggleFavorite = toggleFavorite,
+                        onEditItem = { item -> editingItem = item },
                         onCopyItem = { item -> copyMediaItems(listOf(item)) },
                         onExportItem = { item -> exportMediaItems(listOf(item)) },
                         onMoveToTrash = { item -> moveToTrash(setOf(item.record.id)) },
@@ -649,6 +656,29 @@ fun PhotoSyncDesktopShell(
                         },
                     )
                 }
+            }
+
+            editingItem?.let { targetEditItem ->
+                DesktopPhotoEditorScreen(
+                    item = targetEditItem,
+                    onSaveAsCopy = { recipe ->
+                        runCatching {
+                            PhotoEditEngine.saveEditedCopy(
+                                sourceItem = targetEditItem,
+                                recipe = recipe,
+                                backupRoot = desktopSettings.backupFolder,
+                                mediaRepository = mediaRepository,
+                                thumbnailGenerator = thumbnailGenerator,
+                            )
+                        }
+                    },
+                    onClose = { savedCopy ->
+                        editingItem = null
+                        if (savedCopy != null) {
+                            sharingMessage = "Saved edited copy: ${savedCopy.record.fileName}"
+                        }
+                    },
+                )
             }
 
             sharingMessage?.let { statusText ->

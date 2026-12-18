@@ -87,6 +87,7 @@ fun DesktopPhotoViewer(
     onNext: () -> Unit,
     onToggleInfo: () -> Unit,
     onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
+    onEditItem: ((LibraryMediaItem) -> Unit)? = null,
     onCopyItem: ((LibraryMediaItem) -> Unit)? = null,
     onExportItem: ((LibraryMediaItem) -> Unit)? = null,
     onMoveToTrash: ((LibraryMediaItem) -> Unit)? = null,
@@ -168,6 +169,11 @@ fun DesktopPhotoViewer(
                                     text = if (item.isFavorite) "Favorited" else "Favorite",
                                     color = Color(0xFFE8EDF4),
                                 )
+                            }
+                        }
+                        if (onEditItem != null && !item.isVideo) {
+                            OutlinedButton(onClick = { onEditItem(item) }) {
+                                Text("Edit", color = Color(0xFFE8EDF4))
                             }
                         }
                         if (onCopyItem != null) {

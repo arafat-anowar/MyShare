@@ -131,6 +131,7 @@ fun DesktopPhotoGrid(
     selectionState: SelectionState,
     onSelectionChange: (SelectionState) -> Unit,
     onOpenItem: (LibraryMediaItem) -> Unit,
+    onEditItem: ((LibraryMediaItem) -> Unit)? = null,
     onShowInFolder: (LibraryMediaItem) -> Unit,
     onShowInfo: (LibraryMediaItem) -> Unit,
     onToggleFavorite: ((LibraryMediaItem) -> Unit)? = null,
@@ -309,6 +310,11 @@ fun DesktopPhotoGrid(
                             onDoubleClick = {
                                 focusRequester.requestFocus()
                                 onOpenItem(item)
+                            },
+                            onEdit = if (onEditItem != null && !item.isVideo) {
+                                { onEditItem(item) }
+                            } else {
+                                null
                             },
                             onShowInFolder = { onShowInFolder(item) },
                             onShowInfo = { onShowInfo(item) },
@@ -560,6 +566,7 @@ fun PhotoGridThumbnailTile(
     thumbnailLoader: ThumbnailBitmapLoader,
     onClick: (ctrlPressed: Boolean, shiftPressed: Boolean) -> Unit,
     onDoubleClick: () -> Unit,
+    onEdit: (() -> Unit)? = null,
     onShowInFolder: () -> Unit,
     onShowInfo: () -> Unit,
     onToggleFavorite: (() -> Unit)? = null,
@@ -705,6 +712,15 @@ fun PhotoGridThumbnailTile(
                     onDoubleClick()
                 },
             )
+            if (onEdit != null) {
+                DropdownMenuItem(
+                    text = { Text("Edit") },
+                    onClick = {
+                        menuExpanded = false
+                        onEdit()
+                    },
+                )
+            }
             if (onToggleFavorite != null) {
                 DropdownMenuItem(
                     text = { Text(if (item.isFavorite) "Remove favorite" else "Favorite") },

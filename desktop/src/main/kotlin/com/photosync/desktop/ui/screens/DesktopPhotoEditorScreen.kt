@@ -1,0 +1,534 @@
+package com.photosync.desktop.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.photosync.desktop.data.LibraryMediaItem
+import com.photosync.desktop.editor.CropAspectPreset
+import com.photosync.desktop.editor.CropRect
+import com.photosync.desktop.editor.PhotoEditEngine
+import com.photosync.desktop.editor.PhotoEditRecipe
+import com.photosync.desktop.editor.PhotoTransformState
+import com.photosync.desktop.ui.theme.PhotoSyncSpacing
+import com.photosync.shared.design.PhotoSyncRadiusTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.awt.image.BufferedImage
+import java.nio.file.Paths
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+private enum class CropDragHandle {
+    NONE, MOVE, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DesktopPhotoEditorScreen(
+    item: LibraryMediaItem,
+    onSaveAsCopy: suspend (PhotoEditRecipe) -> Result<LibraryMediaItem>,
+    onClose: (savedCopy: LibraryMediaItem?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var sourceImage by remember(item.record.id) { mutableStateOf<BufferedImage?>(null) }
+    var loadError by remember(item.record.id) { mutableStateOf<String?>(null) }
+    var recipe by remember(item.record.id) { mutableStateOf(PhotoEditRecipe()) }
+    var activePreset by remember(item.record.id) { mutableStateOf(CropAspectPreset.FREE) }
+    var isSaving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var saveTrigger by remember { mutableStateOf(false) }
+
+    LaunchedEffect(item.record.id, item.record.storedFilePath) {
+        val loaded = withContext(Dispatchers.IO) {
+            PhotoEditEngine.loadSourceImage(Paths.get(item.record.storedFilePath))
+        }
+        if (loaded == null) {
+            loadError = "Unable to decode photo file for editing."
+        } else {
+            sourceImage = loaded
+        }
+    }
+
+    val orientedPreview = remember(sourceImage, recipe.transform.normalizedRotation, recipe.transform.flipHorizontal, recipe.transform.flipVertical) {
+        val src = sourceImage ?: return@remember null
+        val previewRecipe = PhotoEditRecipe(
+            transform = recipe.transform.copy(cropRect = CropRect.FULL),
+        )
+        PhotoEditEngine.renderPreview(src, previewRecipe, maxEdgePx = 1280)
+    }
+
+    val previewBitmap = remember(orientedPreview) {
+        orientedPreview?.toComposeImageBitmap()
+    }
+
+    if (saveTrigger) {
+        LaunchedEffect(saveTrigger) {
+            isSaving = true
+            saveError = null
+            val result = withContext(Dispatchers.IO) { onSaveAsCopy(recipe) }
+            isSaving = false
+            saveTrigger = false
+            result.onSuccess { savedCopy ->
+                onClose(savedCopy)
+            }.onFailure { err ->
+                saveError = err.message ?: "Failed to save edited copy."
+            }
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = Color(0xFF0A0E14),
+        contentColor = Color(0xFFE8EDF4),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF141A22))
+                    .padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    OutlinedButton(
+                        enabled = !isSaving,
+                        onClick = { onClose(null) },
+                    ) {
+                        Text("Cancel", color = Color(0xFFE8EDF4))
+                    }
+                    Column {
+                        Text(
+                            text = "Edit: ${item.record.fileName}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFE8EDF4),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val dimLabel = orientedPreview?.let {
+                            val norm = recipe.transform.cropRect.normalized()
+                            val w = (it.width * norm.width).roundToInt()
+                            val h = (it.height * norm.height).roundToInt()
+                            "Preview ${w}x${h} (non-destructive copy)"
+                        } ?: "Loading image..."
+                        Text(
+                            text = dimLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF93A0B1),
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm)) {
+                    TextButton(
+                        enabled = !isSaving && recipe.hasChanges,
+                        onClick = {
+                            recipe = PhotoEditRecipe()
+                            activePreset = CropAspectPreset.FREE
+                        },
+                    ) {
+                        Text("Reset", color = Color(0xFFE8EDF4))
+                    }
+                    Button(
+                        enabled = !isSaving && sourceImage != null && recipe.hasChanges,
+                        onClick = { saveTrigger = true },
+                    ) {
+                        Text(if (isSaving) "Saving copy..." else "Save as copy")
+                    }
+                }
+            }
+
+            if (saveError != null) {
+                Text(
+                    text = saveError.orEmpty(),
+                    color = Color(0xFFFFB4AB),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = PhotoSyncSpacing.lg, vertical = PhotoSyncSpacing.xs),
+                )
+            }
+
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // Center interactive crop canvas
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(PhotoSyncSpacing.xl),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = previewBitmap
+                    if (loadError != null) {
+                        Text(
+                            text = loadError.orEmpty(),
+                            color = Color(0xFFFFB4AB),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else if (bmp == null) {
+                        Text(
+                            text = "Loading photo...",
+                            color = Color(0xFF93A0B1),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        val density = LocalDensity.current
+                        val boxWidthPx = with(density) { maxWidth.toPx() }
+                        val boxHeightPx = with(density) { maxHeight.toPx() }
+                        val scale = min(boxWidthPx / bmp.width.toFloat(), boxHeightPx / bmp.height.toFloat())
+                        val dispW = bmp.width * scale
+                        val dispH = bmp.height * scale
+                        val offsetX = (boxWidthPx - dispW) / 2f
+                        val offsetY = (boxHeightPx - dispH) / 2f
+
+                        InteractiveCropPreview(
+                            bitmap = bmp,
+                            cropRect = recipe.transform.cropRect,
+                            displayedOffset = Offset(offsetX, offsetY),
+                            displayedSize = Size(dispW, dispH),
+                            onCropRectChange = { next ->
+                                activePreset = CropAspectPreset.FREE
+                                recipe = recipe.copy(
+                                    transform = recipe.transform.copy(cropRect = next.normalized()),
+                                )
+                            },
+                        )
+                    }
+                }
+
+                // Right control rail
+                Surface(
+                    modifier = Modifier.width(300.dp).fillMaxHeight(),
+                    color = Color(0xFF141A22),
+                    contentColor = Color(0xFFE8EDF4),
+                ) {
+                    val scrollState = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .verticalScroll(scrollState)
+                            .padding(PhotoSyncSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
+                    ) {
+                        Text(
+                            text = "Rotate & Flip",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    recipe = recipe.copy(transform = recipe.transform.rotateLeft90())
+                                },
+                            ) {
+                                Text("Rotate -90°", color = Color(0xFFE8EDF4))
+                            }
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    recipe = recipe.copy(transform = recipe.transform.rotateRight90())
+                                },
+                            ) {
+                                Text("Rotate +90°", color = Color(0xFFE8EDF4))
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    recipe = recipe.copy(transform = recipe.transform.toggleFlipHorizontal())
+                                },
+                            ) {
+                                Text(
+                                    text = if (recipe.transform.flipHorizontal) "Flipped H" else "Flip H",
+                                    color = if (recipe.transform.flipHorizontal) MaterialTheme.colorScheme.primary else Color(0xFFE8EDF4),
+                                )
+                            }
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    recipe = recipe.copy(transform = recipe.transform.toggleFlipVertical())
+                                },
+                            ) {
+                                Text(
+                                    text = if (recipe.transform.flipVertical) "Flipped V" else "Flip V",
+                                    color = if (recipe.transform.flipVertical) MaterialTheme.colorScheme.primary else Color(0xFFE8EDF4),
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Crop Aspect Preset",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+                        ) {
+                            CropAspectPreset.entries.forEach { preset ->
+                                FilterChip(
+                                    selected = activePreset == preset,
+                                    onClick = {
+                                        activePreset = preset
+                                        val img = orientedPreview
+                                        val fitted = if (img != null) {
+                                            CropRect.centeredForAspectRatio(preset.ratio, img.width, img.height)
+                                        } else {
+                                            CropRect.FULL
+                                        }
+                                        recipe = recipe.copy(
+                                            transform = recipe.transform.copy(cropRect = fitted),
+                                        )
+                                    },
+                                    label = { Text(preset.label) },
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Fine-tune Crop Bounds",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        CropSlider(
+                            label = "Left ${(recipe.transform.cropRect.left * 100).roundToInt()}%",
+                            value = recipe.transform.cropRect.left,
+                            onValueChange = { v ->
+                                recipe = recipe.copy(
+                                    transform = recipe.transform.copy(
+                                        cropRect = recipe.transform.cropRect.copy(left = v).normalized(),
+                                    ),
+                                )
+                            },
+                        )
+                        CropSlider(
+                            label = "Right ${(recipe.transform.cropRect.right * 100).roundToInt()}%",
+                            value = recipe.transform.cropRect.right,
+                            onValueChange = { v ->
+                                recipe = recipe.copy(
+                                    transform = recipe.transform.copy(
+                                        cropRect = recipe.transform.cropRect.copy(right = v).normalized(),
+                                    ),
+                                )
+                            },
+                        )
+                        CropSlider(
+                            label = "Top ${(recipe.transform.cropRect.top * 100).roundToInt()}%",
+                            value = recipe.transform.cropRect.top,
+                            onValueChange = { v ->
+                                recipe = recipe.copy(
+                                    transform = recipe.transform.copy(
+                                        cropRect = recipe.transform.cropRect.copy(top = v).normalized(),
+                                    ),
+                                )
+                            },
+                        )
+                        CropSlider(
+                            label = "Bottom ${(recipe.transform.cropRect.bottom * 100).roundToInt()}%",
+                            value = recipe.transform.cropRect.bottom,
+                            onValueChange = { v ->
+                                recipe = recipe.copy(
+                                    transform = recipe.transform.copy(
+                                        cropRect = recipe.transform.cropRect.copy(bottom = v).normalized(),
+                                    ),
+                                )
+                            },
+                        )
+
+                        Spacer(modifier = Modifier.height(PhotoSyncSpacing.sm))
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                activePreset = CropAspectPreset.FREE
+                                recipe = recipe.copy(transform = recipe.transform.copy(cropRect = CropRect.FULL))
+                            },
+                        ) {
+                            Text("Reset crop", color = Color(0xFFE8EDF4))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropSlider(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFF93A0B1),
+        )
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = 0f..1f,
+        )
+    }
+}
+
+@Composable
+private fun InteractiveCropPreview(
+    bitmap: ImageBitmap,
+    cropRect: CropRect,
+    displayedOffset: Offset,
+    displayedSize: Size,
+    onCropRectChange: (CropRect) -> Unit,
+) {
+    var currentCrop by remember(cropRect) { mutableStateOf(cropRect) }
+    var activeHandle by remember { mutableStateOf(CropDragHandle.NONE) }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "Edit preview",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(displayedOffset, displayedSize) {
+                    detectDragGestures(
+                        onDragStart = { start ->
+                            val rectLeft = displayedOffset.x + currentCrop.left * displayedSize.width
+                            val rectTop = displayedOffset.y + currentCrop.top * displayedSize.height
+                            val rectRight = displayedOffset.x + currentCrop.right * displayedSize.width
+                            val rectBottom = displayedOffset.y + currentCrop.bottom * displayedSize.height
+                            val tol = 28f
+                            activeHandle = when {
+                                (start - Offset(rectLeft, rectTop)).getDistance() <= tol -> CropDragHandle.TOP_LEFT
+                                (start - Offset(rectRight, rectTop)).getDistance() <= tol -> CropDragHandle.TOP_RIGHT
+                                (start - Offset(rectLeft, rectBottom)).getDistance() <= tol -> CropDragHandle.BOTTOM_LEFT
+                                (start - Offset(rectRight, rectBottom)).getDistance() <= tol -> CropDragHandle.BOTTOM_RIGHT
+                                start.x in rectLeft..rectRight && start.y in rectTop..rectBottom -> CropDragHandle.MOVE
+                                else -> CropDragHandle.NONE
+                            }
+                        },
+                        onDragEnd = { activeHandle = CropDragHandle.NONE },
+                        onDragCancel = { activeHandle = CropDragHandle.NONE },
+                        onDrag = { change, dragAmount ->
+                            if (displayedSize.width <= 1f || displayedSize.height <= 1f) return@detectDragGestures
+                            change.consume()
+                            val dx = dragAmount.x / displayedSize.width
+                            val dy = dragAmount.y / displayedSize.height
+                            val next = when (activeHandle) {
+                                CropDragHandle.NONE -> currentCrop
+                                CropDragHandle.MOVE -> {
+                                    val w = currentCrop.width
+                                    val h = currentCrop.height
+                                    val nl = (currentCrop.left + dx).coerceIn(0f, 1f - w)
+                                    val nt = (currentCrop.top + dy).coerceIn(0f, 1f - h)
+                                    CropRect(nl, nt, nl + w, nt + h)
+                                }
+                                CropDragHandle.TOP_LEFT -> currentCrop.copy(
+                                    left = currentCrop.left + dx,
+                                    top = currentCrop.top + dy,
+                                ).normalized()
+                                CropDragHandle.TOP_RIGHT -> currentCrop.copy(
+                                    right = currentCrop.right + dx,
+                                    top = currentCrop.top + dy,
+                                ).normalized()
+                                CropDragHandle.BOTTOM_LEFT -> currentCrop.copy(
+                                    left = currentCrop.left + dx,
+                                    bottom = currentCrop.bottom + dy,
+                                ).normalized()
+                                CropDragHandle.BOTTOM_RIGHT -> currentCrop.copy(
+                                    right = currentCrop.right + dx,
+                                    bottom = currentCrop.bottom + dy,
+                                ).normalized()
+                            }
+                            currentCrop = next
+                            onCropRectChange(next)
+                        },
+                    )
+                },
+        ) {
+            val l = displayedOffset.x + currentCrop.left * displayedSize.width
+            val t = displayedOffset.y + currentCrop.top * displayedSize.height
+            val r = displayedOffset.x + currentCrop.right * displayedSize.width
+            val b = displayedOffset.y + currentCrop.bottom * displayedSize.height
+            val scrim = Color.Black.copy(alpha = 0.55f)
+
+            // Darken outside crop box
+            drawRect(scrim, topLeft = displayedOffset, size = Size(displayedSize.width, (t - displayedOffset.y).coerceAtLeast(0f)))
+            drawRect(scrim, topLeft = Offset(displayedOffset.x, b), size = Size(displayedSize.width, (displayedOffset.y + displayedSize.height - b).coerceAtLeast(0f)))
+            drawRect(scrim, topLeft = Offset(displayedOffset.x, t), size = Size((l - displayedOffset.x).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
+            drawRect(scrim, topLeft = Offset(r, t), size = Size((displayedOffset.x + displayedSize.width - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
+
+            // Crop outline + rule-of-thirds guides + corner handles
+            val cropW = (r - l).coerceAtLeast(1f)
+            val cropH = (b - t).coerceAtLeast(1f)
+            drawRect(Color.White, topLeft = Offset(l, t), size = Size(cropW, cropH), style = Stroke(width = 2f))
+            for (k in 1..2) {
+                val gx = l + cropW * (k / 3f)
+                val gy = t + cropH * (k / 3f)
+                drawLine(Color.White.copy(alpha = 0.4f), Offset(gx, t), Offset(gx, b), strokeWidth = 1f)
+                drawLine(Color.White.copy(alpha = 0.4f), Offset(l, gy), Offset(r, gy), strokeWidth = 1f)
+            }
+            listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { corner ->
+                drawCircle(Color.White, radius = 7f, center = corner)
+            }
+        }
+    }
+}

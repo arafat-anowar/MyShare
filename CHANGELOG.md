@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [2.1] - 2026-12-18
+
+### Added
+- Non-destructive image transform engine (`PhotoEditDocument`, `PhotoEditEngine`) supporting 90° rotate left/right, horizontal/vertical flip, interactive normalized crop bounds, aspect ratio presets (`Original`, `1:1`, `4:3`, `16:9`, `3:2`), and conflict-free save-as-copy (`_edited`) preserving original files untouched.
+- Desktop photo editor studio (`DesktopPhotoEditorScreen`) accessible via `"Edit"` in `DesktopPhotoViewer` and the photo grid context menu, featuring live crop preview with rule-of-thirds guides, draggable corner/move handles, fine-tune bounds sliders, and `"Save as copy"`.
+
 ## [2.0] - 2026-12-17
 
 ### Released
