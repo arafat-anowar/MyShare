@@ -1,7 +1,9 @@
 package com.photosync.desktop.server
 
 import com.photosync.desktop.DesktopAppConfig
+import com.photosync.desktop.ai.AiWorkerManager
 import com.photosync.desktop.data.MediaRepository
+import com.photosync.shared.protocol.AiCreateJobRequest
 import com.photosync.desktop.model.PairedDevice
 import com.photosync.desktop.model.PairedDeviceStore
 import com.photosync.desktop.storage.ChunkWriteResult
@@ -77,6 +79,7 @@ class PhotoSyncServer(
         mediaRepository = mediaRepository,
         thumbnailGenerator = thumbnailGenerator,
     ),
+    private val aiWorkerManager: AiWorkerManager? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val extraRoutes: Routing.() -> Unit = {},
 ) : AutoCloseable {
@@ -311,6 +314,101 @@ class PhotoSyncServer(
 
                 get("/media/{id}/download") {
                     respondMediaDownload(call)
+                }
+
+                get(ApiEndpoints.AI_CAPABILITIES) {
+                    requireAuthorizedDevice(call) ?: return@get
+                    val worker = aiWorkerManager
+                    if (worker == null) {
+                        call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "AI worker unavailable"))
+                        return@get
+                    }
+                    call.respond(worker.capabilities)
+                }
+
+                post(ApiEndpoints.AI_JOBS) {
+                    requireAuthorizedDevice(call) ?: return@post
+                    val worker = aiWorkerManager
+                    if (worker == null) {
+                        call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "AI worker unavailable"))
+                        return@post
+                    }
+                    val req = runCatching { call.receive<AiCreateJobRequest>() }.getOrNull()
+                    if (req == null) {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid AI job request"))
+                        return@post
+                    }
+                    worker.submit(req).onSuccess { status ->
+                        call.respond(HttpStatusCode.Accepted, status)
+                    }.onFailure { err ->
+                        val code = if (err is IllegalStateException) {
+                            HttpStatusCode.Forbidden
+                        } else {
+                            HttpStatusCode.BadRequest
+                        }
+                        call.respond(code, mapOf("error" to (err.message ?: "AI job rejected")))
+                    }
+                }
+
+                get("/ai/jobs/{id}") {
+                    requireAuthorizedDevice(call) ?: return@get
+                    val worker = aiWorkerManager
+                    val id = call.parameters["id"]
+                    if (worker == null || id.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "AI job not found"))
+                        return@get
+                    }
+                    val status = worker.getStatus(id)
+                    if (status == null) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "AI job not found"))
+                    } else {
+                        call.respond(status)
+                    }
+                }
+
+                get("/ai/jobs/{id}/result") {
+                    requireAuthorizedDevice(call) ?: return@get
+                    val worker = aiWorkerManager
+                    val id = call.parameters["id"]
+                    if (worker == null || id.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "AI job not found"))
+                        return@get
+                    }
+                    val status = worker.getStatus(id)
+                    if (status == null) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "AI job not found"))
+                        return@get
+                    }
+                    val result = worker.readResult(id)
+                    if (result == null) {
+                        call.respond(
+                            HttpStatusCode.Conflict,
+                            mapOf("error" to "AI job is ${status.status.name}"),
+                        )
+                        return@get
+                    }
+                    val (bytes, snap) = result
+                    snap.resultSha256?.let { sha -> call.response.header("X-File-Sha256", sha) }
+                    val contentType = runCatching {
+                        ContentType.parse(snap.resultMimeType ?: "image/png")
+                    }.getOrDefault(ContentType.Image.PNG)
+                    call.respondBytes(bytes, contentType)
+                }
+
+                post("/ai/jobs/{id}/cancel") {
+                    requireAuthorizedDevice(call) ?: return@post
+                    val worker = aiWorkerManager
+                    val id = call.parameters["id"]
+                    if (worker == null || id.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "AI job not found"))
+                        return@post
+                    }
+                    val cancelled = worker.cancel(id)
+                    if (cancelled == null) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "AI job not found"))
+                    } else {
+                        call.respond(cancelled)
+                    }
                 }
                 extraRoutes()
             }
