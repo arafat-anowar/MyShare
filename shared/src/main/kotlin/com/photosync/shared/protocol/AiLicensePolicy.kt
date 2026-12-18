@@ -44,6 +44,19 @@ object AiModelLicenseRegistry {
         ),
     )
 
+    val BUILTIN_V5_COMPONENTS: List<AiModelLicenseEntry> = listOf(
+        AiModelLicenseEntry(
+            componentId = "photosync-gen-inpaint",
+            displayName = "PhotoSync Generative Masked Add/Replace Adapter",
+            licenseSpdx = "Apache-2.0",
+        ),
+        AiModelLicenseEntry(
+            componentId = "photosync-gen-outpaint",
+            displayName = "PhotoSync Canvas Outpainting & Style Adapter",
+            licenseSpdx = "Apache-2.0",
+        ),
+    )
+
     fun isPermitted(entry: AiModelLicenseEntry): Boolean =
         entry.licenseSpdx.trim() in ALLOWED_SPDX_LICENSES
 
