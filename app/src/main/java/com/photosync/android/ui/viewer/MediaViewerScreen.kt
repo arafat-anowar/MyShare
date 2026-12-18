@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -480,84 +481,119 @@ private fun ViewerBottomDock(
         }
 
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(32.dp),
             color = chrome.pillBackground,
             border = BorderStroke(1.dp, chrome.pillBorder),
             shadowElevation = 10.dp,
             modifier = Modifier
-                .padding(horizontal = 28.dp)
-                .widthIn(max = 360.dp)
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(64.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val isFavorite = items[currentIndex].isFavorite
-                IconButton(onClick = onToggleFavoriteClick) {
+                IconButton(
+                    onClick = onToggleFavoriteClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = if (isFavorite) "Remove favorite" else "Add to favorites",
                         tint = if (isFavorite) Color(0xFFE53935) else MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 if (onEditClick != null && !items[currentIndex].isVideo) {
-                    IconButton(onClick = onEditClick) {
+                    IconButton(
+                        onClick = onEditClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = "Edit photo",
                             tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
                 if (onAiStudioClick != null && !items[currentIndex].isVideo) {
-                    IconButton(onClick = onAiStudioClick) {
+                    IconButton(
+                        onClick = onAiStudioClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.AutoFixHigh,
                             contentDescription = "AI Studio",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
                 if (onTogglePrivateClick != null) {
-                    IconButton(onClick = onTogglePrivateClick) {
+                    IconButton(
+                        onClick = onTogglePrivateClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) {
                         Icon(
                             imageVector = if (isPrivateView) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
                             contentDescription = if (isPrivateView) "Remove from Private" else "Move to Private",
                             tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
-                IconButton(onClick = onShareClick) {
+                IconButton(
+                    onClick = onShareClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Share,
                         contentDescription = "Share",
                         tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
-                IconButton(onClick = onInfoClick) {
+                IconButton(
+                    onClick = onInfoClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Info,
                         contentDescription = "Info",
                         tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
-                IconButton(onClick = onMoveToTrashClick) {
+                IconButton(
+                    onClick = onMoveToTrashClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Delete,
                         contentDescription = "Move to Trash",
                         tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }

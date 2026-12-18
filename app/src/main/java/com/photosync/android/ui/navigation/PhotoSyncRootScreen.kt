@@ -187,7 +187,8 @@ fun PhotoSyncRootScreen(
         String?,
         AiExpandDirection?,
         String?,
-    ) -> Result<Long> = { _, _, _, _, _, _, _ -> Result.success(0L) },
+        Boolean,
+    ) -> Result<Long> = { _, _, _, _, _, _, _, _ -> Result.success(0L) },
     onCancelAiJob: (Long) -> Unit = {},
     onRetryAiJob: (Long) -> Unit = {},
     onClearFinishedAiJobs: () -> Unit = {},
@@ -924,8 +925,17 @@ fun PhotoSyncRootScreen(
                         isCheckingGpu = isCheckingGpu,
                         onPairOrConnectClick = openPairing,
                         onRefreshGpuClick = onRefreshGpuCapabilities,
-                        onRunAiOperation = { op, strokes, strength, prompt, expandDir, stylePreset ->
-                            onRunAiOperation(targetItem, op, strokes, strength, prompt, expandDir, stylePreset)
+                        onRunAiOperation = { op, strokes, strength, prompt, expandDir, stylePreset, preferOnDevice ->
+                            onRunAiOperation(
+                                targetItem,
+                                op,
+                                strokes,
+                                strength,
+                                prompt,
+                                expandDir,
+                                stylePreset,
+                                preferOnDevice,
+                            )
                         },
                         onCancelJob = onCancelAiJob,
                         onRetryJob = onRetryAiJob,
@@ -978,7 +988,11 @@ fun PhotoSyncRootScreen(
                             isPairing = true
                             pairingError = null
                             onPairWithQr(payload)
-                                .onSuccess { navController.popBackStack() }
+                                .onSuccess {
+                                    if (navController.currentBackStackEntry?.destination?.route == ROUTE_PAIRING) {
+                                        navController.popBackStack()
+                                    }
+                                }
                                 .onFailure { err -> pairingError = err.message ?: "Pairing failed." }
                             isPairing = false
                         }
@@ -1055,7 +1069,9 @@ fun PhotoSyncRootScreen(
                     onPairWithQr(payload)
                         .onSuccess {
                             showManualDialog = false
-                            navController.popBackStack()
+                            if (navController.currentBackStackEntry?.destination?.route == ROUTE_PAIRING) {
+                                navController.popBackStack()
+                            }
                         }
                         .onFailure { err ->
                             showManualDialog = false
@@ -1072,7 +1088,9 @@ fun PhotoSyncRootScreen(
                     onReconnectManual(host, port)
                         .onSuccess {
                             showManualDialog = false
-                            navController.popBackStack()
+                            if (navController.currentBackStackEntry?.destination?.route == ROUTE_PAIRING) {
+                                navController.popBackStack()
+                            }
                         }
                         .onFailure { err ->
                             showManualDialog = false

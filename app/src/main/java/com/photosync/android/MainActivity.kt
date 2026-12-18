@@ -51,6 +51,7 @@ import com.photosync.android.ui.theme.PhotoSyncTheme
 import com.photosync.shared.protocol.AiCapabilitiesResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -85,7 +86,10 @@ class MainActivity : FragmentActivity() {
             val isCheckingConnection by connectionMonitor.isChecking.collectAsStateWithLifecycle()
             val storedPrefs by preferencesStore.preferences.collectAsStateWithLifecycle()
             val allMediaFlow = remember { syncRepository.observeAllMedia() }
-            val allMedia by allMediaFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+            var hasLoadedInitialMedia by remember { mutableStateOf(false) }
+            val allMedia by remember(allMediaFlow) {
+                allMediaFlow.onEach { hasLoadedInitialMedia = true }
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
             val hiddenItems by remember {
                 syncRepository.observeHidden()
             }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -125,6 +129,9 @@ class MainActivity : FragmentActivity() {
             val coroutineScope = rememberCoroutineScope()
             var mediaAccessLevel by remember {
                 mutableStateOf(MediaPermissions.currentAccessLevel(this@MainActivity))
+            }
+            var isInitialScanActive by remember {
+                mutableStateOf(MediaPermissions.currentAccessLevel(this@MainActivity) != MediaAccessLevel.Denied)
             }
             var requestedOnce by remember { mutableStateOf(false) }
             var pendingLocalDeleteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -278,9 +285,16 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(mediaAccessLevel, storedPrefs.backupVideos) {
                 if (mediaAccessLevel != MediaAccessLevel.Denied) {
-                    coroutineScope.launch(Dispatchers.IO) {
-                        backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                    isInitialScanActive = true
+                    try {
+                        withContext(Dispatchers.IO) {
+                            backupEngine.scanLibrary(sinceModifiedSeconds = null)
+                        }
+                    } finally {
+                        isInitialScanActive = false
                     }
+                } else {
+                    isInitialScanActive = false
                 }
             }
 
@@ -340,6 +354,7 @@ class MainActivity : FragmentActivity() {
                 },
                 completedInBatch = summaryCounts.syncedCount,
                 pairedPcName = credentials?.serverName,
+                isLoading = !hasLoadedInitialMedia || (allMedia.isEmpty() && isInitialScanActive),
             )
 
             val useDarkTheme = when (mergedSettings.themeMode) {
@@ -625,7 +640,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     },
-                    onRunAiOperation = { item, operation, maskStrokes, intensity, prompt, expandDirection, stylePreset ->
+                    onRunAiOperation = { item, operation, maskStrokes, intensity, prompt, expandDirection, stylePreset, preferOnDevice ->
                         aiJobManager.submitJob(
                             item = item,
                             operation = operation,
@@ -636,6 +651,7 @@ class MainActivity : FragmentActivity() {
                             expandDirection = expandDirection,
                             stylePreset = stylePreset,
                             knownCapabilities = pcGpuCapabilities,
+                            preferOnDevice = preferOnDevice,
                         )
                     },
                     onCancelAiJob = { jobId ->

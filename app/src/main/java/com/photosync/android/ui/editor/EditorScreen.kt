@@ -52,8 +52,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -285,7 +283,7 @@ fun EditorScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color(0xFF0E1015),
+        containerColor = Color(0xFF090B0F),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             EditorTopBar(
@@ -594,52 +592,70 @@ private fun EditorTopBar(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
+        Surface(
             onClick = onBackClick,
-            modifier = Modifier.size(48.dp),
+            shape = CircleShape,
+            color = Color(0xFF1A1F2B),
+            modifier = Modifier.size(42.dp),
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
-                tint = Color.White,
-            )
-        }
-
-        IconButton(
-            onClick = onUndoClick,
-            enabled = canUndo && !isSaving,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Undo,
-                contentDescription = "Undo",
-                tint = if (canUndo) Color.White else Color(0xFF5D6475),
-            )
-        }
-
-        IconButton(
-            onClick = onRedoClick,
-            enabled = canRedo && !isSaving,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Redo,
-                contentDescription = "Redo",
-                tint = if (canRedo) Color.White else Color(0xFF5D6475),
-            )
-        }
-
-        if (canReset) {
-            IconButton(
-                onClick = onResetClick,
-                enabled = !isSaving,
-                modifier = Modifier.size(48.dp),
-            ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Reset all",
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
                     tint = Color.White,
+                    modifier = Modifier.size(20.dp),
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = Color(0xFF1A1F2B),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            ) {
+                IconButton(
+                    onClick = onUndoClick,
+                    enabled = canUndo && !isSaving,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Undo,
+                        contentDescription = "Undo",
+                        tint = if (canUndo) Color.White else Color(0xFF545B6B),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onRedoClick,
+                    enabled = canRedo && !isSaving,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Redo,
+                        contentDescription = "Redo",
+                        tint = if (canRedo) Color.White else Color(0xFF545B6B),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                if (canReset) {
+                    IconButton(
+                        onClick = onResetClick,
+                        enabled = !isSaving,
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Reset all",
+                            tint = Color(0xFFFFB4AB),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -649,22 +665,23 @@ private fun EditorTopBar(
             onClick = onSaveCopyClick,
             enabled = canSave,
             shape = RoundedCornerShape(999.dp),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ),
+            modifier = Modifier.height(40.dp),
         ) {
             if (isSaving) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                     strokeWidth = 2.dp,
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Saving...", fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Saving", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             } else {
-                Text("Save copy", fontWeight = FontWeight.SemiBold)
+                Text("Save", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1199,23 +1216,37 @@ private fun EditorBottomPanel(
     onClearMarkup: () -> Unit,
 ) {
     Surface(
-        color = Color(0xFF171B24),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = Color(0xFF12161F),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(top = 10.dp, bottom = 8.dp),
+                .padding(top = 8.dp, bottom = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Box(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.18f)),
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             AnimatedContent(
                 targetState = selectedTab,
                 label = "editor_tab_controls",
+                modifier = Modifier.fillMaxWidth(),
             ) { tab ->
                 when (tab) {
                     EditorToolTab.Crop -> CropToolControls(
                         aspectPreset = state.aspectPreset,
+                        canResetCrop = !state.cropRect.isFullFrame || state.aspectPreset != AspectRatioPreset.Free,
                         onRotateLeft = onRotateLeft,
                         onRotateRight = onRotateRight,
                         onFlipHorizontal = onFlipHorizontal,
@@ -1249,13 +1280,13 @@ private fun EditorBottomPanel(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 EditorToolTab.entries.forEach { tab ->
                     val isSelected = tab == selectedTab
@@ -1268,25 +1299,28 @@ private fun EditorBottomPanel(
                     Surface(
                         onClick = { onSelectTab(tab) },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) Color(0xFF283146) else Color.Transparent,
-                        modifier = Modifier.height(48.dp),
+                        color = if (isSelected) Color(0xFF232B3D) else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = tab.label,
-                                tint = if (isSelected) Color.White else Color(0xFF9AA3B5),
-                                modifier = Modifier.size(18.dp),
+                                tint = if (isSelected) Color.White else Color(0xFF8B94A7),
+                                modifier = Modifier.size(19.dp),
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tab.label,
-                                color = if (isSelected) Color.White else Color(0xFF9AA3B5),
-                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) Color.White else Color(0xFF8B94A7),
+                                fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -1299,6 +1333,7 @@ private fun EditorBottomPanel(
 @Composable
 private fun CropToolControls(
     aspectPreset: AspectRatioPreset,
+    canResetCrop: Boolean,
     onRotateLeft: () -> Unit,
     onRotateRight: () -> Unit,
     onFlipHorizontal: () -> Unit,
@@ -1308,7 +1343,7 @@ private fun CropToolControls(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -1316,68 +1351,94 @@ private fun CropToolControls(
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AspectRatioPreset.entries.forEach { preset ->
                 val selected = preset == aspectPreset
-                FilterChip(
-                    selected = selected,
+                Surface(
                     onClick = { onSelectAspectPreset(preset) },
-                    label = { Text(preset.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        containerColor = Color(0xFF232936),
-                        labelColor = Color(0xFFD7DCE6),
-                    ),
-                    border = null,
-                )
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF1E2432),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    ) {
+                        Text(
+                            text = preset.label,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
+                }
             }
-            FilterChip(
-                selected = false,
-                onClick = onResetCrop,
-                label = { Text("Reset crop") },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = Color(0xFF232936),
-                    labelColor = Color(0xFFD7DCE6),
-                ),
-                border = null,
-            )
+            if (canResetCrop) {
+                Surface(
+                    onClick = onResetCrop,
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFF2B2226),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    ) {
+                        Text(
+                            text = "Reset",
+                            color = Color(0xFFFFB4AB),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            EditorActionChip(Icons.AutoMirrored.Rounded.RotateLeft, "-90°", onRotateLeft)
-            EditorActionChip(Icons.AutoMirrored.Rounded.RotateRight, "+90°", onRotateRight)
-            EditorActionChip(Icons.Rounded.Flip, "Flip H", onFlipHorizontal)
-            EditorActionChip(Icons.Rounded.Flip, "Flip V", onFlipVertical)
+            EditorIconTile(Icons.AutoMirrored.Rounded.RotateLeft, "Rotate -90", onRotateLeft)
+            EditorIconTile(Icons.AutoMirrored.Rounded.RotateRight, "Rotate +90", onRotateRight)
+            EditorIconTile(Icons.Rounded.Flip, "Flip H", onFlipHorizontal)
+            EditorIconTile(Icons.Rounded.Flip, "Flip V", onFlipVertical)
         }
     }
 }
 
 @Composable
-private fun EditorActionChip(
+private fun EditorIconTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF232936),
-        modifier = Modifier.height(48.dp),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Surface(
+            shape = CircleShape,
+            color = Color(0xFF1E2432),
+            modifier = Modifier.size(40.dp),
         ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(19.dp))
+            }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            color = Color(0xFFAEB7C8),
+            fontSize = 11.sp,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1390,68 +1451,84 @@ private fun AdjustToolControls(
 ) {
     var selectedChannel by remember { mutableIntStateOf(0) }
     val channels = listOf(
-        "Brightness" to adjustments.brightness,
+        "Light" to adjustments.brightness,
         "Contrast" to adjustments.contrast,
-        "Saturation" to adjustments.saturation,
+        "Color" to adjustments.saturation,
         "Warmth" to adjustments.warmth,
     )
-    val (channelName, currentVal) = channels[selectedChannel]
+    val (_, currentVal) = channels[selectedChannel]
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             channels.forEachIndexed { idx, (label, value) ->
                 val isSelected = idx == selectedChannel
-                FilterChip(
-                    selected = isSelected,
+                val isModified = abs(value) > 0.01f
+                Surface(
                     onClick = { selectedChannel = idx },
-                    label = {
-                        val badge = (value * 100f).roundToInt()
-                        val text = if (badge != 0) "$label ${if (badge > 0) "+$badge" else "$badge"}" else label
-                        Text(text)
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        containerColor = Color(0xFF232936),
-                        labelColor = Color(0xFFD7DCE6),
-                    ),
-                    border = null,
-                )
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF1E2432),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (isModified && !isSelected) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                        }
+                    }
+                }
             }
             if (!adjustments.isNeutral) {
-                FilterChip(
-                    selected = false,
+                Surface(
                     onClick = onResetAdjustments,
-                    label = { Text("Reset") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = Color(0xFF2E3444),
-                        labelColor = Color(0xFFFFB4AB),
-                    ),
-                    border = null,
-                )
+                    shape = CircleShape,
+                    color = Color(0xFF2B2226),
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Reset adjustments",
+                            tint = Color(0xFFFFB4AB),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = channelName,
-                color = Color(0xFFCBD2E1),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.width(74.dp),
-            )
             Slider(
                 value = currentVal,
                 onValueChange = { nextValue ->
@@ -1470,18 +1547,25 @@ private fun AdjustToolControls(
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = Color(0xFF32394A),
+                    inactiveTrackColor = Color(0xFF2D3446),
                 ),
                 modifier = Modifier.weight(1f),
             )
             val pct = (currentVal * 100f).roundToInt()
-            Text(
-                text = if (pct > 0) "+$pct" else "$pct",
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(38.dp),
-            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFF1E2432),
+                modifier = Modifier.width(48.dp),
+            ) {
+                Text(
+                    text = if (pct > 0) "+$pct" else "$pct",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
         }
     }
 }
@@ -1496,7 +1580,7 @@ private fun FilterToolControls(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         EditorFilter.entries.forEach { filter ->
@@ -1507,16 +1591,16 @@ private fun FilterToolControls(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(68.dp)
+                    .width(64.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable { onSelectFilter(filter) }
                     .padding(vertical = 2.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                    color = Color(0xFF232936),
-                    modifier = Modifier.size(56.dp),
+                    color = Color(0xFF1E2432),
+                    modifier = Modifier.size(58.dp),
                 ) {
                     if (previewThumb != null) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1531,8 +1615,8 @@ private fun FilterToolControls(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = filter.label,
-                    color = if (isSelected) Color.White else Color(0xFFB4BDCB),
-                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSelected) Color.White else Color(0xFF9AA3B5),
+                    fontSize = 11.sp,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1557,7 +1641,7 @@ private fun MarkupToolControls(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -1573,33 +1657,48 @@ private fun MarkupToolControls(
                     MarkupMode.Text -> Icons.Rounded.TextFields
                     MarkupMode.Sticker -> Icons.Rounded.EmojiEmotions
                 }
-                FilterChip(
-                    selected = selected,
+                Surface(
                     onClick = { onSelectMarkupMode(mode) },
-                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(mode.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                        containerColor = Color(0xFF232936),
-                        labelColor = Color(0xFFD7DCE6),
-                        iconColor = Color(0xFFD7DCE6),
-                    ),
-                    border = null,
-                )
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF1E2432),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = mode.label,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.weight(1f))
             if (hasMarkup) {
-                IconButton(
+                Surface(
                     onClick = onClearMarkup,
-                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = Color(0xFF2B2226),
+                    modifier = Modifier.size(34.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Clear markup",
-                        tint = Color(0xFFFFB4AB),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Clear markup",
+                            tint = Color(0xFFFFB4AB),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1618,12 +1717,12 @@ private fun MarkupToolControls(
                         val isSelected = colorArgb == activeBrushColorArgb
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(Color(colorArgb))
                                 .border(
                                     width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) Color.White else Color(0xFF555E70),
+                                    color = if (isSelected) Color.White else Color(0xFF4C556A),
                                     shape = CircleShape,
                                 )
                                 .clickable { onSelectBrushColor(colorArgb) },
@@ -1631,23 +1730,27 @@ private fun MarkupToolControls(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     listOf(
-                        "S" to 0.007f,
-                        "M" to 0.012f,
-                        "L" to 0.022f,
-                    ).forEach { (label, widthFraction) ->
+                        6.dp to 0.007f,
+                        10.dp to 0.012f,
+                        14.dp to 0.022f,
+                    ).forEach { (dotSize, widthFraction) ->
                         val isSelected = abs(activeBrushWidthFraction - widthFraction) < 0.001f
-                        FilterChip(
-                            selected = isSelected,
+                        Surface(
                             onClick = { onSelectBrushWidth(widthFraction) },
-                            label = { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color.White,
-                                selectedLabelColor = Color.Black,
-                                containerColor = Color(0xFF232936),
-                                labelColor = Color.White,
-                            ),
-                            border = null,
-                        )
+                            shape = CircleShape,
+                            color = if (isSelected) Color(0xFF2D384F) else Color(0xFF1E2432),
+                            border = if (isSelected) BorderStroke(1.5.dp, Color.White) else null,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(dotSize)
+                                        .clip(CircleShape)
+                                        .background(Color.White),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1661,21 +1764,23 @@ private fun MarkupToolControls(
                 ) {
                     Button(
                         onClick = onOpenAddText,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2A3244),
+                            containerColor = Color(0xFF242B3B),
                             contentColor = Color.White,
                         ),
+                        modifier = Modifier.height(38.dp),
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add text")
+                        Text("Add text", style = MaterialTheme.typography.labelLarge)
                     }
                     Text(
-                        text = "Drag text on photo to move, tap to remove",
-                        color = Color(0xFF9AA3B5),
+                        text = "Drag text to reposition",
+                        color = Color(0xFF8B94A7),
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1691,11 +1796,11 @@ private fun MarkupToolControls(
                         Surface(
                             onClick = { onAddSticker(emoji) },
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF232936),
-                            modifier = Modifier.size(48.dp),
+                            color = Color(0xFF1E2432),
+                            modifier = Modifier.size(44.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(text = emoji, fontSize = 22.sp)
+                                Text(text = emoji, fontSize = 20.sp)
                             }
                         }
                     }

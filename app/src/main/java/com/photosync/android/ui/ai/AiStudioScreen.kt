@@ -37,20 +37,21 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -97,7 +98,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.photosync.android.ai.AiMaskStroke
+import com.photosync.android.ai.OnDeviceAiProcessor
 import com.photosync.android.data.AiJobEntity
 import com.photosync.android.data.SyncMediaEntity
 import com.photosync.android.editor.DrawPoint
@@ -154,6 +157,32 @@ private val PromptEditQuickSuggestions = listOf(
  * - V5 Generative Add, Replace, Expand Canvas, Sky Replacement, Style Transfer & Prompt Editing
  * - Live job progress, cancel/retry, Before/After comparison slider, and non-destructive Save Copy.
  */
+private enum class AiExecutionMode(val label: String) {
+    OnDevice("On Device"),
+    PcStudio("PC Studio"),
+}
+
+private val OnDeviceOperations = listOf(
+    AiOperationType.ENHANCE,
+    AiOperationType.BLUR_BACKGROUND,
+    AiOperationType.DEBLUR,
+    AiOperationType.RESTORE,
+    AiOperationType.UPSCALE_2X,
+)
+
+private val PcStudioOperations = listOf(
+    AiOperationType.ERASE_OBJECT,
+    AiOperationType.REMOVE_BACKGROUND,
+    AiOperationType.COLORIZE,
+    AiOperationType.UPSCALE_4X,
+    AiOperationType.GENERATIVE_ADD,
+    AiOperationType.GENERATIVE_REPLACE,
+    AiOperationType.EXPAND_CANVAS,
+    AiOperationType.SKY_REPLACE,
+    AiOperationType.STYLE_TRANSFER,
+    AiOperationType.PROMPT_EDIT,
+)
+
 @Composable
 fun AiStudioScreen(
     item: SyncMediaEntity,
@@ -173,6 +202,7 @@ fun AiStudioScreen(
         prompt: String?,
         expandDirection: AiExpandDirection?,
         stylePreset: String?,
+        preferOnDevice: Boolean,
     ) -> Result<Long>,
     onCancelJob: (Long) -> Unit,
     onRetryJob: (Long) -> Unit,
@@ -187,6 +217,7 @@ fun AiStudioScreen(
     var isLoadingSource by remember(item.mediaStoreId) { mutableStateOf(true) }
     var sourceError by remember(item.mediaStoreId) { mutableStateOf<String?>(null) }
 
+    var executionMode by remember(item.mediaStoreId) { mutableStateOf(AiExecutionMode.OnDevice) }
     var selectedOperation by remember(item.mediaStoreId) { mutableStateOf(AiOperationType.ENHANCE) }
     var maskStrokes by remember(item.mediaStoreId) { mutableStateOf<List<AiMaskStroke>>(emptyList()) }
     var draftMaskPoints by remember(item.mediaStoreId) { mutableStateOf<List<DrawPoint>>(emptyList()) }
@@ -275,8 +306,9 @@ fun AiStudioScreen(
     }
 
     val isShowingComparison = selectedCompletedJob != null && afterBitmap != null
-    val gpuBlockedReason = remember(selectedOperation, gpuCapabilities) {
-        if (!selectedOperation.isGenerativeV5 || gpuCapabilities == null) {
+    val isOnDeviceMode = executionMode == AiExecutionMode.OnDevice
+    val gpuBlockedReason = remember(selectedOperation, gpuCapabilities, isOnDeviceMode) {
+        if (isOnDeviceMode || !selectedOperation.isGenerativeV5 || gpuCapabilities == null) {
             null
         } else if (!gpuCapabilities.gpuAvailable || selectedOperation !in gpuCapabilities.supportedOperations) {
             gpuCapabilities.unavailableReason ?: "${selectedOperation.displayName} requires a compatible PC GPU."
@@ -289,10 +321,11 @@ fun AiStudioScreen(
         modifier = modifier
             .fillMaxSize()
             .imePadding(),
-        containerColor = Color(0xFF0E1015),
+        containerColor = Color(0xFF090B0F),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             AiStudioTopBar(
+                isOnDeviceMode = isOnDeviceMode,
                 isPaired = isPaired,
                 isPcOnline = isPcOnline,
                 pcName = pcName,
@@ -319,6 +352,7 @@ fun AiStudioScreen(
         },
         bottomBar = {
             AiStudioBottomDock(
+                executionMode = executionMode,
                 selectedOperation = selectedOperation,
                 brushRadiusFraction = brushRadiusFraction,
                 intensity = intensity,
@@ -335,6 +369,24 @@ fun AiStudioScreen(
                 isShowingComparison = isShowingComparison,
                 isSubmitting = isSubmitting,
                 isSavingCopy = isSavingCopy,
+                onSelectMode = { nextMode ->
+                    executionMode = nextMode
+                    compareModeJobId = -1L
+                    actionMessage = null
+                    selectedOperation = if (nextMode == AiExecutionMode.OnDevice) {
+                        if (OnDeviceAiProcessor.isSupportedOnDevice(selectedOperation)) {
+                            selectedOperation
+                        } else {
+                            AiOperationType.ENHANCE
+                        }
+                    } else {
+                        if (selectedOperation in PcStudioOperations) {
+                            selectedOperation
+                        } else {
+                            AiOperationType.ERASE_OBJECT
+                        }
+                    }
+                },
                 onSelectOperation = { op ->
                     selectedOperation = op
                     compareModeJobId = -1L
@@ -361,25 +413,27 @@ fun AiStudioScreen(
                     maskStrokes = emptyList()
                     draftMaskPoints = emptyList()
                 },
-                onRunOnPcClick = {
-                    if (!isPaired || !isPcOnline) {
-                        onPairOrConnectClick()
-                        return@AiStudioBottomDock
-                    }
-                    if (gpuBlockedReason != null) {
-                        isActionError = true
-                        actionMessage = gpuBlockedReason
-                        return@AiStudioBottomDock
-                    }
-                    if (selectedOperation.requiresMask && maskStrokes.isEmpty()) {
-                        isActionError = true
-                        actionMessage = "Paint over the area for ${selectedOperation.displayName} first."
-                        return@AiStudioBottomDock
-                    }
-                    if (selectedOperation.requiresPrompt && promptText.trim().isEmpty()) {
-                        isActionError = true
-                        actionMessage = "Enter a text prompt for ${selectedOperation.displayName}."
-                        return@AiStudioBottomDock
+                onRunClick = {
+                    if (!isOnDeviceMode) {
+                        if (!isPaired || !isPcOnline) {
+                            onPairOrConnectClick()
+                            return@AiStudioBottomDock
+                        }
+                        if (gpuBlockedReason != null) {
+                            isActionError = true
+                            actionMessage = gpuBlockedReason
+                            return@AiStudioBottomDock
+                        }
+                        if (selectedOperation.requiresMask && maskStrokes.isEmpty()) {
+                            isActionError = true
+                            actionMessage = "Paint over the area for ${selectedOperation.displayName} first."
+                            return@AiStudioBottomDock
+                        }
+                        if (selectedOperation.requiresPrompt && promptText.trim().isEmpty()) {
+                            isActionError = true
+                            actionMessage = "Enter a text prompt for ${selectedOperation.displayName}."
+                            return@AiStudioBottomDock
+                        }
                     }
                     isSubmitting = true
                     actionMessage = null
@@ -392,14 +446,16 @@ fun AiStudioScreen(
                             promptText.trim().takeIf { it.isNotEmpty() },
                             if (selectedOperation == AiOperationType.EXPAND_CANVAS) selectedExpandDirection else null,
                             selectedStylePreset,
+                            isOnDeviceMode,
                         )
                             .onFailure { err ->
                                 isActionError = true
-                                actionMessage = err.message ?: "Failed to queue AI job"
+                                actionMessage = err.message ?: "Failed to process AI edit"
                             }
                         isSubmitting = false
                     }
                 },
+                onPairOrConnectClick = onPairOrConnectClick,
                 onCancelActiveJob = { jobId -> onCancelJob(jobId) },
                 onRetryJob = { jobId ->
                     actionMessage = null
@@ -568,6 +624,7 @@ fun AiStudioScreen(
 
 @Composable
 private fun AiStudioTopBar(
+    isOnDeviceMode: Boolean,
     isPaired: Boolean,
     isPcOnline: Boolean,
     pcName: String?,
@@ -589,16 +646,23 @@ private fun AiStudioTopBar(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
+        Surface(
             onClick = onBackClick,
-            modifier = Modifier.size(48.dp),
+            shape = CircleShape,
+            color = Color(0xFF1A1F2B),
+            modifier = Modifier.size(42.dp),
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
-                tint = Color.White,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
+
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -607,51 +671,16 @@ private fun AiStudioTopBar(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    onClick = onPcChipClick,
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isPaired && isPcOnline) Color(0xFF193C2B) else Color(0xFF3A281A),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isPaired && isPcOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                            contentDescription = null,
-                            tint = if (isPaired && isPcOnline) Color(0xFF66DF9B) else Color(0xFFFFB74D),
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = when {
-                                !isPaired -> "Pair PC to run AI"
-                                isPcOnline -> "PC: ${pcName ?: "Connected"}"
-                                else -> "PC Offline · Retry"
-                            },
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                if (isPaired && isPcOnline) {
+                if (isOnDeviceMode) {
                     Surface(
-                        onClick = onRefreshGpuClick,
                         shape = RoundedCornerShape(999.dp),
-                        color = when {
-                            isCheckingGpu -> Color(0xFF232C3F)
-                            gpuCapabilities?.gpuAvailable == true -> Color(0xFF1D334D)
-                            gpuCapabilities != null -> Color(0xFF472521)
-                            else -> Color(0xFF232C3F)
-                        },
+                        color = Color(0xFF173628),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -659,29 +688,77 @@ private fun AiStudioTopBar(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Memory,
+                                imageVector = Icons.Rounded.Bolt,
                                 contentDescription = null,
-                                tint = when {
-                                    gpuCapabilities?.gpuAvailable == true -> Color(0xFF7EC8FF)
-                                    gpuCapabilities != null -> Color(0xFFFFB4AB)
-                                    else -> Color(0xFFCBD2E1)
-                                },
+                                tint = Color(0xFF66DF9B),
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = "On-Device Ready",
+                                color = Color(0xFFD5F7E3),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = onPcChipClick,
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isPaired && isPcOnline) Color(0xFF173628) else Color(0xFF342419),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isPaired && isPcOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                                contentDescription = null,
+                                tint = if (isPaired && isPcOnline) Color(0xFF66DF9B) else Color(0xFFFFB74D),
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
                                 text = when {
-                                    isCheckingGpu -> "Checking GPU..."
-                                    gpuCapabilities?.gpuAvailable == true -> {
-                                        val vram = gpuCapabilities.vramGb.takeIf { it > 0f }?.let { " · ${it.roundToInt()}GB" }.orEmpty()
-                                        "${gpuCapabilities.gpuName.take(18)}$vram"
-                                    }
-                                    gpuCapabilities != null -> "No GPU (V5 locked)"
-                                    else -> "Check GPU"
+                                    !isPaired -> "Pair PC"
+                                    isPcOnline -> pcName ?: "PC Ready"
+                                    else -> "PC Offline"
                                 },
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    }
+
+                    if (isPaired && isPcOnline) {
+                        Surface(
+                            onClick = onRefreshGpuClick,
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (gpuCapabilities?.gpuAvailable == true) Color(0xFF1C2F46) else Color(0xFF232936),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Memory,
+                                    contentDescription = null,
+                                    tint = if (gpuCapabilities?.gpuAvailable == true) Color(0xFF7EC8FF) else Color(0xFFCBD2E1),
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = when {
+                                        isCheckingGpu -> "Checking GPU"
+                                        gpuCapabilities?.gpuAvailable == true -> gpuCapabilities.gpuName.take(16)
+                                        else -> "CPU"
+                                    },
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -689,28 +766,39 @@ private fun AiStudioTopBar(
         }
 
         if (isShowingComparison) {
-            TextButton(onClick = onExitCompareClick) {
-                Text("Mask view", color = Color.White)
+            Surface(
+                onClick = onExitCompareClick,
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xFF1E2432),
+            ) {
+                Text(
+                    text = "Done",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
             }
         } else if (canUndoMask) {
             IconButton(
                 onClick = onUndoMaskClick,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Undo,
-                    contentDescription = "Undo mask stroke",
+                    contentDescription = "Undo mask",
                     tint = Color.White,
+                    modifier = Modifier.size(20.dp),
                 )
             }
             IconButton(
                 onClick = onClearMaskClick,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "Clear mask",
                     tint = Color(0xFFFFB4AB),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -1036,6 +1124,7 @@ private fun BeforeAfterCompareCanvas(
 
 @Composable
 private fun AiStudioBottomDock(
+    executionMode: AiExecutionMode,
     selectedOperation: AiOperationType,
     brushRadiusFraction: Float,
     intensity: Float,
@@ -1052,6 +1141,7 @@ private fun AiStudioBottomDock(
     isShowingComparison: Boolean,
     isSubmitting: Boolean,
     isSavingCopy: Boolean,
+    onSelectMode: (AiExecutionMode) -> Unit,
     onSelectOperation: (AiOperationType) -> Unit,
     onBrushSizeChange: (Float) -> Unit,
     onIntensityChange: (Float) -> Unit,
@@ -1059,28 +1149,93 @@ private fun AiStudioBottomDock(
     onSelectExpandDirection: (AiExpandDirection) -> Unit,
     onSelectStylePreset: (String, String) -> Unit,
     onClearMask: () -> Unit,
-    onRunOnPcClick: () -> Unit,
+    onRunClick: () -> Unit,
+    onPairOrConnectClick: () -> Unit,
     onCancelActiveJob: (Long) -> Unit,
     onRetryJob: (Long) -> Unit,
     onSaveCopyClick: (Long) -> Unit,
     onEditNewClick: () -> Unit,
 ) {
+    val isOnDevice = executionMode == AiExecutionMode.OnDevice
+    val pcNeedsConnection = !isOnDevice && (!isPaired || !isPcOnline) && activeJob == null && !isShowingComparison
+
     Surface(
-        color = Color(0xFF171B24),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = Color(0xFF12161F),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(top = 10.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(top = 8.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (latestJobForOp?.status == AiRemoteJobStatus.FAILED && activeJob == null) {
+            Box(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.18f)),
+            )
+
+            // Sleek On-Device / PC Studio mode switcher
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xFF1B202C),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(40.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(3.dp),
+                ) {
+                    AiExecutionMode.entries.forEach { mode ->
+                        val selected = mode == executionMode
+                        Surface(
+                            onClick = { onSelectMode(mode) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) Color(0xFF283247) else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize(),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = if (mode == AiExecutionMode.OnDevice) {
+                                        Icons.Rounded.PhoneAndroid
+                                    } else {
+                                        Icons.Rounded.Computer
+                                    },
+                                    contentDescription = null,
+                                    tint = if (selected) Color.White else Color(0xFF8B94A7),
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = mode.label,
+                                    color = if (selected) Color.White else Color(0xFF8B94A7),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (latestJobForOp?.status == AiRemoteJobStatus.FAILED && activeJob == null && !pcNeedsConnection) {
                 Surface(
-                    color = Color(0xFF3E1F20),
-                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF3A1D20),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
@@ -1100,12 +1255,50 @@ private fun AiStudioBottomDock(
                             overflow = TextOverflow.Ellipsis,
                         )
                         TextButton(onClick = { onRetryJob(latestJobForOp.id) }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Retry")
+                            Text("Retry", color = Color.White)
                         }
                     }
                 }
+            }
+
+            if (pcNeedsConnection) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFF1A202D),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = if (!isPaired) {
+                                "Connect your PC for Erase, Remove BG, Colorize & Generative Edits"
+                            } else {
+                                "Your PC is offline. Connect on the same Wi-Fi to run desktop AI."
+                            },
+                            color = Color(0xFFD5DCE8),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(
+                            onClick = onPairOrConnectClick,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                        ) {
+                            Text(
+                                text = if (!isPaired) "Pair PC" else "Reconnect PC",
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                return@Column
             }
 
             if (!isShowingComparison) {
@@ -1117,56 +1310,64 @@ private fun AiStudioBottomDock(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Brush,
-                            contentDescription = null,
-                            tint = Color(0xFFFF7AA2),
-                            modifier = Modifier.size(16.dp),
-                        )
                         Text(
                             text = when {
-                                selectedOperation == AiOperationType.GENERATIVE_ADD && !hasMask -> "Paint where to add object"
-                                selectedOperation == AiOperationType.GENERATIVE_REPLACE && !hasMask -> "Paint object to replace"
-                                selectedOperation.requiresMask && !hasMask -> "Paint over area"
-                                hasMask -> "Mask ready"
-                                else -> "Optional mask brush"
+                                selectedOperation == AiOperationType.BLUR_BACKGROUND && !hasMask -> "Auto focus (or brush subject)"
+                                selectedOperation == AiOperationType.GENERATIVE_ADD && !hasMask -> "Brush where to add"
+                                selectedOperation == AiOperationType.GENERATIVE_REPLACE && !hasMask -> "Brush object to replace"
+                                selectedOperation.requiresMask && !hasMask -> "Brush over area"
+                                else -> "Brush mask active"
                             },
-                            color = Color(0xFFD5DCE8),
-                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFAEB7C8),
+                            style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        listOf("S" to 0.022f, "M" to 0.042f, "L" to 0.075f).forEach { (label, radius) ->
+                        listOf(
+                            6.dp to 0.022f,
+                            10.dp to 0.042f,
+                            14.dp to 0.075f,
+                        ).forEach { (dotSize, radius) ->
                             val selected = abs(brushRadiusFraction - radius) < 0.005f
-                            FilterChip(
-                                selected = selected,
+                            Surface(
                                 onClick = { onBrushSizeChange(radius) },
-                                label = { Text(label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFFFF3B6B),
-                                    selectedLabelColor = Color.White,
-                                    containerColor = Color(0xFF232936),
-                                    labelColor = Color.White,
-                                ),
-                                border = null,
-                            )
+                                shape = CircleShape,
+                                color = if (selected) Color(0xFF3E2634) else Color(0xFF1E2432),
+                                border = if (selected) BorderStroke(1.5.dp, Color(0xFFFF5C8A)) else null,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(dotSize)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFF5C8A)),
+                                    )
+                                }
+                            }
                         }
                         if (hasMask) {
-                            IconButton(
+                            Surface(
                                 onClick = onClearMask,
-                                modifier = Modifier.size(36.dp),
+                                shape = CircleShape,
+                                color = Color(0xFF2B2226),
+                                modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear mask",
-                                    tint = Color(0xFFFFB4AB),
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear mask",
+                                        tint = Color(0xFFFFB4AB),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                if (selectedOperation == AiOperationType.EXPAND_CANVAS) {
+                if (!isOnDevice && selectedOperation == AiOperationType.EXPAND_CANVAS) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1176,23 +1377,28 @@ private fun AiStudioBottomDock(
                     ) {
                         AiExpandDirection.entries.forEach { dir ->
                             val selected = dir == selectedExpandDirection
-                            FilterChip(
-                                selected = selected,
+                            Surface(
                                 onClick = { onSelectExpandDirection(dir) },
-                                label = { Text(dir.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF2D5BFF),
-                                    selectedLabelColor = Color.White,
-                                    containerColor = Color(0xFF232936),
-                                    labelColor = Color(0xFFD7DCE6),
-                                ),
-                                border = null,
-                            )
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF1E2432),
+                                modifier = Modifier.height(32.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                ) {
+                                    Text(
+                                        text = dir.label,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                if (selectedOperation == AiOperationType.SKY_REPLACE) {
+                if (!isOnDevice && selectedOperation == AiOperationType.SKY_REPLACE) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1202,23 +1408,28 @@ private fun AiStudioBottomDock(
                     ) {
                         SkyPresetPrompts.forEach { (title, presetPrompt) ->
                             val selected = promptText == presetPrompt
-                            FilterChip(
-                                selected = selected,
+                            Surface(
                                 onClick = { onPromptChange(presetPrompt) },
-                                label = { Text(title) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    containerColor = Color(0xFF232936),
-                                    labelColor = Color(0xFFD7DCE6),
-                                ),
-                                border = null,
-                            )
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF1E2432),
+                                modifier = Modifier.height(32.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                ) {
+                                    Text(
+                                        text = title,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                if (selectedOperation == AiOperationType.STYLE_TRANSFER) {
+                if (!isOnDevice && selectedOperation == AiOperationType.STYLE_TRANSFER) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1228,23 +1439,28 @@ private fun AiStudioBottomDock(
                     ) {
                         StylePresetOptions.forEach { (styleName, stylePrompt) ->
                             val selected = selectedStylePreset == styleName
-                            FilterChip(
-                                selected = selected,
+                            Surface(
                                 onClick = { onSelectStylePreset(styleName, stylePrompt) },
-                                label = { Text(styleName) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    containerColor = Color(0xFF232936),
-                                    labelColor = Color(0xFFD7DCE6),
-                                ),
-                                border = null,
-                            )
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF1E2432),
+                                modifier = Modifier.height(32.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                ) {
+                                    Text(
+                                        text = styleName,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                if (selectedOperation.requiresPrompt || selectedOperation == AiOperationType.EXPAND_CANVAS) {
+                if (!isOnDevice && (selectedOperation.requiresPrompt || selectedOperation == AiOperationType.EXPAND_CANVAS)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1254,18 +1470,18 @@ private fun AiStudioBottomDock(
                         OutlinedTextField(
                             value = promptText,
                             onValueChange = onPromptChange,
+                            shape = RoundedCornerShape(16.dp),
                             placeholder = {
                                 Text(
                                     text = when (selectedOperation) {
-                                        AiOperationType.GENERATIVE_ADD -> "Describe what to add inside mask..."
-                                        AiOperationType.GENERATIVE_REPLACE -> "Describe replacement inside mask..."
-                                        AiOperationType.EXPAND_CANVAS -> "Optional scene guidance for expanded edges..."
-                                        AiOperationType.SKY_REPLACE -> "Describe new sky..."
-                                        AiOperationType.STYLE_TRANSFER -> "Style prompt..."
-                                        AiOperationType.PROMPT_EDIT -> "Describe edit (e.g. Golden hour sunlight)..."
-                                        else -> "Prompt"
+                                        AiOperationType.GENERATIVE_ADD -> "What should appear inside mask?"
+                                        AiOperationType.GENERATIVE_REPLACE -> "Replace painted area with..."
+                                        AiOperationType.EXPAND_CANVAS -> "Optional edge extension hint..."
+                                        AiOperationType.SKY_REPLACE -> "Describe the new sky..."
+                                        AiOperationType.STYLE_TRANSFER -> "Style description..."
+                                        else -> "Describe your edit..."
                                     },
-                                    color = Color(0xFF8C95A8),
+                                    color = Color(0xFF8B94A7),
                                 )
                             },
                             singleLine = true,
@@ -1273,9 +1489,9 @@ private fun AiStudioBottomDock(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = Color(0xFF394256),
-                                focusedContainerColor = Color(0xFF202532),
-                                unfocusedContainerColor = Color(0xFF202532),
+                                unfocusedBorderColor = Color(0xFF2D3446),
+                                focusedContainerColor = Color(0xFF1B202C),
+                                unfocusedContainerColor = Color(0xFF1B202C),
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -1295,8 +1511,8 @@ private fun AiStudioBottomDock(
                                         onClick = { onPromptChange(sample) },
                                         label = { Text(sample, maxLines = 1) },
                                         colors = SuggestionChipDefaults.suggestionChipColors(
-                                            containerColor = Color(0xFF232936),
-                                            labelColor = Color(0xFFD7DCE6),
+                                            containerColor = Color(0xFF1E2432),
+                                            labelColor = Color(0xFFD5DBE7),
                                         ),
                                         border = null,
                                     )
@@ -1312,12 +1528,12 @@ private fun AiStudioBottomDock(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
                             text = "Strength",
-                            color = Color(0xFFCBD2E1),
+                            color = Color(0xFFAEB7C8),
                             style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.width(64.dp),
                         )
                         Slider(
                             value = intensity,
@@ -1326,21 +1542,29 @@ private fun AiStudioBottomDock(
                             colors = SliderDefaults.colors(
                                 thumbColor = Color.White,
                                 activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color(0xFF32394A),
+                                inactiveTrackColor = Color(0xFF2D3446),
                             ),
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            text = "${(intensity * 100f).roundToInt()}%",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.width(40.dp),
-                            textAlign = TextAlign.End,
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF1E2432),
+                            modifier = Modifier.width(46.dp),
+                        ) {
+                            Text(
+                                text = "${(intensity * 100f).roundToInt()}%",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 5.dp),
+                            )
+                        }
                     }
                 }
             }
 
+            val visibleOperations = if (isOnDevice) OnDeviceOperations else PcStudioOperations
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1348,38 +1572,49 @@ private fun AiStudioBottomDock(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AiOperationType.entries.forEach { op ->
+                visibleOperations.forEach { op ->
                     val isSelected = op == selectedOperation
-                    FilterChip(
-                        selected = isSelected,
+                    val icon = when (op) {
+                        AiOperationType.BLUR_BACKGROUND -> Icons.Rounded.BlurOn
+                        AiOperationType.DEBLUR -> Icons.Rounded.Tune
+                        AiOperationType.RESTORE -> Icons.Rounded.Refresh
+                        AiOperationType.UPSCALE_2X,
+                        AiOperationType.UPSCALE_4X,
+                        AiOperationType.EXPAND_CANVAS -> Icons.Rounded.AspectRatio
+                        AiOperationType.SKY_REPLACE -> Icons.Rounded.WbSunny
+                        AiOperationType.STYLE_TRANSFER -> Icons.Rounded.Palette
+                        AiOperationType.ERASE_OBJECT,
+                        AiOperationType.GENERATIVE_ADD,
+                        AiOperationType.GENERATIVE_REPLACE -> Icons.Rounded.Brush
+                        else -> Icons.Rounded.AutoAwesome
+                    }
+                    Surface(
                         onClick = { onSelectOperation(op) },
-                        leadingIcon = {
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0xFF1E2432),
+                        modifier = Modifier.height(54.dp),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                        ) {
                             Icon(
-                                imageVector = when {
-                                    op.requiresMask -> Icons.Rounded.Brush
-                                    op == AiOperationType.BLUR_BACKGROUND -> Icons.Rounded.BlurOn
-                                    op == AiOperationType.EXPAND_CANVAS -> Icons.Rounded.AspectRatio
-                                    op == AiOperationType.SKY_REPLACE -> Icons.Rounded.WbSunny
-                                    op == AiOperationType.STYLE_TRANSFER -> Icons.Rounded.Palette
-                                    else -> Icons.Rounded.AutoAwesome
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                imageVector = icon,
+                                contentDescription = op.displayName,
+                                tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                                modifier = Modifier.size(18.dp),
                             )
-                        },
-                        label = {
-                            Text(if (op.isGenerativeV5) "${op.displayName} · V5" else op.displayName)
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                            containerColor = Color(0xFF232936),
-                            labelColor = Color(0xFFD7DCE6),
-                            iconColor = Color(0xFFD7DCE6),
-                        ),
-                        border = null,
-                    )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = op.displayName,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD5DBE7),
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1394,10 +1629,10 @@ private fun AiStudioBottomDock(
                     OutlinedButton(
                         onClick = onEditNewClick,
                         shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, Color(0xFF4C556A)),
-                        modifier = Modifier.height(48.dp),
+                        border = BorderStroke(1.dp, Color(0xFF424B5E)),
+                        modifier = Modifier.height(46.dp),
                     ) {
-                        Text("Run another", color = Color.White)
+                        Text("New edit", color = Color.White)
                     }
                     Button(
                         onClick = { onSaveCopyClick(completedJob.id) },
@@ -1405,7 +1640,7 @@ private fun AiStudioBottomDock(
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
+                            .height(46.dp),
                     ) {
                         if (isSavingCopy) {
                             CircularProgressIndicator(
@@ -1426,42 +1661,44 @@ private fun AiStudioBottomDock(
                         border = BorderStroke(1.dp, Color(0xFFFF8A80)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(46.dp),
                     ) {
                         Text("Cancel ${activeJob.operation.displayName}", color = Color(0xFFFFB4AB))
                     }
                 } else {
                     Button(
-                        onClick = onRunOnPcClick,
+                        onClick = onRunClick,
                         enabled = !isSubmitting && gpuBlockedReason == null,
                         shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isPaired && isPcOnline && gpuBlockedReason == null) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color(0xFF3E4759)
-                            },
-                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(46.dp),
                     ) {
                         if (isSubmitting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onPrimary,
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sending to PC...")
-                        } else if (!isPaired || !isPcOnline) {
-                            Text(if (!isPaired) "Pair PC to run AI" else "Reconnect PC to run AI")
+                            Text(if (isOnDevice) "Applying..." else "Sending...")
                         } else if (gpuBlockedReason != null) {
                             Text("PC GPU required for ${selectedOperation.displayName}")
                         } else {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = if (isOnDevice) Icons.Rounded.Bolt else Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Run ${selectedOperation.displayName} on PC", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (isOnDevice) {
+                                    "Apply ${selectedOperation.displayName}"
+                                } else {
+                                    "Generate ${selectedOperation.displayName}"
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }

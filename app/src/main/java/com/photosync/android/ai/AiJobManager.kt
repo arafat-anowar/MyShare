@@ -1,6 +1,7 @@
 package com.photosync.android.ai
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import com.photosync.android.data.AiJobDao
 import com.photosync.android.data.AiJobEntity
@@ -65,19 +66,21 @@ class AiJobManager(
         expandDirection: AiExpandDirection? = null,
         stylePreset: String? = null,
         knownCapabilities: AiCapabilitiesResponse? = null,
+        preferOnDevice: Boolean = false,
     ): Result<Long> = withContext(Dispatchers.IO) {
-        if (operation.requiresMask && maskStrokes.isEmpty()) {
+        val runOnDevice = preferOnDevice && OnDeviceAiProcessor.isSupportedOnDevice(operation)
+        if (!runOnDevice && operation.requiresMask && maskStrokes.isEmpty()) {
             return@withContext Result.failure(
                 IllegalArgumentException("Paint over the area for ${operation.displayName} first."),
             )
         }
         val cleanPrompt = prompt?.trim()?.takeIf { it.isNotEmpty() }
-        if (operation.requiresPrompt && cleanPrompt == null) {
+        if (!runOnDevice && operation.requiresPrompt && cleanPrompt == null) {
             return@withContext Result.failure(
                 IllegalArgumentException("Enter a prompt describing what to change for ${operation.displayName}."),
             )
         }
-        if (operation.isGenerativeV5 && knownCapabilities != null &&
+        if (!runOnDevice && operation.isGenerativeV5 && knownCapabilities != null &&
             (!knownCapabilities.gpuAvailable || operation !in knownCapabilities.supportedOperations)
         ) {
             return@withContext Result.failure(
@@ -95,10 +98,10 @@ class AiJobManager(
             operation = operation,
             status = AiRemoteJobStatus.QUEUED,
             progressPercent = 0,
-            statusMessage = if (credentials == null) {
-                "Waiting for PC connection"
-            } else {
-                "Queued for ${credentials.serverName}"
+            statusMessage = when {
+                runOnDevice -> "Processing on device..."
+                credentials == null -> "Waiting for PC connection"
+                else -> "Queued for ${credentials.serverName}"
             },
             maskStrokesCount = maskStrokes.size,
             intensity = intensity.coerceIn(0f, 1f),
@@ -111,6 +114,17 @@ class AiJobManager(
         val localId = aiJobDao.insert(entity)
         if (maskStrokes.isNotEmpty()) {
             cachedMasks[localId] = maskStrokes
+        }
+
+        if (runOnDevice) {
+            launchOnDeviceRunner(
+                localId = localId,
+                item = item,
+                operation = operation,
+                maskStrokes = maskStrokes,
+                intensity = intensity.coerceIn(0f, 1f),
+            )
+            return@withContext Result.success(localId)
         }
 
         if (credentials == null) {
@@ -128,6 +142,71 @@ class AiJobManager(
 
         launchJobRunner(localId = localId, item = item, maskStrokes = maskStrokes, creds = credentials)
         Result.success(localId)
+    }
+
+    private fun launchOnDeviceRunner(
+        localId: Long,
+        item: SyncMediaEntity,
+        operation: AiOperationType,
+        maskStrokes: List<AiMaskStroke>,
+        intensity: Float,
+    ) {
+        activeRunners.remove(localId)?.cancel()
+        val runner = coroutineScope.launch(Dispatchers.Default) {
+            try {
+                aiJobDao.updateProgress(
+                    id = localId,
+                    remoteJobId = null,
+                    status = AiRemoteJobStatus.PROCESSING,
+                    progressPercent = 30,
+                    statusMessage = "Running ${operation.displayName} on device...",
+                    errorMessage = null,
+                    updatedAtMillis = System.currentTimeMillis(),
+                )
+                val source = editorImageExporter.loadPreviewBitmap(
+                    contentUri = item.contentUri,
+                    maxDimPx = 1920,
+                ).getOrThrow()
+                val processed = try {
+                    OnDeviceAiProcessor.processBitmap(
+                        source = source,
+                        operation = operation,
+                        strokes = maskStrokes,
+                        intensity = intensity,
+                    )
+                } finally {
+                    if (!source.isRecycled) source.recycle()
+                }
+                val outFile = withContext(Dispatchers.IO) {
+                    val file = File(resultsDir, "ai_job_${localId}.jpg")
+                    file.outputStream().use { out ->
+                        processed.compress(Bitmap.CompressFormat.JPEG, 94, out)
+                    }
+                    if (!processed.isRecycled) processed.recycle()
+                    file
+                }
+                aiJobDao.markCompleted(
+                    id = localId,
+                    statusMessage = "Ready on device — drag slider to compare",
+                    resultLocalPath = outFile.absolutePath,
+                    updatedAtMillis = System.currentTimeMillis(),
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                aiJobDao.updateProgress(
+                    id = localId,
+                    remoteJobId = null,
+                    status = AiRemoteJobStatus.FAILED,
+                    progressPercent = 0,
+                    statusMessage = null,
+                    errorMessage = t.message ?: "On-device ${operation.displayName} failed",
+                    updatedAtMillis = System.currentTimeMillis(),
+                )
+            } finally {
+                activeRunners.remove(localId)
+            }
+        }
+        activeRunners[localId] = runner
     }
 
     suspend fun retryJob(
