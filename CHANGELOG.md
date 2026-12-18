@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [2.2] - 2026-12-18
+
+### Added
+- Non-destructive color grading engine in `PhotoEditEngine` supporting `brightness`, `contrast`, `saturation`, and `warmth` (`ColorAdjustments`) plus 8 preset filters (`Original`, `Vivid`, `Warm`, `Cool`, `B&W`, `Sepia`, `Fade`, `Dramatic`).
+- `Adjust` and `Filters` tabs in `DesktopPhotoEditorScreen` with signed percentage sliders and live filter preview thumbnails.
+
 ## [2.1] - 2026-12-18
 
 ### Added

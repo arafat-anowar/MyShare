@@ -3,6 +3,8 @@ package com.photosync.desktop.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -50,10 +54,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.photosync.desktop.data.LibraryMediaItem
+import com.photosync.desktop.editor.ColorAdjustments
 import com.photosync.desktop.editor.CropAspectPreset
 import com.photosync.desktop.editor.CropRect
 import com.photosync.desktop.editor.PhotoEditEngine
 import com.photosync.desktop.editor.PhotoEditRecipe
+import com.photosync.desktop.editor.PhotoFilterPreset
 import com.photosync.desktop.editor.PhotoTransformState
 import com.photosync.desktop.ui.theme.PhotoSyncSpacing
 import com.photosync.shared.design.PhotoSyncRadiusTokens
@@ -68,6 +74,12 @@ private enum class CropDragHandle {
     NONE, MOVE, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT
 }
 
+private enum class EditorToolTab(val label: String) {
+    CROP("Crop"),
+    ADJUST("Adjust"),
+    FILTERS("Filters"),
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DesktopPhotoEditorScreen(
@@ -79,6 +91,7 @@ fun DesktopPhotoEditorScreen(
     var sourceImage by remember(item.record.id) { mutableStateOf<BufferedImage?>(null) }
     var loadError by remember(item.record.id) { mutableStateOf<String?>(null) }
     var recipe by remember(item.record.id) { mutableStateOf(PhotoEditRecipe()) }
+    var activeTab by remember(item.record.id) { mutableStateOf(EditorToolTab.CROP) }
     var activePreset by remember(item.record.id) { mutableStateOf(CropAspectPreset.FREE) }
     var isSaving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
@@ -95,7 +108,12 @@ fun DesktopPhotoEditorScreen(
         }
     }
 
-    val orientedPreview = remember(sourceImage, recipe.transform.normalizedRotation, recipe.transform.flipHorizontal, recipe.transform.flipVertical) {
+    val orientedPreview = remember(
+        sourceImage,
+        recipe.transform.normalizedRotation,
+        recipe.transform.flipHorizontal,
+        recipe.transform.flipVertical,
+    ) {
         val src = sourceImage ?: return@remember null
         val previewRecipe = PhotoEditRecipe(
             transform = recipe.transform.copy(cropRect = CropRect.FULL),
@@ -103,8 +121,29 @@ fun DesktopPhotoEditorScreen(
         PhotoEditEngine.renderPreview(src, previewRecipe, maxEdgePx = 1280)
     }
 
-    val previewBitmap = remember(orientedPreview) {
-        orientedPreview?.toComposeImageBitmap()
+    val fullStagePreview = remember(sourceImage, recipe, activeTab) {
+        val src = sourceImage ?: return@remember null
+        if (activeTab == EditorToolTab.CROP) {
+            val previewOnly = PhotoEditRecipe(
+                transform = recipe.transform.copy(cropRect = CropRect.FULL),
+                adjustments = recipe.adjustments,
+                filterPreset = recipe.filterPreset,
+            )
+            PhotoEditEngine.renderPreview(src, previewOnly, maxEdgePx = 1280)
+        } else {
+            PhotoEditEngine.renderPreview(src, recipe, maxEdgePx = 1280)
+        }
+    }
+
+    val previewBitmap = remember(fullStagePreview) {
+        fullStagePreview?.toComposeImageBitmap()
+    }
+
+    val filterThumbnails = remember(orientedPreview) {
+        val base = orientedPreview ?: return@remember emptyMap<PhotoFilterPreset, ImageBitmap>()
+        PhotoFilterPreset.entries.associateWith { preset ->
+            PhotoEditEngine.renderFilterThumbnail(base, preset, thumbEdgePx = 88).toComposeImageBitmap()
+        }
     }
 
     if (saveTrigger) {
@@ -230,18 +269,27 @@ fun DesktopPhotoEditorScreen(
                         val offsetX = (boxWidthPx - dispW) / 2f
                         val offsetY = (boxHeightPx - dispH) / 2f
 
-                        InteractiveCropPreview(
-                            bitmap = bmp,
-                            cropRect = recipe.transform.cropRect,
-                            displayedOffset = Offset(offsetX, offsetY),
-                            displayedSize = Size(dispW, dispH),
-                            onCropRectChange = { next ->
-                                activePreset = CropAspectPreset.FREE
-                                recipe = recipe.copy(
-                                    transform = recipe.transform.copy(cropRect = next.normalized()),
-                                )
-                            },
-                        )
+                        if (activeTab == EditorToolTab.CROP) {
+                            InteractiveCropPreview(
+                                bitmap = bmp,
+                                cropRect = recipe.transform.cropRect,
+                                displayedOffset = Offset(offsetX, offsetY),
+                                displayedSize = Size(dispW, dispH),
+                                onCropRectChange = { next ->
+                                    activePreset = CropAspectPreset.FREE
+                                    recipe = recipe.copy(
+                                        transform = recipe.transform.copy(cropRect = next.normalized()),
+                                    )
+                                },
+                            )
+                        } else {
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = "Edited preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
 
@@ -259,146 +307,50 @@ fun DesktopPhotoEditorScreen(
                             .padding(PhotoSyncSpacing.lg),
                         verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg),
                     ) {
-                        Text(
-                            text = "Rotate & Flip",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
                         ) {
-                            OutlinedButton(
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    recipe = recipe.copy(transform = recipe.transform.rotateLeft90())
-                                },
-                            ) {
-                                Text("Rotate -90°", color = Color(0xFFE8EDF4))
-                            }
-                            OutlinedButton(
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    recipe = recipe.copy(transform = recipe.transform.rotateRight90())
-                                },
-                            ) {
-                                Text("Rotate +90°", color = Color(0xFFE8EDF4))
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
-                        ) {
-                            OutlinedButton(
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    recipe = recipe.copy(transform = recipe.transform.toggleFlipHorizontal())
-                                },
-                            ) {
-                                Text(
-                                    text = if (recipe.transform.flipHorizontal) "Flipped H" else "Flip H",
-                                    color = if (recipe.transform.flipHorizontal) MaterialTheme.colorScheme.primary else Color(0xFFE8EDF4),
-                                )
-                            }
-                            OutlinedButton(
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    recipe = recipe.copy(transform = recipe.transform.toggleFlipVertical())
-                                },
-                            ) {
-                                Text(
-                                    text = if (recipe.transform.flipVertical) "Flipped V" else "Flip V",
-                                    color = if (recipe.transform.flipVertical) MaterialTheme.colorScheme.primary else Color(0xFFE8EDF4),
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Crop Aspect Preset",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
-                        ) {
-                            CropAspectPreset.entries.forEach { preset ->
+                            EditorToolTab.entries.forEach { tab ->
                                 FilterChip(
-                                    selected = activePreset == preset,
-                                    onClick = {
-                                        activePreset = preset
-                                        val img = orientedPreview
-                                        val fitted = if (img != null) {
-                                            CropRect.centeredForAspectRatio(preset.ratio, img.width, img.height)
-                                        } else {
-                                            CropRect.FULL
-                                        }
-                                        recipe = recipe.copy(
-                                            transform = recipe.transform.copy(cropRect = fitted),
-                                        )
-                                    },
-                                    label = { Text(preset.label) },
+                                    selected = activeTab == tab,
+                                    onClick = { activeTab = tab },
+                                    label = { Text(tab.label) },
                                 )
                             }
                         }
 
-                        Text(
-                            text = "Fine-tune Crop Bounds",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        CropSlider(
-                            label = "Left ${(recipe.transform.cropRect.left * 100).roundToInt()}%",
-                            value = recipe.transform.cropRect.left,
-                            onValueChange = { v ->
-                                recipe = recipe.copy(
-                                    transform = recipe.transform.copy(
-                                        cropRect = recipe.transform.cropRect.copy(left = v).normalized(),
-                                    ),
+                        when (activeTab) {
+                            EditorToolTab.CROP -> {
+                                CropControlsPanel(
+                                    transform = recipe.transform,
+                                    activePreset = activePreset,
+                                    previewWidth = orientedPreview?.width,
+                                    previewHeight = orientedPreview?.height,
+                                    onTransformChange = { next -> recipe = recipe.copy(transform = next) },
+                                    onSelectPreset = { preset, fitted ->
+                                        activePreset = preset
+                                        recipe = recipe.copy(transform = recipe.transform.copy(cropRect = fitted))
+                                    },
                                 )
-                            },
-                        )
-                        CropSlider(
-                            label = "Right ${(recipe.transform.cropRect.right * 100).roundToInt()}%",
-                            value = recipe.transform.cropRect.right,
-                            onValueChange = { v ->
-                                recipe = recipe.copy(
-                                    transform = recipe.transform.copy(
-                                        cropRect = recipe.transform.cropRect.copy(right = v).normalized(),
-                                    ),
+                            }
+                            EditorToolTab.ADJUST -> {
+                                AdjustmentsControlsPanel(
+                                    adjustments = recipe.adjustments,
+                                    onAdjustmentsChange = { next ->
+                                        recipe = recipe.copy(adjustments = next.clamped())
+                                    },
                                 )
-                            },
-                        )
-                        CropSlider(
-                            label = "Top ${(recipe.transform.cropRect.top * 100).roundToInt()}%",
-                            value = recipe.transform.cropRect.top,
-                            onValueChange = { v ->
-                                recipe = recipe.copy(
-                                    transform = recipe.transform.copy(
-                                        cropRect = recipe.transform.cropRect.copy(top = v).normalized(),
-                                    ),
+                            }
+                            EditorToolTab.FILTERS -> {
+                                FiltersControlsPanel(
+                                    activePreset = recipe.filterPreset,
+                                    thumbnails = filterThumbnails,
+                                    onSelectFilter = { preset ->
+                                        recipe = recipe.copy(filterPreset = preset)
+                                    },
                                 )
-                            },
-                        )
-                        CropSlider(
-                            label = "Bottom ${(recipe.transform.cropRect.bottom * 100).roundToInt()}%",
-                            value = recipe.transform.cropRect.bottom,
-                            onValueChange = { v ->
-                                recipe = recipe.copy(
-                                    transform = recipe.transform.copy(
-                                        cropRect = recipe.transform.cropRect.copy(bottom = v).normalized(),
-                                    ),
-                                )
-                            },
-                        )
-
-                        Spacer(modifier = Modifier.height(PhotoSyncSpacing.sm))
-                        OutlinedButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                activePreset = CropAspectPreset.FREE
-                                recipe = recipe.copy(transform = recipe.transform.copy(cropRect = CropRect.FULL))
-                            },
-                        ) {
-                            Text("Reset crop", color = Color(0xFFE8EDF4))
+                            }
                         }
                     }
                 }
@@ -407,10 +359,244 @@ fun DesktopPhotoEditorScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CropSlider(
+private fun CropControlsPanel(
+    transform: PhotoTransformState,
+    activePreset: CropAspectPreset,
+    previewWidth: Int?,
+    previewHeight: Int?,
+    onTransformChange: (PhotoTransformState) -> Unit,
+    onSelectPreset: (CropAspectPreset, CropRect) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.lg)) {
+        Text(
+            text = "Rotate & Flip",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+        ) {
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = { onTransformChange(transform.rotateLeft90()) },
+            ) {
+                Text("Rotate -90°", color = Color(0xFFE8EDF4))
+            }
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = { onTransformChange(transform.rotateRight90()) },
+            ) {
+                Text("Rotate +90°", color = Color(0xFFE8EDF4))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+        ) {
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = { onTransformChange(transform.toggleFlipHorizontal()) },
+            ) {
+                Text(
+                    text = if (transform.flipHorizontal) "Flipped H" else "Flip H",
+                    color = if (transform.flipHorizontal) MaterialTheme.colorScheme.primary else Color(0xFFE8EDF4),
+                )
+            }
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = { onTransformChange(transform.toggleFlipVertical()) },
+            ) {
+                Text(
+                    text = if (transform.flipVertical) "Flipped V" else "Flip V",
+                    color = if (transform.flipVertical) MaterialTheme.colorScheme.primary else Color(0xFFE8EDF4),
+                )
+            }
+        }
+
+        Text(
+            text = "Crop Aspect Preset",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.xs),
+        ) {
+            CropAspectPreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = activePreset == preset,
+                    onClick = {
+                        val fitted = if (previewWidth != null && previewHeight != null) {
+                            CropRect.centeredForAspectRatio(preset.ratio, previewWidth, previewHeight)
+                        } else {
+                            CropRect.FULL
+                        }
+                        onSelectPreset(preset, fitted)
+                    },
+                    label = { Text(preset.label) },
+                )
+            }
+        }
+
+        Text(
+            text = "Fine-tune Crop Bounds",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        EditorSliderRow(
+            label = "Left ${(transform.cropRect.left * 100).roundToInt()}%",
+            value = transform.cropRect.left,
+            range = 0f..1f,
+            onValueChange = { v -> onTransformChange(transform.copy(cropRect = transform.cropRect.copy(left = v).normalized())) },
+        )
+        EditorSliderRow(
+            label = "Right ${(transform.cropRect.right * 100).roundToInt()}%",
+            value = transform.cropRect.right,
+            range = 0f..1f,
+            onValueChange = { v -> onTransformChange(transform.copy(cropRect = transform.cropRect.copy(right = v).normalized())) },
+        )
+        EditorSliderRow(
+            label = "Top ${(transform.cropRect.top * 100).roundToInt()}%",
+            value = transform.cropRect.top,
+            range = 0f..1f,
+            onValueChange = { v -> onTransformChange(transform.copy(cropRect = transform.cropRect.copy(top = v).normalized())) },
+        )
+        EditorSliderRow(
+            label = "Bottom ${(transform.cropRect.bottom * 100).roundToInt()}%",
+            value = transform.cropRect.bottom,
+            range = 0f..1f,
+            onValueChange = { v -> onTransformChange(transform.copy(cropRect = transform.cropRect.copy(bottom = v).normalized())) },
+        )
+
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onSelectPreset(CropAspectPreset.FREE, CropRect.FULL) },
+        ) {
+            Text("Reset crop", color = Color(0xFFE8EDF4))
+        }
+    }
+}
+
+@Composable
+private fun AdjustmentsControlsPanel(
+    adjustments: ColorAdjustments,
+    onAdjustmentsChange: (ColorAdjustments) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md)) {
+        Text(
+            text = "Color Adjustments",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        EditorSliderRow(
+            label = "Brightness ${formatSignedPercent(adjustments.brightness)}",
+            value = adjustments.brightness,
+            range = -1f..1f,
+            onValueChange = { onAdjustmentsChange(adjustments.copy(brightness = it)) },
+        )
+        EditorSliderRow(
+            label = "Contrast ${formatSignedPercent(adjustments.contrast)}",
+            value = adjustments.contrast,
+            range = -1f..1f,
+            onValueChange = { onAdjustmentsChange(adjustments.copy(contrast = it)) },
+        )
+        EditorSliderRow(
+            label = "Saturation ${formatSignedPercent(adjustments.saturation)}",
+            value = adjustments.saturation,
+            range = -1f..1f,
+            onValueChange = { onAdjustmentsChange(adjustments.copy(saturation = it)) },
+        )
+        EditorSliderRow(
+            label = "Warmth ${formatSignedPercent(adjustments.warmth)}",
+            value = adjustments.warmth,
+            range = -1f..1f,
+            onValueChange = { onAdjustmentsChange(adjustments.copy(warmth = it)) },
+        )
+        Spacer(modifier = Modifier.height(PhotoSyncSpacing.xs))
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = adjustments.hasAdjustments,
+            onClick = { onAdjustmentsChange(ColorAdjustments()) },
+        ) {
+            Text("Reset adjustments", color = Color(0xFFE8EDF4))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FiltersControlsPanel(
+    activePreset: PhotoFilterPreset,
+    thumbnails: Map<PhotoFilterPreset, ImageBitmap>,
+    onSelectFilter: (PhotoFilterPreset) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.md)) {
+        Text(
+            text = "Preset Filters",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(PhotoSyncSpacing.sm),
+        ) {
+            PhotoFilterPreset.entries.forEach { preset ->
+                val selected = preset == activePreset
+                val shape = RoundedCornerShape(PhotoSyncRadiusTokens.THUMBNAIL.dp)
+                Column(
+                    modifier = Modifier
+                        .width(120.dp)
+                        .clip(shape)
+                        .background(Color(0xFF1C2430))
+                        .border(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color(0x33FFFFFF),
+                            shape = shape,
+                        )
+                        .clickable { onSelectFilter(preset) }
+                        .padding(PhotoSyncSpacing.xs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val thumb = thumbnails[preset]
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(68.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF0A0E14)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (thumb != null) {
+                            Image(
+                                bitmap = thumb,
+                                contentDescription = preset.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                    Text(
+                        text = preset.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color(0xFFE8EDF4),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatSignedPercent(value: Float): String {
+    val pct = (value * 100f).roundToInt()
+    return if (pct > 0) "+$pct" else "$pct"
+}
+
+@Composable
+private fun EditorSliderRow(
     label: String,
     value: Float,
+    range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
 ) {
     Column {
@@ -422,7 +608,7 @@ private fun CropSlider(
         Slider(
             value = value,
             onValueChange = onValueChange,
-            valueRange = 0f..1f,
+            valueRange = range,
         )
     }
 }
