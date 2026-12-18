@@ -34,19 +34,28 @@ data class MediaSearchFilter(
     val customEndDateText: String = "",
     val albumName: String? = null,
     val deviceId: String? = null,
+    val smartCategory: String? = null,
+    val faceClusterId: String? = null,
+    val onlyBlurry: Boolean = false,
 ) {
     val hasActiveCriteria: Boolean
         get() = query.isNotBlank() ||
             mediaType != MediaTypeFilter.ALL ||
             datePreset != DateRangePreset.ANY_TIME ||
             !albumName.isNullOrBlank() ||
-            !deviceId.isNullOrBlank()
+            !deviceId.isNullOrBlank() ||
+            !smartCategory.isNullOrBlank() ||
+            !faceClusterId.isNullOrBlank() ||
+            onlyBlurry
 
     val hasNonQueryFilters: Boolean
         get() = mediaType != MediaTypeFilter.ALL ||
             datePreset != DateRangePreset.ANY_TIME ||
             !albumName.isNullOrBlank() ||
-            !deviceId.isNullOrBlank()
+            !deviceId.isNullOrBlank() ||
+            !smartCategory.isNullOrBlank() ||
+            !faceClusterId.isNullOrBlank() ||
+            onlyBlurry
 }
 
 /**
@@ -61,6 +70,7 @@ object MediaSearchEngine {
         deviceNamesById: Map<String, String> = emptyMap(),
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
+        smartIndexesById: Map<String, SmartMediaIndexRecord> = emptyMap(),
     ): List<LibraryMediaItem> {
         if (items.isEmpty()) return emptyList()
         val tokens = filter.query
@@ -70,13 +80,19 @@ object MediaSearchEngine {
         val dateBounds = resolveDateBounds(filter, nowMillis, zoneId)
         val targetAlbum = filter.albumName?.trim()?.takeIf { it.isNotEmpty() }
         val targetDeviceId = filter.deviceId?.trim()?.takeIf { it.isNotEmpty() }
+        val targetCategory = filter.smartCategory?.trim()?.takeIf { it.isNotEmpty() }
+        val targetFaceCluster = filter.faceClusterId?.trim()?.takeIf { it.isNotEmpty() }
 
         return items.filter { item ->
+            val smartIdx = smartIndexesById[item.record.id]
             matchesMediaType(item, filter.mediaType) &&
                 matchesDateBounds(item.effectiveTimestampMillis, dateBounds) &&
                 matchesAlbum(item, targetAlbum) &&
                 matchesDevice(item, targetDeviceId) &&
-                matchesQueryTokens(item, tokens, deviceNamesById)
+                (targetCategory == null || smartIdx?.autoCategory.equals(targetCategory, ignoreCase = true)) &&
+                (targetFaceCluster == null || smartIdx?.faceClusterId == targetFaceCluster) &&
+                (!filter.onlyBlurry || smartIdx?.isBlurry == true) &&
+                matchesQueryTokens(item, tokens, deviceNamesById, smartIdx)
         }
     }
 
@@ -172,6 +188,7 @@ object MediaSearchEngine {
         item: LibraryMediaItem,
         tokens: List<String>,
         deviceNamesById: Map<String, String>,
+        smartIdx: SmartMediaIndexRecord?,
     ): Boolean {
         if (tokens.isEmpty()) return true
         val deviceName = deviceNamesById[item.record.deviceId].orEmpty()
@@ -182,6 +199,18 @@ object MediaSearchEngine {
             append(album).append(' ')
             append(item.record.deviceId).append(' ')
             append(deviceName)
+            if (smartIdx != null) {
+                append(' ').append(smartIdx.autoCategory)
+                if (smartIdx.tags.isNotEmpty()) {
+                    append(' ').append(smartIdx.tags.joinToString(" "))
+                }
+                if (smartIdx.ocrText.isNotBlank()) {
+                    append(' ').append(smartIdx.ocrText)
+                }
+                if (smartIdx.faceCount > 0) {
+                    append(" face people")
+                }
+            }
         }
         return tokens.all { token -> searchable.contains(token, ignoreCase = true) }
     }

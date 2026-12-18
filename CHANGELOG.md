@@ -2,6 +2,12 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [5.3] - 2026-12-18
+
+### Added
+- Extended `MediaSearchEngine` & `MediaSearchFilter` to query Smart Gallery tags, OCR text, face clusters, auto-categories, and blurry flags seamlessly alongside existing filters.
+- `SmartGalleryCollections` generating Auto Albums (`People & Portraits`, `Nature & Outdoors`, `Documents & Notes`, `Screenshots`, `Night`), `On This Day` & `Rewind` Memories, Best Highlights, duplicate groups, and blurry-photo cleanup lists.
+
 ## [5.2] - 2026-12-18
 
 ### Added
