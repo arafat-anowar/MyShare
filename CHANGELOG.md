@@ -2,6 +2,13 @@
 
 All notable changes to PhotoSync Windows (PC) are documented in this file.
 
+## [4.0] - 2026-12-18
+
+### Released
+- Marked PhotoSync Windows V4.0 (AI Editing) ready for release (`APP_VERSION` `"4.0"`, `packageVersion` `"4.0.0"`), maintaining full protocol parity with Android's `AiStudioClient` (`/ai/capabilities`, `/ai/jobs`, `/ai/jobs/{id}`, `/ai/jobs/{id}/result`, `/ai/jobs/{id}/cancel`) and enforcing Apache-2.0 / MIT / BSD SPDX license verification (`AiModelLicenseRegistry`).
+- Consolidated V3.1–V3.3 capabilities: Windows GPU detection (`PcGpuCapabilitiesProbe`), asynchronous `AiWorkerManager` queue with progress & cancellation, `LocalAiImageProcessor` (`Erase`, `Remove BG` / backdrop replace, `Blur BG`, `Enhance`, `Upscale 2x` & `4x`, `Restore`, `Colorize`, `Deblur`), editor `AI Tools` tab with brush mask painting, and `Settings -> Local AI Runtime & GPU` diagnostics & worker pause/resume.
+- Verified end-to-end via `V4AiStudioEndToEndTest` and built standalone `PhotoSync.exe` + `PhotoSync-4.0.0.msi`.
+
 ## [3.3] - 2026-12-18
 
 ### Added
