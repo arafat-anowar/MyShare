@@ -25,34 +25,45 @@ class QrBarcodeAnalyzer(
     @Volatile
     private var isProcessing = false
 
+    @Volatile
+    private var isClosed = false
+
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
         val mediaImage = imageProxy.image
-        if (mediaImage == null || isProcessing) {
+        if (isClosed || mediaImage == null || isProcessing) {
             imageProxy.close()
             return
         }
 
         isProcessing = true
-        val inputImage = InputImage.fromMediaImage(
-            mediaImage,
-            imageProxy.imageInfo.rotationDegrees,
-        )
+        try {
+            val inputImage = InputImage.fromMediaImage(
+                mediaImage,
+                imageProxy.imageInfo.rotationDegrees,
+            )
 
-        scanner.process(inputImage)
-            .addOnSuccessListener { barcodes ->
-                val rawValue = barcodes.firstNotNullOfOrNull { it.rawValue }
-                if (!rawValue.isNullOrBlank()) {
-                    onQrDetected(rawValue)
+            scanner.process(inputImage)
+                .addOnSuccessListener { barcodes ->
+                    if (!isClosed) {
+                        val rawValue = barcodes.firstNotNullOfOrNull { it.rawValue }
+                        if (!rawValue.isNullOrBlank()) {
+                            onQrDetected(rawValue)
+                        }
+                    }
                 }
-            }
-            .addOnCompleteListener {
-                isProcessing = false
-                imageProxy.close()
-            }
+                .addOnCompleteListener {
+                    isProcessing = false
+                    imageProxy.close()
+                }
+        } catch (_: Throwable) {
+            isProcessing = false
+            runCatching { imageProxy.close() }
+        }
     }
 
     fun close() {
-        scanner.close()
+        isClosed = true
+        runCatching { scanner.close() }
     }
 }

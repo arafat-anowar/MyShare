@@ -266,6 +266,7 @@ private fun CameraQrPreview(
     val lifecycleOwner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
     var lastScanned by remember { mutableStateOf<String?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
 
     val analyzer = remember {
         QrBarcodeAnalyzer { raw ->
@@ -276,21 +277,58 @@ private fun CameraQrPreview(
         }
     }
 
-    DisposableEffect(Unit) {
+    var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var imageAnalysisRef by remember { mutableStateOf<ImageAnalysis?>(null) }
+    var isDisposed by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
         onDispose {
+            isDisposed = true
+            runCatching { imageAnalysisRef?.clearAnalyzer() }
+            runCatching { cameraProviderRef?.unbindAll() }
             analyzer.close()
-            executor.shutdown()
+            executor.shutdownNow()
         }
+    }
+
+    if (cameraError != null) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CameraAlt,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(36.dp),
+            )
+            Text(
+                text = cameraError.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
     }
 
     AndroidView(
         factory = { ctx ->
-            val previewView = PreviewView(ctx)
+            val previewView = PreviewView(ctx).apply {
+                // TextureView mode avoids SurfaceView graphical layer crashes inside rounded Compose clips.
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            }
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener(
                 {
+                    if (isDisposed || !lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.INITIALIZED)) {
+                        return@addListener
+                    }
                     runCatching {
                         val cameraProvider = cameraProviderFuture.get()
+                        if (isDisposed) return@runCatching
+                        cameraProviderRef = cameraProvider
                         val preview = CameraPreview.Builder().build().apply {
                             surfaceProvider = previewView.surfaceProvider
                         }
@@ -300,6 +338,7 @@ private fun CameraQrPreview(
                             .apply {
                                 setAnalyzer(executor, analyzer)
                             }
+                        imageAnalysisRef = analysis
                         cameraProvider.unbindAll()
                         cameraProvider.bindToLifecycle(
                             lifecycleOwner,
@@ -309,6 +348,7 @@ private fun CameraQrPreview(
                         )
                     }.onFailure { error ->
                         Log.e("PairingScreen", "Failed to bind CameraX preview", error)
+                        cameraError = "Camera preview unavailable. Use Enter IP manually below."
                     }
                 },
                 ContextCompat.getMainExecutor(ctx),

@@ -211,44 +211,48 @@ fun HomeScreen(
         }
 
         if (filteredItems.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = bottomClearance),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    searchQuery.isNotBlank() -> HomeStateCard(
-                        icon = Icons.Rounded.Search,
-                        message = "No photos or albums match \"$searchQuery\".",
-                        actionLabel = "Clear search",
-                        onAction = { searchQuery = "" },
-                    )
-                    state.bodyState == HomeBodyState.NoPermission -> HomeStateCard(
-                        icon = Icons.Rounded.Lock,
-                        message = "Allow photo access to view and back up your gallery.",
-                        actionLabel = "Grant permission",
-                        onAction = onRequestMediaPermissionClick,
-                    )
-                    state.bodyState == HomeBodyState.NotPaired -> HomeStateCard(
-                        icon = Icons.Rounded.QrCodeScanner,
-                        message = "Pair your PC to start backing up photos.",
-                        actionLabel = "Scan QR",
-                        onAction = onScanQrClick,
-                    )
-                    state.bodyState == HomeBodyState.PcOffline -> HomeStateCard(
-                        icon = Icons.Rounded.CloudOff,
-                        message = "Can't find your PC. Check that both are on the same Wi-Fi.",
-                        actionLabel = "Retry",
-                        onAction = onRetryClick,
-                    )
-                    else -> HomeStateCard(
-                        icon = Icons.Rounded.PhotoLibrary,
-                        message = "Photos you take will appear here.",
-                        actionLabel = null,
-                        onAction = null,
-                    )
+            if (state.isLoading) {
+                Box(modifier = Modifier.fillMaxSize())
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = bottomClearance),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        searchQuery.isNotBlank() -> HomeStateCard(
+                            icon = Icons.Rounded.Search,
+                            message = "No photos or albums match \"$searchQuery\".",
+                            actionLabel = "Clear search",
+                            onAction = { searchQuery = "" },
+                        )
+                        state.bodyState == HomeBodyState.NoPermission -> HomeStateCard(
+                            icon = Icons.Rounded.Lock,
+                            message = "Allow photo access to view and back up your gallery.",
+                            actionLabel = "Grant permission",
+                            onAction = onRequestMediaPermissionClick,
+                        )
+                        state.bodyState == HomeBodyState.NotPaired -> HomeStateCard(
+                            icon = Icons.Rounded.QrCodeScanner,
+                            message = "Pair your PC to start backing up photos.",
+                            actionLabel = "Scan QR",
+                            onAction = onScanQrClick,
+                        )
+                        state.bodyState == HomeBodyState.PcOffline -> HomeStateCard(
+                            icon = Icons.Rounded.CloudOff,
+                            message = "Can't find your PC. Check that both are on the same Wi-Fi.",
+                            actionLabel = "Retry",
+                            onAction = onRetryClick,
+                        )
+                        else -> HomeStateCard(
+                            icon = Icons.Rounded.PhotoLibrary,
+                            message = "Photos you take will appear here.",
+                            actionLabel = null,
+                            onAction = null,
+                        )
+                    }
                 }
             }
         } else {

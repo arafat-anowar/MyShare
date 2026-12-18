@@ -26,6 +26,7 @@ data class HomeUiState(
     val totalPendingOrActive: Int = 0,
     val completedInBatch: Int = 0,
     val pairedPcName: String? = null,
+    val isLoading: Boolean = false,
 ) {
     val isSyncThreadVisible: Boolean
         get() = totalPendingOrActive > 0 && completedInBatch < totalPendingOrActive
